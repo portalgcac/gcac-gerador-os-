@@ -99,41 +99,8 @@ export async function testarChaveGemini(
 
   const cleanKey = apiKey.trim();
 
-  // 1. Consulta dinâmica: descobre quais modelos a chave realmente tem acesso
-  const consultaModelos = await listarModelosDisponiveis(cleanKey);
-
-  // Se o Google rejeitou a chave de cara com erro de autenticação (401/403)
-  if (!consultaModelos.ok && consultaModelos.erro) {
-    if (consultaModelos.erro.includes('API key not valid') || consultaModelos.erro.includes('UNAUTHENTICATED')) {
-      return { 
-        ok: false, 
-        mensagem: 'Chave de API inválida no Google. Verifique se copiou a chave completa sem espaços.' 
-      };
-    }
-  }
-
-  let modelosParaTestar: string[] = [];
-
-  if (consultaModelos.ok && consultaModelos.modelos.length > 0) {
-    const reais = consultaModelos.modelos;
-    // Se o modelo selecionado pelo usuário existe na lista real, prioriza ele
-    if (reais.includes(modelo)) {
-      modelosParaTestar.push(modelo);
-    }
-    // Ordena priorizando modelos Flash (mais rápidos e gratuitos)
-    const ordenados = [...reais].sort((a, b) => {
-      const aFlash = a.toLowerCase().includes('flash');
-      const bFlash = b.toLowerCase().includes('flash');
-      if (aFlash && !bFlash) return -1;
-      if (!aFlash && bFlash) return 1;
-      return b.localeCompare(a);
-    });
-    modelosParaTestar = [...modelosParaTestar, ...ordenados];
-  } else {
-    modelosParaTestar = [modelo, ...ENDPOINTS_FALLBACK];
-  }
-
-  modelosParaTestar = Array.from(new Set(modelosParaTestar));
+  // Testar primeiro diretamente o modelo selecionado pelo usuário (mais rápido)
+  const modelosParaTestar = [modelo, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter((v, i, a) => a.indexOf(v) === i);
 
   let ultimoErroMsg = '';
 
@@ -153,41 +120,14 @@ export async function testarChaveGemini(
             }
           ],
           generationConfig: {
-            maxOutputTokens: 100,
+            maxOutputTokens: 60,
             temperature: 0.1
           }
         }),
         signal: AbortSignal.timeout(8000)
       });
 
-      let data = await res.json().catch(() => ({}));
-
-      // Se o Google reportar alta demanda temporária (503 / high demand), aguarda 1.5s e faz 1 tentativa automática
-      if (!res.ok && (res.status === 503 || (data?.error?.message || '').toLowerCase().includes('high demand'))) {
-        await new Promise(r => setTimeout(r, 1500));
-        const retryRes = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: 'Olá! Responda apenas a palavra: ATIVO' }] }],
-            generationConfig: { maxOutputTokens: 100, temperature: 0.1 }
-          }),
-          signal: AbortSignal.timeout(8000)
-        });
-        if (retryRes.ok) {
-          const retryData = await retryRes.json().catch(() => ({}));
-          const txt = retryData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          if (txt) {
-            const avisoModelo = mod !== modelo ? ` (Modelo ativo: ${mod})` : '';
-            return { 
-              ok: true, 
-              mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
-              modeloFuncionando: mod,
-              modelosDisponiveis: consultaModelos.modelos
-            };
-          }
-        }
-      }
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
         const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
@@ -196,13 +136,18 @@ export async function testarChaveGemini(
           return { 
             ok: true, 
             mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
-            modeloFuncionando: mod,
-            modelosDisponiveis: consultaModelos.modelos
+            modeloFuncionando: mod
           };
         }
       } else {
         const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
         ultimoErroMsg = errMsg;
+
+        // Se for erro definitivo de chave inválida, não precisa testar outros modelos
+        if (res.status === 401 || errMsg.includes('API key not valid') || errMsg.includes('UNAUTHENTICATED')) {
+          return { ok: false, mensagem: 'Chave de API inválida no Google. Verifique a chave digitada.' };
+        }
+
         if (isRetryableModelError(errMsg, res.status)) {
           continue;
         }
@@ -212,6 +157,37 @@ export async function testarChaveGemini(
       ultimoErroMsg = err?.name === 'TimeoutError' ? 'Tempo limite esgotado ao contatar o Google' : (err?.message || String(err));
       continue;
     }
+  }
+
+  // Se nenhum dos modelos diretos funcionou, tenta consultar a lista de modelos do projeto como contingência
+  try {
+    const consultaModelos = await listarModelosDisponiveis(cleanKey);
+    if (consultaModelos.ok && consultaModelos.modelos.length > 0) {
+      const alternativo = consultaModelos.modelos.find(m => !modelosParaTestar.includes(m));
+      if (alternativo) {
+        const urlAlt = `https://generativelanguage.googleapis.com/v1beta/models/${alternativo}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+        const resAlt = await fetch(urlAlt, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Olá!' }] }],
+            generationConfig: { maxOutputTokens: 60, temperature: 0.1 }
+          }),
+          signal: AbortSignal.timeout(8000)
+        });
+        const dataAlt = await resAlt.json().catch(() => ({}));
+        if (resAlt.ok) {
+          return {
+            ok: true,
+            mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini (Modelo ativo: ${alternativo}).`,
+            modeloFuncionando: alternativo,
+            modelosDisponiveis: consultaModelos.modelos
+          };
+        }
+      }
+    }
+  } catch (e) {
+    // Continua
   }
 
   return { 

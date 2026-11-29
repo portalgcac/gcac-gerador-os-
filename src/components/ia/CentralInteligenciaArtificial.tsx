@@ -77,12 +77,7 @@ export function CentralInteligenciaArtificial() {
     setTestandoChave(true);
     setResultadoTeste(null);
     try {
-      const res = await Promise.race([
-        testarChaveGemini(chaveGemini, modeloSelecionado),
-        new Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string; modelosDisponiveis?: string[] }>((_, reject) =>
-          setTimeout(() => reject(new Error('Tempo limite de resposta do Google excedido (10s). Verifique sua conexão e tente novamente.')), 10000)
-        )
-      ]);
+      const res = await testarChaveGemini(chaveGemini, modeloSelecionado);
       setResultadoTeste(res);
       if (res.modelosDisponiveis && res.modelosDisponiveis.length > 0) {
         setModelosDinamicos(res.modelosDisponiveis);
