@@ -19,12 +19,13 @@ export interface PadraoDetectadoIA {
   explicacao: string;
 }
 
-export const MODELO_PADRAO = 'gemini-3.8-flash';
+export const MODELO_PADRAO = 'gemini-2.5-flash';
 
 const ENDPOINTS_FALLBACK = [
-  'gemini-3.8-flash',
   'gemini-2.5-flash',
-  'gemini-1.5-flash'
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-3.8-flash'
 ];
 
 function isRetryableModelError(msg: string, status: number): boolean {
@@ -40,20 +41,91 @@ function isRetryableModelError(msg: string, status: number): boolean {
 }
 
 /**
+ * Consulta a API do Google para descobrir exatamente quais modelos estão disponíveis e suportados para esta chave
+ */
+export async function listarModelosDisponiveis(apiKey: string): Promise<{ ok: boolean; modelos: string[]; erro?: string }> {
+  if (!apiKey || !apiKey.trim()) {
+    return { ok: false, modelos: [] };
+  }
+
+  const cleanKey = apiKey.trim();
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`;
+
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      return { 
+        ok: false, 
+        modelos: [], 
+        erro: data?.error?.message || `Erro HTTP ${res.status}` 
+      };
+    }
+
+    if (Array.isArray(data?.models)) {
+      const modelosGeracao = data.models
+        .filter((m: any) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m: any) => (m.name || '').replace(/^models\//, ''))
+        .filter(Boolean);
+
+      return { ok: true, modelos: modelosGeracao };
+    }
+  } catch (err: any) {
+    console.warn('[Gemini] Erro ao consultar modelos disponíveis:', err);
+  }
+
+  return { ok: false, modelos: [] };
+}
+
+/**
  * Valida se a chave de API fornecida pelo usuário está ativa e válida na Google AI
  */
 export async function testarChaveGemini(
   apiKey: string, 
   modelo: string = MODELO_PADRAO
-): Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string }> {
+): Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string; modelosDisponiveis?: string[] }> {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, mensagem: 'Chave de API não informada.' };
   }
 
   const cleanKey = apiKey.trim();
 
-  // Lista de modelos a testar: o escolhido primeiro, depois fallback
-  const modelosParaTestar = [modelo, ...ENDPOINTS_FALLBACK].filter((v, i, a) => a.indexOf(v) === i);
+  // 1. Consulta dinâmica: descobre quais modelos a chave realmente tem acesso
+  const consultaModelos = await listarModelosDisponiveis(cleanKey);
+
+  // Se o Google rejeitou a chave de cara com erro de autenticação (401/403)
+  if (!consultaModelos.ok && consultaModelos.erro) {
+    if (consultaModelos.erro.includes('API key not valid') || consultaModelos.erro.includes('UNAUTHENTICATED')) {
+      return { 
+        ok: false, 
+        mensagem: 'Chave de API inválida no Google. Verifique se copiou a chave completa sem espaços.' 
+      };
+    }
+  }
+
+  let modelosParaTestar: string[] = [];
+
+  if (consultaModelos.ok && consultaModelos.modelos.length > 0) {
+    const reais = consultaModelos.modelos;
+    // Se o modelo selecionado pelo usuário existe na lista real, prioriza ele
+    if (reais.includes(modelo)) {
+      modelosParaTestar.push(modelo);
+    }
+    // Ordena priorizando modelos Flash (mais rápidos e gratuitos)
+    const ordenados = [...reais].sort((a, b) => {
+      const aFlash = a.toLowerCase().includes('flash');
+      const bFlash = b.toLowerCase().includes('flash');
+      if (aFlash && !bFlash) return -1;
+      if (!aFlash && bFlash) return 1;
+      return b.localeCompare(a);
+    });
+    modelosParaTestar = [...modelosParaTestar, ...ordenados];
+  } else {
+    modelosParaTestar = [modelo, ...ENDPOINTS_FALLBACK];
+  }
+
+  modelosParaTestar = Array.from(new Set(modelosParaTestar));
 
   let ultimoErroMsg = '';
 
@@ -85,11 +157,12 @@ export async function testarChaveGemini(
       if (res.ok) {
         const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         if (respostaTexto) {
-          const avisoModelo = mod !== modelo ? ` (Conectado via ${mod})` : '';
+          const avisoModelo = mod !== modelo ? ` (Modelo ativo detectado: ${mod})` : '';
           return { 
             ok: true, 
             mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
-            modeloFuncionando: mod
+            modeloFuncionando: mod,
+            modelosDisponiveis: consultaModelos.modelos
           };
         }
       } else {

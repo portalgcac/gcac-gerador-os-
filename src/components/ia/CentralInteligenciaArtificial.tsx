@@ -25,7 +25,8 @@ export function CentralInteligenciaArtificial() {
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
-  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-3.8-flash');
+  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-2.5-flash');
+  const [modelosDinamicos, setModelosDinamicos] = useState<string[]>([]);
   const [testandoChave, setTestandoChave] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; mensagem: string } | null>(null);
   const [salvandoConfig, setSalvandoConfig] = useState(false);
@@ -78,16 +79,17 @@ export function CentralInteligenciaArtificial() {
     try {
       const res = await Promise.race([
         testarChaveGemini(chaveGemini, modeloSelecionado),
-        new Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string }>((_, reject) =>
+        new Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string; modelosDisponiveis?: string[] }>((_, reject) =>
           setTimeout(() => reject(new Error('Tempo limite de resposta do Google excedido (10s). Verifique sua conexão e tente novamente.')), 10000)
         )
       ]);
       setResultadoTeste(res);
+      if (res.modelosDisponiveis && res.modelosDisponiveis.length > 0) {
+        setModelosDinamicos(res.modelosDisponiveis);
+      }
       if (res.ok) {
         const mod = res.modeloFuncionando || modeloSelecionado;
-        if (res.modeloFuncionando && res.modeloFuncionando !== modeloSelecionado) {
-          setModeloSelecionado(res.modeloFuncionando);
-        }
+        setModeloSelecionado(mod);
         await salvarConfiguracao({
           geminiApiKey: chaveGemini.trim(),
           modeloGemini: mod
@@ -636,7 +638,7 @@ export function CentralInteligenciaArtificial() {
                   </button>
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1">
-                  Obtida gratuitamente no painel <strong>Google AI Studio</strong> (Projeto: GCAC GERADOR DE OS).
+                  Obtida gratuitamente no painel <strong>Google AI Studio</strong> (Projeto: Portal G CAC - Oficial).
                 </p>
               </div>
 
@@ -661,11 +663,21 @@ export function CentralInteligenciaArtificial() {
                     onChange={e => setModeloSelecionado(e.target.value)}
                     className="input text-xs mt-1"
                   >
-                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (Nova Geração Google - Ultrarrápido & Gratuito)</option>
-                    <option value="gemini-3.5-flash">Gemini 3.5 Flash (Alta Estabilidade)</option>
-                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                    <option value="gemini-1.5-flash">Gemini 1.5 Flash (Legado)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta com faturamento ativo)</option>
+                    {modelosDinamicos.length > 0 ? (
+                      modelosDinamicos.map(m => (
+                        <option key={m} value={m}>
+                          {m} {m.includes('flash') ? '(Recomendado)' : ''}
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado)</option>
+                        <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                        <option value="gemini-1.5-flash">Gemini 1.5 Flash (Legado)</option>
+                        <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                        <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta com faturamento ativo)</option>
+                      </>
+                    )}
                   </select>
                 </div>
               </div>
