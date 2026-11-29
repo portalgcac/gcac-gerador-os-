@@ -117,6 +117,10 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
     return usuario?.tipoConta !== 'cac_individual';
   }
 
+  if (link.slug === 'ia-copiloto') {
+    return usuario?.tipoConta !== 'cac_individual';
+  }
+
   // Verificar permissão no nível de usuário
   const temPermissaoUser = usuario?.permissoes?.includes(link.slug) || 
                            (link.slug === 'declaracoes' && usuario?.permissoes?.includes('clientes')) ||
