@@ -77,9 +77,13 @@ export function CentralInteligenciaArtificial() {
       const res = await testarChaveGemini(chaveGemini, modeloSelecionado);
       setResultadoTeste(res);
       if (res.ok) {
+        const mod = res.modeloFuncionando || modeloSelecionado;
+        if (res.modeloFuncionando && res.modeloFuncionando !== modeloSelecionado) {
+          setModeloSelecionado(res.modeloFuncionando);
+        }
         await salvarConfiguracao({
           geminiApiKey: chaveGemini.trim(),
-          modeloGemini: modeloSelecionado
+          modeloGemini: mod
         });
       }
     } catch (err: any) {
@@ -650,9 +654,9 @@ export function CentralInteligenciaArtificial() {
                     onChange={e => setModeloSelecionado(e.target.value)}
                     className="input text-xs mt-1"
                   >
-                    <option value="gemini-1.5-flash">Gemini 1.5 Flash (Ultrarrápido, Recomendado)</option>
+                    <option value="gemini-1.5-flash">Gemini 1.5 Flash (Ultrarrápido, 100% Gratuito - Recomendado)</option>
                     <option value="gemini-2.0-flash">Gemini 2.0 Flash (Mais recente)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro (Raciocínio Jurídico Complexo)</option>
+                    <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta de faturamento no Google Cloud)</option>
                   </select>
                 </div>
               </div>

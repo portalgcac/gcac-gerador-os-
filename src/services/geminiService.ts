@@ -27,47 +27,63 @@ const MODELO_PADRAO = 'gemini-1.5-flash';
 export async function testarChaveGemini(
   apiKey: string, 
   modelo: string = MODELO_PADRAO
-): Promise<{ ok: boolean; mensagem: string }> {
+): Promise<{ ok: boolean; mensagem: string; modeloFuncionando?: string }> {
   if (!apiKey || !apiKey.trim()) {
     return { ok: false, mensagem: 'Chave de API não informada.' };
   }
 
   const cleanKey = apiKey.trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${cleanKey}`;
+  const modelosParaTestar = [modelo, 'gemini-1.5-flash', 'gemini-2.0-flash'].filter((v, i, a) => a.indexOf(v) === i);
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: 'Olá! Responda apenas a palavra: ATIVO' }]
+  for (const mod of modelosParaTestar) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${mod}:generateContent?key=${cleanKey}`;
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [{ text: 'Olá! Responda apenas a palavra: ATIVO' }]
+            }
+          ],
+          generationConfig: {
+            maxOutputTokens: 10,
+            temperature: 0.1
           }
-        ],
-        generationConfig: {
-          maxOutputTokens: 10,
-          temperature: 0.1
+        })
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        if (respostaTexto) {
+          const avisoModelo = mod !== modelo ? ` (Ajustado para ${mod}, pois o plano gratuito utiliza a linha Flash)` : '';
+          return { 
+            ok: true, 
+            mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
+            modeloFuncionando: mod
+          };
         }
-      })
-    });
-
-    const data = await res.json();
-
-    if (!res.ok) {
-      const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
-      return { ok: false, mensagem: `Falha na validação do Google: ${errMsg}` };
+      } else {
+        const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
+        // Se for erro de modelo não encontrado, tenta o próximo modelo Flash
+        if (errMsg.includes('not found') || errMsg.includes('not supported')) {
+          continue;
+        }
+        return { ok: false, mensagem: `Falha na validação do Google: ${errMsg}` };
+      }
+    } catch (err: any) {
+      return { ok: false, mensagem: `Erro de rede ao conectar à API do Google: ${err?.message || err}` };
     }
-
-    const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    if (respostaTexto) {
-      return { ok: true, mensagem: 'Chave validada com sucesso! Conexão ativa com o Google Gemini.' };
-    }
-
-    return { ok: false, mensagem: 'O Google não retornou resposta válida.' };
-  } catch (err: any) {
-    return { ok: false, mensagem: `Erro de rede ao conectar à API do Google: ${err?.message || err}` };
   }
+
+  return { ok: false, mensagem: 'Nenhum dos modelos disponíveis respondeu com esta chave. Verifique se a chave foi copiada corretamente.' };
 }
 
 /**
