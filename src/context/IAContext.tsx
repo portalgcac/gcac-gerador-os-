@@ -144,61 +144,38 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (dados.diasAtendimento !== undefined) payloadDB.dias_atendimento = dados.diasAtendimento;
     if (dados.mensagemForaExpediente !== undefined) payloadDB.mensagem_fora_expediente = dados.mensagemForaExpediente;
 
+    const empId = usuario.empresaId;
+    setConfiguracao(prev => {
+      const updated: ConfiguracaoIA = {
+        ...(prev || { ...CONFIG_PADRAO, empresaId: empId }),
+        ...dados,
+        empresaId: empId,
+        modeloGemini: dados.modeloGemini || prev?.modeloGemini || CONFIG_PADRAO.modeloGemini,
+        temperatura: dados.temperatura ?? prev?.temperatura ?? CONFIG_PADRAO.temperatura,
+        whatsappStatus: dados.whatsappStatus || prev?.whatsappStatus || CONFIG_PADRAO.whatsappStatus,
+        modoOperacao: dados.modoOperacao || prev?.modoOperacao || CONFIG_PADRAO.modoOperacao,
+        tomDeVoz: dados.tomDeVoz || prev?.tomDeVoz || CONFIG_PADRAO.tomDeVoz,
+        regrasNegocio: dados.regrasNegocio || prev?.regrasNegocio || CONFIG_PADRAO.regrasNegocio,
+        horarioInicio: dados.horarioInicio || prev?.horarioInicio || CONFIG_PADRAO.horarioInicio,
+        horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
+        diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
+        mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
+        id: prev?.id
+      };
+      localStorage.setItem(`gcac_ia_config_${empId}`, JSON.stringify(updated));
+      return updated;
+    });
+
     try {
-      const { data, error } = await supabase
-        .from('ia_configuracoes')
-        .upsert(payloadDB, { onConflict: 'empresa_id' })
-        .select()
-        .single();
-
-      if (error) {
-        console.warn('Fallback para salvamento local de ia_configuracoes:', error.message);
-      }
-
-      const empId = usuario.empresaId;
-      setConfiguracao(prev => {
-        const updated: ConfiguracaoIA = {
-          ...(prev || { ...CONFIG_PADRAO, empresaId: empId }),
-          ...dados,
-          empresaId: empId,
-          modeloGemini: dados.modeloGemini || prev?.modeloGemini || CONFIG_PADRAO.modeloGemini,
-          temperatura: dados.temperatura ?? prev?.temperatura ?? CONFIG_PADRAO.temperatura,
-          whatsappStatus: dados.whatsappStatus || prev?.whatsappStatus || CONFIG_PADRAO.whatsappStatus,
-          modoOperacao: dados.modoOperacao || prev?.modoOperacao || CONFIG_PADRAO.modoOperacao,
-          tomDeVoz: dados.tomDeVoz || prev?.tomDeVoz || CONFIG_PADRAO.tomDeVoz,
-          regrasNegocio: dados.regrasNegocio || prev?.regrasNegocio || CONFIG_PADRAO.regrasNegocio,
-          horarioInicio: dados.horarioInicio || prev?.horarioInicio || CONFIG_PADRAO.horarioInicio,
-          horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
-          diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
-          mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
-          id: data?.id || prev?.id
-        };
-        localStorage.setItem(`gcac_ia_config_${empId}`, JSON.stringify(updated));
-        return updated;
-      });
+      // Tenta persistir no Supabase com limite de 3 segundos para nunca travar a interface
+      await Promise.race([
+        supabase
+          .from('ia_configuracoes')
+          .upsert(payloadDB, { onConflict: 'empresa_id' }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
+      ]);
     } catch (err) {
-      console.error('Erro ao salvar configuração da IA:', err);
-      // Fallback local garantido
-      const empId = usuario.empresaId;
-      setConfiguracao(prev => {
-        const updated: ConfiguracaoIA = {
-          ...(prev || { ...CONFIG_PADRAO, empresaId: empId }),
-          ...dados,
-          empresaId: empId,
-          modeloGemini: dados.modeloGemini || prev?.modeloGemini || CONFIG_PADRAO.modeloGemini,
-          temperatura: dados.temperatura ?? prev?.temperatura ?? CONFIG_PADRAO.temperatura,
-          whatsappStatus: dados.whatsappStatus || prev?.whatsappStatus || CONFIG_PADRAO.whatsappStatus,
-          modoOperacao: dados.modoOperacao || prev?.modoOperacao || CONFIG_PADRAO.modoOperacao,
-          tomDeVoz: dados.tomDeVoz || prev?.tomDeVoz || CONFIG_PADRAO.tomDeVoz,
-          regrasNegocio: dados.regrasNegocio || prev?.regrasNegocio || CONFIG_PADRAO.regrasNegocio,
-          horarioInicio: dados.horarioInicio || prev?.horarioInicio || CONFIG_PADRAO.horarioInicio,
-          horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
-          diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
-          mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente
-        };
-        localStorage.setItem(`gcac_ia_config_${empId}`, JSON.stringify(updated));
-        return updated;
-      });
+      console.warn('Persistência no Supabase em segundo plano ou pendente de migration:', err);
     }
   }, [usuario?.empresaId]);
 

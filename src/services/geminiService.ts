@@ -22,14 +22,9 @@ export interface PadraoDetectadoIA {
 export const MODELO_PADRAO = 'gemini-3.8-flash';
 
 const ENDPOINTS_FALLBACK = [
-  { ver: 'v1beta', mod: 'gemini-3.8-flash' },
-  { ver: 'v1', mod: 'gemini-3.8-flash' },
-  { ver: 'v1beta', mod: 'gemini-3.5-flash' },
-  { ver: 'v1', mod: 'gemini-3.5-flash' },
-  { ver: 'v1beta', mod: 'gemini-2.5-flash' },
-  { ver: 'v1', mod: 'gemini-2.5-flash' },
-  { ver: 'v1beta', mod: 'gemini-1.5-flash' },
-  { ver: 'v1', mod: 'gemini-1.5-flash' }
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
+  'gemini-1.5-flash'
 ];
 
 function isRetryableModelError(msg: string, status: number): boolean {
@@ -57,26 +52,19 @@ export async function testarChaveGemini(
 
   const cleanKey = apiKey.trim();
 
-  // Lista de tentativas: o modelo escolhido primeiro (v1beta e v1), depois a lista padrão
-  const tentativas: Array<{ ver: string; mod: string }> = [
-    { ver: 'v1beta', mod: modelo },
-    { ver: 'v1', mod: modelo },
-    ...ENDPOINTS_FALLBACK
-  ].filter((item, index, self) => 
-    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
-  );
+  // Lista de modelos a testar: o escolhido primeiro, depois fallback
+  const modelosParaTestar = [modelo, ...ENDPOINTS_FALLBACK].filter((v, i, a) => a.indexOf(v) === i);
 
   let ultimoErroMsg = '';
 
-  for (const { ver, mod } of tentativas) {
-    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
+  for (const mod of modelosParaTestar) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${mod}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           contents: [
@@ -88,7 +76,8 @@ export async function testarChaveGemini(
             maxOutputTokens: 10,
             temperature: 0.1
           }
-        })
+        }),
+        signal: AbortSignal.timeout(6000)
       });
 
       const data = await res.json().catch(() => ({}));
@@ -96,7 +85,7 @@ export async function testarChaveGemini(
       if (res.ok) {
         const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         if (respostaTexto) {
-          const avisoModelo = mod !== modelo ? ` (Conectado via modelo oficial ${mod})` : '';
+          const avisoModelo = mod !== modelo ? ` (Conectado via ${mod})` : '';
           return { 
             ok: true, 
             mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
@@ -112,7 +101,7 @@ export async function testarChaveGemini(
         return { ok: false, mensagem: `Falha na validação do Google: ${errMsg}` };
       }
     } catch (err: any) {
-      ultimoErroMsg = err?.message || String(err);
+      ultimoErroMsg = err?.name === 'TimeoutError' ? 'Tempo limite esgotado ao contatar o Google' : (err?.message || String(err));
       continue;
     }
   }
@@ -202,26 +191,19 @@ Como respondemos: "${p.respostaPadrao}"\n`;
     }
   };
 
-  const tentativas: Array<{ ver: string; mod: string }> = [
-    { ver: 'v1beta', mod: modelo },
-    { ver: 'v1', mod: modelo },
-    ...ENDPOINTS_FALLBACK
-  ].filter((item, index, self) => 
-    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
-  );
-
+  const modelosTentativas = [modelo, ...ENDPOINTS_FALLBACK].filter((v, i, a) => a.indexOf(v) === i);
   let lastErrorMsg = '';
 
-  for (const { ver, mod } of tentativas) {
-    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
+  for (const mod of modelosTentativas) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${mod}:generateContent?key=${encodeURIComponent(cleanKey)}`;
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey
+          'Content-Type': 'application/json'
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15000)
       });
 
       const data = await res.json().catch(() => ({}));
@@ -296,26 +278,19 @@ ${textoConversa.slice(0, 10000)}
     }
   };
 
-  const tentativas: Array<{ ver: string; mod: string }> = [
-    { ver: 'v1beta', mod: modelo },
-    { ver: 'v1', mod: modelo },
-    ...ENDPOINTS_FALLBACK
-  ].filter((item, index, self) => 
-    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
-  );
-
+  const modelosTentativas = [modelo, ...ENDPOINTS_FALLBACK].filter((v, i, a) => a.indexOf(v) === i);
   let lastErrorMsg = '';
 
-  for (const { ver, mod } of tentativas) {
-    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
+  for (const mod of modelosTentativas) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${mod}:generateContent?key=${encodeURIComponent(cleanKey)}`;
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey
+          'Content-Type': 'application/json'
         },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(20000)
       });
 
       const data = await res.json().catch(() => ({}));
