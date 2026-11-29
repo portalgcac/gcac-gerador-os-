@@ -32,11 +32,19 @@ function isRetryableModelError(msg: string, status: number): boolean {
   const m = (msg || '').toLowerCase();
   return (
     status === 404 ||
+    status === 429 ||
+    status === 503 ||
     m.includes('not found') ||
     m.includes('not supported') ||
     m.includes('no longer available') ||
     m.includes('deprecated') ||
-    m.includes('interactions api')
+    m.includes('interactions api') ||
+    m.includes('quota exceeded') ||
+    m.includes('exceeded your current quota') ||
+    m.includes('limit: 0') ||
+    m.includes('high demand') ||
+    m.includes('temporary') ||
+    m.includes('overloaded')
   );
 }
 
@@ -145,14 +153,41 @@ export async function testarChaveGemini(
             }
           ],
           generationConfig: {
-            maxOutputTokens: 10,
+            maxOutputTokens: 100,
             temperature: 0.1
           }
         }),
-        signal: AbortSignal.timeout(6000)
+        signal: AbortSignal.timeout(8000)
       });
 
-      const data = await res.json().catch(() => ({}));
+      let data = await res.json().catch(() => ({}));
+
+      // Se o Google reportar alta demanda temporária (503 / high demand), aguarda 1.5s e faz 1 tentativa automática
+      if (!res.ok && (res.status === 503 || (data?.error?.message || '').toLowerCase().includes('high demand'))) {
+        await new Promise(r => setTimeout(r, 1500));
+        const retryRes = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Olá! Responda apenas a palavra: ATIVO' }] }],
+            generationConfig: { maxOutputTokens: 100, temperature: 0.1 }
+          }),
+          signal: AbortSignal.timeout(8000)
+        });
+        if (retryRes.ok) {
+          const retryData = await retryRes.json().catch(() => ({}));
+          const txt = retryData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+          if (txt) {
+            const avisoModelo = mod !== modelo ? ` (Modelo ativo: ${mod})` : '';
+            return { 
+              ok: true, 
+              mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
+              modeloFuncionando: mod,
+              modelosDisponiveis: consultaModelos.modelos
+            };
+          }
+        }
+      }
 
       if (res.ok) {
         const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
