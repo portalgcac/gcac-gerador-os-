@@ -32,10 +32,11 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   whatsappApiKey: '',
   modoOperacao: 'copiloto',
   tomDeVoz: 'Profissional, prestativo e especializado em legislação CAC e despachante bélico',
-  regrasNegocio: `1. Nunca garantir prazos finais de deferimento do Exército ou Polícia Federal; informar sempre prazo médio estimado.
-2. Nunca conceder descontos em taxas GRU do governo ou repasses obrigatórios.
-3. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.
-4. Ao falar sobre renovação de CR, lembrar da habitualidade e comprovação de endereço dos últimos 5 anos.`,
+  regrasNegocio: `1. Toda a responsabilidade e competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL (SINARM). NUNCA mencione o Exército Brasileiro ou SisGCorp.
+2. Nunca garantir prazos finais de deferimento da Polícia Federal; informar sempre prazo médio estimado de análise do órgão.
+3. Nunca conceder descontos em taxas GRU do governo ou repasses obrigatórios.
+4. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.
+5. Ao falar sobre renovação de CR ou aquisição, lembrar da habitualidade e comprovação de endereço dos últimos 5 anos.`,
   horarioInicio: '08:00',
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
@@ -73,7 +74,11 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         console.warn('Aviso ao buscar ia_configuracoes no Supabase:', error.message);
         const salvoLocal = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
         if (salvoLocal) {
-          setConfiguracao(JSON.parse(salvoLocal));
+          const parsed = JSON.parse(salvoLocal);
+          if (parsed.regrasNegocio && parsed.regrasNegocio.includes('Exército')) {
+            parsed.regrasNegocio = CONFIG_PADRAO.regrasNegocio;
+          }
+          setConfiguracao(parsed);
         } else {
           setConfiguracao({ ...CONFIG_PADRAO, empresaId: usuario.empresaId });
         }
@@ -95,7 +100,9 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           whatsappApiKey: data.whatsapp_api_key || '',
           modoOperacao: data.modo_operacao || 'copiloto',
           tomDeVoz: data.tom_de_voz || CONFIG_PADRAO.tomDeVoz,
-          regrasNegocio: data.regras_negocio || CONFIG_PADRAO.regrasNegocio,
+          regrasNegocio: (data.regras_negocio && !data.regras_negocio.includes('Exército')) 
+            ? data.regras_negocio 
+            : CONFIG_PADRAO.regrasNegocio,
           horarioInicio: data.horario_inicio || '08:00',
           horarioFim: data.horario_fim || '18:00',
           diasAtendimento: data.dias_atendimento || CONFIG_PADRAO.diasAtendimento,

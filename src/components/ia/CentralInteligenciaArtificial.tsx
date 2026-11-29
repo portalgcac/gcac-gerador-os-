@@ -42,7 +42,7 @@ export function CentralInteligenciaArtificial() {
     {
       id: '2',
       remetente: 'ia',
-      texto: 'Olá, tudo bem? Para a renovação do seu CR precisamos dar entrada antes do vencimento para evitar qualquer transtorno junto ao SisGCorp.\n\nVocê vai precisar de:\n1. Foto nítida do seu CR atual\n2. Comprovante de endereço recente (com declaração de 5 anos se a conta não estiver em seu nome)\n3. Declaração de filiação e habitualidade do clube de tiro\n4. RG ou CNH atualizados\n\nMe envia a foto do seu CR aqui que já confiro a validade exata para você!',
+      texto: 'Olá, tudo bem? Para a renovação do seu CR precisamos dar entrada antes do vencimento para evitar qualquer transtorno junto à Polícia Federal (Sinarm).\n\nVocê vai precisar de:\n1. Foto nítida do seu CR atual\n2. Comprovante de endereço recente (com declaração de 5 anos se a conta não estiver em seu nome)\n3. Declaração de filiação e habitualidade do clube de tiro\n4. RG ou CNH atualizados\n\nMe envia a foto do seu CR aqui que já confiro a validade exata para você!',
       hora: '14:21'
     }
   ]);
@@ -381,7 +381,7 @@ export function CentralInteligenciaArtificial() {
                   'Como funciona a renovação do CR e quais documentos precisa?',
                   'A conta de energia está no nome da minha esposa, serve como comprovante?',
                   'Saiu uma certidão criminal positiva, ainda consigo meu CR?',
-                  'Qual é o prazo do Exército para deferir meu apostilamento?',
+                  'Qual é o prazo da Polícia Federal para deferir meu apostilamento ou renovação?',
                   'Como funciona a declaração de endereço dos últimos 5 anos?'
                 ].map(p => (
                   <button
@@ -750,7 +750,7 @@ export function CentralInteligenciaArtificial() {
                 onChange={e => setTextoConversaReal(e.target.value)}
                 placeholder={`Exemplo:
 [14:10] Cliente: Boa tarde, quanto tempo demora para sair meu CR?
-[14:12] Guilherme: Boa tarde! O prazo médio do Exército atualmente tem levado de 30 a 60 dias...
+[14:12] Guilherme: Boa tarde! O prazo médio da Polícia Federal atualmente tem levado em média de 30 a 60 dias...
 [14:15] Cliente: E quais documentos preciso te enviar?
 [14:16] Guilherme: Preciso do seu RG, comprovante de residência dos últimos 5 anos...`}
                 className="input h-48 text-xs font-mono p-3 leading-relaxed"
