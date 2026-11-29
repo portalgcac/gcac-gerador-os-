@@ -12,7 +12,31 @@ async function blobParaBase64(blob: Blob): Promise<string> {
 }
 
 async function obterLogoOficialBase64(): Promise<string> {
-  // 1. Tentar pegar a logo configurada no perfil da empresa
+  // 1. Prioridade máxima em declarações: Logo oficial para documentos impressos com a frase "DESPACHANTE BÉLICO" em PRETO nítido
+  const baseUrl = typeof window !== 'undefined' && window.location.origin ? window.location.origin : '';
+  const logosPretasDocumento = [
+    `${baseUrl}/logo_oficial_documentos.png`,
+    '/logo_oficial_documentos.png',
+    'logo_oficial_documentos.png',
+    `${baseUrl}/LOGO CORRETA.png`,
+    '/LOGO CORRETA.png',
+    'LOGO CORRETA.png'
+  ];
+
+  for (const path of logosPretasDocumento) {
+    try {
+      const res = await fetch(encodeURI(path));
+      if (res.ok) {
+        const blob = await res.blob();
+        const base64 = await blobParaBase64(blob);
+        if (base64) return base64;
+      }
+    } catch {
+      // continua para a próxima tentativa
+    }
+  }
+
+  // 2. Fallback caso as imagens locais não estejam acessíveis
   try {
     const dadosUsuario = localStorage.getItem('gcac_usuario');
     if (dadosUsuario) {
@@ -30,34 +54,12 @@ async function obterLogoOficialBase64(): Promise<string> {
             if (b64) return b64;
           }
         } catch (e) {
-          console.warn('Erro ao carregar logo personalizada:', e);
+          console.warn('Erro ao carregar logo secundária:', e);
         }
       }
     }
   } catch (e) {
     console.warn('Erro ao ler dados da empresa:', e);
-  }
-
-  // 2. Fallbacks de imagem oficial do Portal GCAC (logo oficial com brasão GCAC Despachante Bélico)
-  const fallbacks = [
-    '/logo_oficial_documentos.png',
-    '/Logo oficial.png',
-    '/LOGO PORTAL G CAC 2 SEM FRASE.png',
-    '/logo.png',
-    '/LOGO CORRETA.png'
-  ];
-
-  for (const path of fallbacks) {
-    try {
-      const res = await fetch(encodeURI(path));
-      if (res.ok) {
-        const blob = await res.blob();
-        const base64 = await blobParaBase64(blob);
-        if (base64) return base64;
-      }
-    } catch {
-      // continua para o próximo fallback
-    }
   }
 
   return '';
