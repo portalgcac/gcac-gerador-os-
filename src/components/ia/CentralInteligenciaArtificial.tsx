@@ -25,7 +25,7 @@ export function CentralInteligenciaArtificial() {
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
-  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-2.5-flash');
+  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-3.5-flash-lite');
   const [modelosDinamicos, setModelosDinamicos] = useState<string[]>([]);
   const [testandoChave, setTestandoChave] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; mensagem: string } | null>(null);
@@ -64,8 +64,8 @@ export function CentralInteligenciaArtificial() {
     if (configuracao) {
       setChaveGemini(configuracao.geminiApiKey || '');
       const mod = configuracao.modeloGemini;
-      const ehLegadoOuDescontinuado = !mod || mod === 'gemini-1.5-flash' || mod === 'gemini-2.0-flash';
-      setModeloSelecionado(ehLegadoOuDescontinuado ? 'gemini-3.8-flash' : mod);
+      const ehLegadoOuDescontinuado = !mod || mod === 'gemini-1.5-flash' || mod === 'gemini-2.0-flash' || mod === 'gemini-2.5-flash';
+      setModeloSelecionado(ehLegadoOuDescontinuado ? 'gemini-3.5-flash-lite' : mod);
     }
   }, [configuracao]);
 
@@ -661,15 +661,15 @@ export function CentralInteligenciaArtificial() {
                     {modelosDinamicos.length > 0 ? (
                       modelosDinamicos.map(m => (
                         <option key={m} value={m}>
-                          {m} {m.includes('flash') ? '(Recomendado)' : ''}
+                          {m} {m.includes('flash-lite') ? '(Recomendado)' : ''}
                         </option>
                       ))
                     ) : (
                       <>
-                        <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recomendado)</option>
-                        <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
-                        <option value="gemini-1.5-flash">Gemini 1.5 Flash (Legado)</option>
-                        <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Ultrarrápido & Estável - Recomendado)</option>
+                        <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Alta Velocidade)</option>
+                        <option value="gemini-flash-latest">Gemini Flash Latest</option>
+                        <option value="gemini-3.8-flash">Gemini 3.8 Flash (Raciocínio Avançado)</option>
                         <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta com faturamento ativo)</option>
                       </>
                     )}

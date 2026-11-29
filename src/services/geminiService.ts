@@ -19,13 +19,13 @@ export interface PadraoDetectadoIA {
   explicacao: string;
 }
 
-export const MODELO_PADRAO = 'gemini-2.5-flash';
+export const MODELO_PADRAO = 'gemini-3.5-flash-lite';
 
 const ENDPOINTS_FALLBACK = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash',
-  'gemini-3.8-flash'
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-flash-latest'
 ];
 
 function isRetryableModelError(msg: string, status: number): boolean {
@@ -100,7 +100,7 @@ export async function testarChaveGemini(
   const cleanKey = apiKey.trim();
 
   // Testar primeiro diretamente o modelo selecionado pelo usuário (mais rápido)
-  const modelosParaTestar = [modelo, 'gemini-3.8-flash', 'gemini-2.5-flash'].filter((v, i, a) => a.indexOf(v) === i);
+  const modelosParaTestar = [modelo, ...ENDPOINTS_FALLBACK].filter((v, i, a) => a.indexOf(v) === i);
 
   let ultimoErroMsg = '';
 
