@@ -52,6 +52,8 @@ import { PreCadastroPage } from './pages/PreCadastroPage';
 import PortalAdminPage from './pages/PortalAdminPage';
 import { TermosUso, PoliticaPrivacidade } from './components/public/TermosPrivacidade';
 import { GerenciadorDeclaracoes } from './components/declaracoes/GerenciadorDeclaracoes';
+import { CentralInteligenciaArtificial } from './components/ia/CentralInteligenciaArtificial';
+import { IAProvider } from './context/IAContext';
 import { HomePagePublica } from './pages/HomePagePublica';
 import { SolicitarServicoPage } from './pages/SolicitarServicoPage';
 import { UploadCelularPage } from './pages/UploadCelularPage';
@@ -315,6 +317,7 @@ export default function App() {
                       <AgendamentosProvider>
                         <FinanceiroProvider>
                           <LembretesProvider>
+                          <IAProvider>
                           <BrowserRouter>
                           <Routes>
                             {/* Rotas Públicas */}
@@ -373,6 +376,7 @@ export default function App() {
                               } />
                               <Route path="configuracoes" element={<RotaProtegida modulo="config"><Configuracoes /></RotaProtegida>} />
                               <Route path="declaracoes" element={<RotaProtegida modulo="declaracoes"><GerenciadorDeclaracoes /></RotaProtegida>} />
+                              <Route path="ia-copiloto" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial /></RotaProtegida>} />
                               
                               {/* Orçamentos */}
                               <Route path="orcamentos" element={<RotaProtegida modulo="orcamentos"><ListaOrcamentos /></RotaProtegida>} />
@@ -426,6 +430,7 @@ export default function App() {
                             <Route path="*" element={<WildcardRedirect />} />
                           </Routes>
                         </BrowserRouter>
+                        </IAProvider>
                       </LembretesProvider>
                     </FinanceiroProvider>
                   </AgendamentosProvider>

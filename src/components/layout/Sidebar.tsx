@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, FileText, Plus, Settings, LogOut, Cloud, CloudOff, Loader, X, Users, Receipt, Calendar, BarChart3, ListTodo, Bell, Shield, FileSpreadsheet, Building2, UserPlus, MessageSquare, BadgeDollarSign, Target, Scale, ArrowRightLeft, Menu, Clock, Crosshair, Calculator
+  LayoutDashboard, FileText, Plus, Settings, LogOut, Cloud, CloudOff, Loader, X, Users, Receipt, Calendar, BarChart3, ListTodo, Bell, Shield, FileSpreadsheet, Building2, UserPlus, MessageSquare, BadgeDollarSign, Target, Scale, ArrowRightLeft, Menu, Clock, Crosshair, Calculator, Bot, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../db/supabase';
@@ -23,6 +23,7 @@ export const LINKS_MENU_BASE = [
   { to: '/agenda',        label: 'Agenda / Lembretes',    icon: ListTodo,        slug: 'agenda' },
   { to: '/agendamentos',  label: 'Agendamentos de Laudos', icon: Calendar,        slug: 'agendamentos' },
   { to: '/declaracoes',   label: 'Declarações',           icon: FileText,        slug: 'declaracoes' },
+  { to: '/ia-copiloto',   label: 'IA Copiloto WhatsApp',  icon: Bot,             slug: 'ia-copiloto' },
   { to: '/recibos',       label: 'Recibos',               icon: Receipt,         slug: 'recibos' },
   { to: '/ponto',         label: 'Registro de Ponto',     icon: Clock,           slug: 'ponto' },
   { to: '/financeiro',    label: 'Financeiro',            icon: BarChart3,       slug: 'financeiro' },

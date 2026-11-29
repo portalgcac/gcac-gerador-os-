@@ -734,3 +734,53 @@ export interface ArmaVenda {
   atualizadoEm?: string;
 }
 
+export type ModoOperacaoIA = 'copiloto' | 'automatico' | 'fora_expediente' | 'desativado';
+export type StatusWhatsApp = 'desconectado' | 'conectando' | 'conectado' | 'erro';
+export type RemetenteMensagemIA = 'cliente' | 'atendente' | 'ia_sugestao';
+export type StatusMensagemIA = 'enviado' | 'pendente_aprovacao' | 'aprovado' | 'descartado';
+
+export interface ConfiguracaoIA {
+  id?: string;
+  empresaId: string;
+  geminiApiKey?: string;
+  modeloGemini: string; // 'gemini-1.5-flash', 'gemini-2.0-flash', etc.
+  temperatura: number;
+  whatsappStatus: StatusWhatsApp;
+  whatsappInstancia?: string;
+  whatsappApiUrl?: string;
+  whatsappApiKey?: string;
+  modoOperacao: ModoOperacaoIA;
+  tomDeVoz: string;
+  regrasNegocio: string;
+  horarioInicio: string;
+  horarioFim: string;
+  diasAtendimento: string[];
+  mensagemForaExpediente: string;
+  criadoEm?: string;
+  atualizadoEm?: string;
+}
+
+export interface PadraoTreinamentoIA {
+  id: string;
+  empresaId: string;
+  categoria: string;
+  perguntaGatilho: string;
+  respostaPadrao: string;
+  aprovado: boolean;
+  origem: 'manual' | 'aprendido_chat';
+  criadoEm: string;
+}
+
+export interface ConversaHistoricoIA {
+  id: string;
+  empresaId: string;
+  clienteId?: string;
+  telefone: string;
+  clienteNome?: string;
+  remetente: RemetenteMensagemIA;
+  mensagem: string;
+  status: StatusMensagemIA;
+  metadata?: Record<string, any>;
+  criadoEm: string;
+}
+
