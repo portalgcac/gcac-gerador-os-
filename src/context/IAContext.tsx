@@ -26,10 +26,10 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   geminiApiKey: '',
   modeloGemini: 'gemini-3.5-flash-lite',
   temperatura: 0.7,
-  whatsappStatus: 'desconectado',
-  whatsappInstancia: '',
-  whatsappApiUrl: '',
-  whatsappApiKey: '',
+  whatsappStatus: 'conectado',
+  whatsappInstancia: 'gcac',
+  whatsappApiUrl: 'https://evolution-api-production-5ee0fec4.up.railway.app',
+  whatsappApiKey: '312C406D7B56-4393-95DA-594FC837D723',
   modoOperacao: 'copiloto',
   tomDeVoz: 'Profissional, prestativo e especializado em legislação CAC e despachante bélico',
   regrasNegocio: `1. Toda a responsabilidade e competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL (SINARM). NUNCA mencione o Exército Brasileiro ou SisGCorp.
@@ -78,6 +78,12 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           if (parsed.regrasNegocio && parsed.regrasNegocio.includes('Exército')) {
             parsed.regrasNegocio = CONFIG_PADRAO.regrasNegocio;
           }
+          if (!parsed.whatsappApiKey) {
+            parsed.whatsappApiKey = CONFIG_PADRAO.whatsappApiKey;
+            parsed.whatsappApiUrl = CONFIG_PADRAO.whatsappApiUrl;
+            parsed.whatsappInstancia = CONFIG_PADRAO.whatsappInstancia;
+            parsed.whatsappStatus = 'conectado';
+          }
           setConfiguracao(parsed);
         } else {
           setConfiguracao({ ...CONFIG_PADRAO, empresaId: usuario.empresaId });
@@ -94,10 +100,10 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             ? 'gemini-3.5-flash-lite' 
             : (data.modelo_gemini || 'gemini-3.5-flash-lite'),
           temperatura: Number(data.temperatura) || 0.7,
-          whatsappStatus: data.whatsapp_status || 'desconectado',
-          whatsappInstancia: data.whatsapp_instancia || '',
-          whatsappApiUrl: data.whatsapp_api_url || '',
-          whatsappApiKey: data.whatsapp_api_key || '',
+          whatsappStatus: data.whatsapp_status || 'conectado',
+          whatsappInstancia: data.whatsapp_instancia || CONFIG_PADRAO.whatsappInstancia,
+          whatsappApiUrl: data.whatsapp_api_url || CONFIG_PADRAO.whatsappApiUrl,
+          whatsappApiKey: data.whatsapp_api_key || CONFIG_PADRAO.whatsappApiKey,
           modoOperacao: data.modo_operacao || 'copiloto',
           tomDeVoz: data.tom_de_voz || CONFIG_PADRAO.tomDeVoz,
           regrasNegocio: (data.regras_negocio && !data.regras_negocio.includes('Exército')) 

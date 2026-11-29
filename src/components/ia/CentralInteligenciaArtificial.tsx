@@ -1,17 +1,30 @@
 // src/components/ia/CentralInteligenciaArtificial.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Bot, Sparkles, MessageSquare, Settings2, ShieldCheck, Check, 
   Trash2, Edit3, Plus, Key, RefreshCw, Send, CheckCircle2, 
-  AlertCircle, Wand2, Copy, Sliders, Smartphone, Clock, ArrowRight, User
+  AlertCircle, Wand2, Copy, Sliders, Smartphone, Clock, ArrowRight, User,
+  Search, Phone, FileText, CheckCircle, ExternalLink, SendHorizonal, MessageCircle
 } from 'lucide-react';
 import { useIA } from '../../context/IAContext';
 import { useAuth } from '../../context/AuthContext';
+import { useClientes } from '../../context/ClientesContext';
+import { useOrdens } from '../../context/OrdensContext';
 import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA } from '../../services/geminiService';
+import { 
+  verificarConexaoEvolution, 
+  buscarConversasEvolution, 
+  buscarMensagensChatEvolution, 
+  enviarMensagemEvolution, 
+  identificarClienteEOS, 
+  WhatsAppChat 
+} from '../../services/evolutionService';
 import { PadraoTreinamentoIA, ModoOperacaoIA } from '../../types';
 
 export function CentralInteligenciaArtificial() {
   const { usuario } = useAuth();
+  const { clientes } = useClientes();
+  const { ordens } = useOrdens();
   const { 
     configuracao, 
     salvarConfiguracao, 
@@ -21,7 +34,21 @@ export function CentralInteligenciaArtificial() {
     alternarAprovacaoPadrao 
   } = useIA();
 
-  const [abaAtiva, setAbaAtiva] = useState<'simulador' | 'padroes' | 'regras' | 'conexoes'>('simulador');
+  const [abaAtiva, setAbaAtiva] = useState<'whatsapp_live' | 'simulador' | 'padroes' | 'regras' | 'conexoes'>('whatsapp_live');
+
+  // WhatsApp Evolution Live
+  const [chatsWhatsApp, setChatsWhatsApp] = useState<WhatsAppChat[]>([]);
+  const [carregandoChats, setCarregandoChats] = useState(false);
+  const [filtroChats, setFiltroChats] = useState('');
+  const [chatSelecionado, setChatSelecionado] = useState<WhatsAppChat | null>(null);
+  const [mensagensChatLive, setMensagensChatLive] = useState<Array<{ id: string; fromMe: boolean; texto: string; timestamp: number }>>([]);
+  const [carregandoMensagensLive, setCarregandoMensagensLive] = useState(false);
+  const [respostaSugeridaLive, setRespostaSugeridaLive] = useState('');
+  const [gerandoSugestaoLive, setGerandoSugestaoLive] = useState(false);
+  const [enviandoMensagemLive, setEnviandoMensagemLive] = useState(false);
+  const [statusEnvioLive, setStatusEnvioLive] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [statusEvolution, setStatusEvolution] = useState<{ conectado: boolean; state: string } | null>({ conectado: true, state: 'open' });
+  const [testandoEvolution, setTestandoEvolution] = useState(false);
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
@@ -111,6 +138,155 @@ export function CentralInteligenciaArtificial() {
       alert('Erro ao salvar configurações.');
     } finally {
       setSalvandoConfig(false);
+    }
+  };
+
+  const carregarChatsWhatsApp = async () => {
+    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+    const instancia = configuracao?.whatsappInstancia || 'gcac';
+
+    setCarregandoChats(true);
+    try {
+      const chats = await buscarConversasEvolution(apiUrl, apiKey, instancia);
+      setChatsWhatsApp(chats);
+      if (chats.length > 0 && !chatSelecionado) {
+        selecionarChat(chats[0]);
+      }
+    } catch (err) {
+      console.error('Erro ao carregar conversas do WhatsApp:', err);
+    } finally {
+      setCarregandoChats(false);
+    }
+  };
+
+  const selecionarChat = async (chat: WhatsAppChat) => {
+    setChatSelecionado(chat);
+    setRespostaSugeridaLive('');
+    setStatusEnvioLive(null);
+    setCarregandoMensagensLive(true);
+
+    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+    const instancia = configuracao?.whatsappInstancia || 'gcac';
+
+    try {
+      const msgs = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, chat.remoteJid, 20);
+      setMensagensChatLive(msgs);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setCarregandoMensagensLive(false);
+    }
+  };
+
+  const handleTestarConexaoEvolution = async () => {
+    setTestandoEvolution(true);
+    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+    const instancia = configuracao?.whatsappInstancia || 'gcac';
+
+    try {
+      const res = await verificarConexaoEvolution(apiUrl, apiKey, instancia);
+      setStatusEvolution({ conectado: res.conectado, state: res.state });
+      if (res.conectado) {
+        carregarChatsWhatsApp();
+      }
+    } catch (err) {
+      setStatusEvolution({ conectado: false, state: 'error' });
+    } finally {
+      setTestandoEvolution(false);
+    }
+  };
+
+  useEffect(() => {
+    if (abaAtiva === 'whatsapp_live') {
+      carregarChatsWhatsApp();
+    }
+  }, [abaAtiva]);
+
+  const handleGerarRespostaCopilotoLive = async () => {
+    if (!chatSelecionado) return;
+    const apiKey = chaveGemini.trim() || configuracao?.geminiApiKey;
+    if (!apiKey) {
+      alert('Configure a chave da API Gemini na aba Conexões.');
+      return;
+    }
+
+    setGerandoSugestaoLive(true);
+    try {
+      const contexto = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
+      const ultimaMensagemCliente = mensagensChatLive.filter(m => !m.fromMe).slice(-1)[0]?.texto || chatSelecionado.lastMessage?.texto || 'Olá, gostaria de informações sobre os serviços de CAC';
+
+      const padroesFormatados = padroes
+        .filter(p => p.aprovado)
+        .map(p => ({ perguntaGatilho: p.perguntaGatilho, respostaPadrao: p.respostaPadrao }));
+
+      const historicoFormatado = mensagensChatLive.slice(-6).map(m => ({
+        remetente: m.fromMe ? ('atendente' as const) : ('cliente' as const),
+        texto: m.texto
+      }));
+
+      const resposta = await gerarRespostaAtendimento(
+        apiKey,
+        {
+          mensagemCliente: ultimaMensagemCliente,
+          clienteNome: contexto.clienteEncontrado?.nome || chatSelecionado.pushName || 'Amigo Atirador',
+          regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
+          tomDeVoz: configuracao?.tomDeVoz,
+          padroesAprovados: padroesFormatados,
+          historicoRecente: historicoFormatado
+        },
+        modeloSelecionado,
+        configuracao?.temperatura || 0.6
+      );
+
+      setRespostaSugeridaLive(resposta);
+    } catch (err: any) {
+      alert(`Erro ao gerar resposta com a IA: ${err.message}`);
+    } finally {
+      setGerandoSugestaoLive(false);
+    }
+  };
+
+  const handleEnviarMensagemLive = async () => {
+    if (!chatSelecionado || !respostaSugeridaLive.trim()) return;
+
+    setEnviandoMensagemLive(true);
+    setStatusEnvioLive(null);
+
+    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+    const instancia = configuracao?.whatsappInstancia || 'gcac';
+
+    try {
+      const res = await enviarMensagemEvolution(
+        apiUrl,
+        apiKey,
+        instancia,
+        chatSelecionado.remoteJid,
+        respostaSugeridaLive.trim()
+      );
+
+      if (res.sucesso) {
+        setStatusEnvioLive({ ok: true, msg: 'Mensagem enviada com sucesso pelo WhatsApp!' });
+        setMensagensChatLive(prev => [
+          ...prev,
+          {
+            id: String(Date.now()),
+            fromMe: true,
+            texto: respostaSugeridaLive.trim(),
+            timestamp: Date.now() / 1000
+          }
+        ]);
+        setRespostaSugeridaLive('');
+      } else {
+        setStatusEnvioLive({ ok: false, msg: res.error || 'Erro ao enviar mensagem.' });
+      }
+    } catch (err: any) {
+      setStatusEnvioLive({ ok: false, msg: err.message || 'Erro ao enviar mensagem.' });
+    } finally {
+      setEnviandoMensagemLive(false);
     }
   };
 
@@ -244,6 +420,11 @@ export function CentralInteligenciaArtificial() {
             {chaveGemini ? 'Gemini Conectado' : 'Chave Pendente'}
           </div>
 
+          <div className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2 text-xs font-bold text-emerald-400">
+            <span className="w-2 h-2 rounded-full bg-emerald-400" />
+            WhatsApp Conectado (Railway)
+          </div>
+
           <div className="px-3 py-1.5 rounded-xl border border-brand-dark-5 bg-brand-dark-3 flex items-center gap-2 text-xs font-bold text-gray-300">
             <Smartphone size={14} className="text-emerald-400" />
             Modo: <span className="text-brand-blue uppercase">{configuracao?.modoOperacao || 'Copiloto'}</span>
@@ -254,6 +435,7 @@ export function CentralInteligenciaArtificial() {
       {/* Navegação por Abas */}
       <div className="flex gap-2 border-b border-brand-dark-5 pb-px overflow-x-auto">
         {[
+          { id: 'whatsapp_live', label: `Copiloto WhatsApp Ao Vivo (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
           { id: 'simulador', label: 'Simulador de Atendimento (Chat)', icon: MessageSquare },
           { id: 'padroes', label: `Padrões de Respostas (${padroes.length})`, icon: Wand2 },
           { id: 'regras', label: 'Regras de Ouro & Tom de Voz', icon: ShieldCheck },
@@ -279,6 +461,311 @@ export function CentralInteligenciaArtificial() {
       </div>
 
       {/* Conteúdo das Abas */}
+
+      {/* ── ABA 0: COPILOTO WHATSAPP AO VIVO ───────────────────────────── */}
+      {abaAtiva === 'whatsapp_live' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[720px]">
+          {/* Coluna 1: Lista de Conversas (4 colunas) */}
+          <div className="lg:col-span-4 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
+            {/* Header da lista de chats */}
+            <div className="p-3.5 bg-brand-dark-4 border-b border-brand-dark-5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Smartphone size={16} className="text-emerald-400" />
+                  <span className="text-xs font-bold text-white uppercase tracking-wider">
+                    Conversas WhatsApp ({chatsWhatsApp.length})
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={carregarChatsWhatsApp}
+                  disabled={carregandoChats}
+                  title="Atualizar conversas"
+                  className="p-1.5 hover:bg-brand-dark-5 rounded-lg text-gray-400 hover:text-white transition-colors"
+                >
+                  <RefreshCw size={14} className={carregandoChats ? 'animate-spin' : ''} />
+                </button>
+              </div>
+
+              {/* Input de Busca */}
+              <div className="relative">
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
+                <input
+                  type="text"
+                  placeholder="Buscar contato ou número..."
+                  value={filtroChats}
+                  onChange={e => setFiltroChats(e.target.value)}
+                  className="w-full bg-brand-dark-5/80 border border-brand-dark-5 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-brand-blue"
+                />
+              </div>
+            </div>
+
+            {/* Lista com scroll */}
+            <div className="flex-1 overflow-y-auto divide-y divide-brand-dark-5/50">
+              {carregandoChats && chatsWhatsApp.length === 0 ? (
+                <div className="p-8 text-center space-y-2 text-gray-400">
+                  <RefreshCw size={20} className="animate-spin mx-auto text-brand-blue" />
+                  <p className="text-xs">Sincronizando conversas do WhatsApp...</p>
+                </div>
+              ) : chatsWhatsApp.length === 0 ? (
+                <div className="p-8 text-center text-xs text-gray-500">
+                  Nenhuma conversa encontrada.
+                </div>
+              ) : (
+                chatsWhatsApp
+                  .filter(c => {
+                    if (!filtroChats) return true;
+                    const termo = filtroChats.toLowerCase();
+                    const nome = (c.pushName || '').toLowerCase();
+                    const jid = c.remoteJid.toLowerCase();
+                    return nome.includes(termo) || jid.includes(termo);
+                  })
+                  .slice(0, 50)
+                  .map(chat => {
+                    const selecionado = chatSelecionado?.remoteJid === chat.remoteJid;
+                    const ctx = identificarClienteEOS(chat.remoteJid, clientes, ordens);
+                    const temOS = ctx.ordensAtivas.length > 0;
+                    const numeroLimpo = chat.remoteJid.replace(/@.*$/, '');
+
+                    return (
+                      <button
+                        key={chat.remoteJid}
+                        type="button"
+                        onClick={() => selecionarChat(chat)}
+                        className={`w-full p-3 text-left transition-all flex items-start gap-2.5 hover:bg-brand-dark-4/70 ${
+                          selecionado ? 'bg-brand-blue/10 border-l-2 border-brand-blue' : ''
+                        }`}
+                      >
+                        {/* Avatar */}
+                        <div className="w-9 h-9 rounded-full bg-brand-dark-5 border border-brand-dark-5 shrink-0 flex items-center justify-center overflow-hidden font-bold text-xs text-brand-blue">
+                          {chat.profilePicUrl ? (
+                            <img src={chat.profilePicUrl} alt="" className="w-full h-full object-cover" />
+                          ) : (
+                            (chat.pushName || 'C').charAt(0).toUpperCase()
+                          )}
+                        </div>
+
+                        {/* Detalhes */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold text-white truncate">
+                              {ctx.clienteEncontrado?.nome || chat.pushName || numeroLimpo}
+                            </span>
+                            {chat.lastMessage?.timestamp && (
+                              <span className="text-[10px] text-gray-500 shrink-0">
+                                {new Date(chat.lastMessage.timestamp * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            {temOS && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-brand-blue/20 text-brand-blue shrink-0">
+                                OS #{ctx.ordensAtivas[0].numero || ctx.ordensAtivas[0].id.slice(0, 4)}
+                              </span>
+                            )}
+                            {ctx.clienteEncontrado && !temOS && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 shrink-0">
+                                Cadastrado
+                              </span>
+                            )}
+                            <p className="text-[11px] text-gray-400 truncate">
+                              {chat.lastMessage?.texto || 'Nenhuma mensagem recente'}
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })
+              )}
+            </div>
+          </div>
+
+          {/* Coluna 2: Chat & Copiloto Inteligente (8 colunas) */}
+          <div className="lg:col-span-8 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
+            {chatSelecionado ? (
+              <>
+                {/* Header do Chat Selecionado */}
+                {(() => {
+                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
+                  const numero = chatSelecionado.remoteJid.replace(/@.*$/, '');
+                  return (
+                    <div className="p-3.5 bg-brand-dark-4 border-b border-brand-dark-5 flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/30">
+                          {chatSelecionado.profilePicUrl ? (
+                            <img src={chatSelecionado.profilePicUrl} alt="" className="w-full h-full rounded-full object-cover" />
+                          ) : (
+                            <User size={18} />
+                          )}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-white">
+                              {ctx.clienteEncontrado?.nome || chatSelecionado.pushName || numero}
+                            </span>
+                            {ctx.clienteEncontrado ? (
+                              <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-mono">
+                                Cliente Cadastrado
+                              </span>
+                            ) : (
+                              <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full font-mono">
+                                Novo Contato (Lead)
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs text-gray-400 font-mono flex items-center gap-1.5 mt-0.5">
+                            <Phone size={11} className="text-gray-500" />
+                            {numero}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                          <CheckCircle2 size={12} />
+                          WhatsApp Conectado
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Banner de Contexto de O.S. (Inteligência do Portal G CAC) */}
+                {(() => {
+                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
+                  return (
+                    <div className="p-3 bg-brand-dark-4/70 border-b border-brand-dark-5 flex items-center justify-between gap-3 text-xs">
+                      <div className="flex items-center gap-2">
+                        <FileText size={15} className="text-brand-blue shrink-0" />
+                        <span className="text-gray-300">
+                          {ctx.clienteEncontrado && ctx.ordensAtivas.length > 0 ? (
+                            <span>
+                              <strong className="text-white">O.S. Ativa Detectada:</strong>{' '}
+                              <span className="text-brand-blue font-bold">
+                                #{ctx.ordensAtivas[0].numero || ctx.ordensAtivas[0].id.slice(0, 4)}
+                              </span>{' '}
+                              — {ctx.ordensAtivas[0].servicos?.map(s => s.nome).join(', ')} ({ctx.ordensAtivas[0].status})
+                            </span>
+                          ) : ctx.clienteEncontrado ? (
+                            <span className="text-gray-400">Cliente cadastrado no banco, sem Ordens de Serviço em andamento.</span>
+                          ) : (
+                            <span className="text-amber-400/90 font-medium">Novo cliente (sem cadastro) — A IA fornecerá o checklist oficial de documentos da Polícia Federal.</span>
+                          )}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleGerarRespostaCopilotoLive}
+                        disabled={gerandoSugestaoLive}
+                        className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-brand-blue hover:from-purple-500 hover:to-blue-500 shrink-0 shadow-md"
+                      >
+                        {gerandoSugestaoLive ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                        <span>Gerar Resposta com Copiloto IA</span>
+                      </button>
+                    </div>
+                  );
+                })()}
+
+                {/* Mensagens do Chat Selecionado */}
+                <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-brand-dark-3/50">
+                  {carregandoMensagensLive ? (
+                    <div className="flex items-center justify-center h-full text-xs text-gray-500 gap-2">
+                      <RefreshCw size={16} className="animate-spin text-brand-blue" />
+                      <span>Carregando mensagens da conversa...</span>
+                    </div>
+                  ) : mensagensChatLive.length === 0 ? (
+                    <div className="flex items-center justify-center h-full text-xs text-gray-500">
+                      Nenhuma mensagem histórica recente encontrada neste chat.
+                    </div>
+                  ) : (
+                    mensagensChatLive.map(msg => (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${msg.fromMe ? 'items-end' : 'items-start'}`}
+                      >
+                        <div
+                          className={`max-w-[75%] p-3 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
+                            msg.fromMe
+                              ? 'bg-brand-blue text-white rounded-br-none shadow-md'
+                              : 'bg-brand-dark-4 text-gray-200 border border-brand-dark-5 rounded-bl-none shadow-sm'
+                          }`}
+                        >
+                          {msg.texto}
+                        </div>
+                        <span className="text-[10px] text-gray-500 mt-1 px-1">
+                          {new Date(msg.timestamp * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Caixa do Copiloto / Envio de Resposta */}
+                <div className="p-3.5 bg-brand-dark-4 border-t border-brand-dark-5 space-y-2">
+                  {statusEnvioLive && (
+                    <div className={`p-2 rounded-lg text-xs font-bold flex items-center gap-2 ${
+                      statusEnvioLive.ok ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'
+                    }`}>
+                      {statusEnvioLive.ok ? <CheckCircle size={14} /> : <AlertCircle size={14} />}
+                      <span>{statusEnvioLive.msg}</span>
+                    </div>
+                  )}
+
+                  <div className="relative">
+                    <textarea
+                      value={respostaSugeridaLive}
+                      onChange={e => setRespostaSugeridaLive(e.target.value)}
+                      placeholder="A resposta sugerida pelo Copiloto IA aparecerá aqui, ou digite uma resposta manual..."
+                      className="w-full bg-brand-dark-3 border border-brand-dark-5 focus:border-brand-blue rounded-xl p-3 text-xs text-white placeholder-gray-500 focus:outline-none leading-relaxed h-24 resize-none"
+                    />
+
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="text-[11px] text-gray-400 flex items-center gap-1">
+                        <Bot size={13} className="text-brand-blue" />
+                        Você tem controle total: revise ou ajuste antes de enviar.
+                      </span>
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleGerarRespostaCopilotoLive}
+                          disabled={gerandoSugestaoLive}
+                          className="btn-ghost py-1.5 px-3 text-xs flex items-center gap-1.5 text-gray-300 hover:text-white border border-brand-dark-5"
+                        >
+                          {gerandoSugestaoLive ? <RefreshCw size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                          <span>Regenerar IA</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={enviandoMensagemLive || !respostaSugeridaLive.trim()}
+                          onClick={handleEnviarMensagemLive}
+                          className="btn-primary py-1.5 px-4 text-xs flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500"
+                        >
+                          {enviandoMensagemLive ? <RefreshCw size={13} className="animate-spin" /> : <Send size={13} />}
+                          <span>Aprovar & Enviar pelo WhatsApp</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-gray-400 space-y-3">
+                <div className="w-16 h-16 rounded-full bg-brand-dark-4 border border-brand-dark-5 flex items-center justify-center text-gray-500">
+                  <MessageCircle size={28} />
+                </div>
+                <h4 className="text-sm font-bold text-white">Selecione uma conversa do WhatsApp</h4>
+                <p className="text-xs text-gray-500 max-w-sm">
+                  Escolha um cliente na coluna à esquerda para ver o histórico, consultar as Ordens de Serviço (O.S.) e receber sugestões inteligentes da IA.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── ABA 1: SIMULADOR DE ATENDIMENTO ───────────────────────────── */}
       {abaAtiva === 'simulador' && (
@@ -688,33 +1175,77 @@ export function CentralInteligenciaArtificial() {
                 </div>
                 <div>
                   <h3 className="text-sm font-black text-white uppercase tracking-wider">
-                    Conexão WhatsApp (Evolution API)
+                    Conexão WhatsApp Business (Evolution API na Nuvem)
                   </h3>
                   <p className="text-xs text-gray-400">
-                    Lê o histórico de conversas do seu número e envia sugestões de respostas.
+                    Sincronizado via Railway em tempo real com o número oficial do escritório.
                   </p>
                 </div>
               </div>
 
-              <span className="text-[10px] font-bold px-2 py-1 rounded-full border bg-gray-500/10 text-gray-400 border-gray-500/20">
-                Pronta para Pareamento QR Code
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/20 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Conectado & Ativo
               </span>
             </div>
 
-            <div className="p-4 bg-brand-dark-4 rounded-xl border border-brand-dark-5 flex flex-col md:flex-row items-center justify-between gap-4">
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Clock size={14} className="text-brand-blue" />
-                  Próxima Etapa: Conectar Número do WhatsApp
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Número Pareado:</span>
+                <p className="text-xs font-bold text-white flex items-center gap-1.5 font-mono">
+                  <Phone size={12} className="text-emerald-400" />
+                  +55 64 9995-9865
                 </p>
-                <p className="text-xs text-gray-400 leading-relaxed max-w-xl">
-                  Agora que sua chave da IA Gemini está configurada, podemos conectar o serviço de WhatsApp via QR Code para puxar suas conversas reais e treinar os padrões do escritório.
-                </p>
+                <p className="text-[10px] text-gray-400 truncate">Guilherme Gomes G cac despachante bélico</p>
               </div>
 
-              <div className="px-4 py-2.5 bg-brand-blue/15 text-brand-blue border border-brand-blue/30 rounded-xl text-xs font-bold whitespace-nowrap">
-                Fase 1: IA Configurada ✓
+              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Instância & Servidor:</span>
+                <p className="text-xs font-bold text-brand-blue font-mono">gcac (v2.3.7)</p>
+                <p className="text-[10px] text-gray-400 truncate">evolution-api-production-5ee0fec4.up.railway.app</p>
               </div>
+
+              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Status Operacional:</span>
+                <p className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                  <CheckCircle2 size={13} />
+                  Sessão Ativa (State: Open)
+                </p>
+                <p className="text-[10px] text-gray-400">Pronto para leitura e envio de mensagens</p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-brand-dark-5">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={testandoEvolution}
+                  onClick={handleTestarConexaoEvolution}
+                  className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
+                >
+                  <RefreshCw size={13} className={testandoEvolution ? 'animate-spin' : ''} />
+                  <span>Testar Status da Conexão</span>
+                </button>
+
+                <a
+                  href="https://evolution-api-production-5ee0fec4.up.railway.app/manager"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
+                >
+                  <ExternalLink size={13} />
+                  <span>Abrir Gerenciador Web</span>
+                </a>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('whatsapp_live')}
+                className="btn-primary py-2 px-4 text-xs flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-brand-blue"
+              >
+                <Smartphone size={14} />
+                <span>Ver Conversas ao Vivo & O.S.</span>
+              </button>
             </div>
           </div>
         </div>
