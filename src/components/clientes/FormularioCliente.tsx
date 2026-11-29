@@ -2,7 +2,8 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Cliente } from '../../types';
 import { useClientes } from '../../context/ClientesContext';
 import { useAuth } from '../../context/AuthContext';
-import { X, Save, Eye, EyeOff, CheckCircle, Upload, Camera } from 'lucide-react';
+import { X, Save, Eye, EyeOff, CheckCircle, Upload, Camera, MapPin, Search, Loader2, Building2 } from 'lucide-react';
+import { buscarEnderecoPorCep, formatarEnderecoCompleto, extrairCamposEndereco, ESTADOS_BRASIL, obterJurisdicaoPorUf } from '../../utils/enderecoHelper';
 import { fileToBase64, visualizarDocumentoBase64 } from '../../utils/fileUtils';
 import { supabase } from '../../db/supabase';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
@@ -48,6 +49,11 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const clubeParceiroNome = usuario?.dadosEmpresa?.clubeParceiroPadrao || '';
   const temClubeParceiro = !!clubeParceiroNome;
 
+  const endInicial = extrairCamposEndereco(clienteEditando?.endereco || '');
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [cepMensagem, setCepMensagem] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
+  const numeroInputRef = useRef<HTMLInputElement>(null);
+
   const [form, setForm] = useState({
     nome: clienteEditando?.nome ?? '',
     cpf: clienteEditando?.cpf ?? '',
@@ -64,6 +70,13 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     observacoes: clienteEditando?.observacoes ?? '',
     acordoComercial: clienteEditando?.acordoComercial ?? '',
     endereco: clienteEditando?.endereco ?? '',
+    cep: clienteEditando?.cep || endInicial.cep || '',
+    logradouro: clienteEditando?.logradouro || endInicial.logradouro || '',
+    numero: clienteEditando?.numero || endInicial.numero || '',
+    complemento: clienteEditando?.complemento || endInicial.complemento || '',
+    bairro: clienteEditando?.bairro || endInicial.bairro || '',
+    cidade: clienteEditando?.cidade || endInicial.cidade || '',
+    estado: clienteEditando?.estado || endInicial.estado || 'GO',
     numeroCr: clienteEditando?.numeroCr ?? '',
     vencimentoCr: clienteEditando?.vencimentoCr ?? '',
     numeroCrIbama: clienteEditando?.numeroCrIbama ?? '',
@@ -116,6 +129,83 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     atualizar('contato', f);
   };
 
+  const handleCepChange = async (valor: string) => {
+    const raw = valor.replace(/\D/g, '').slice(0, 8);
+    const formatado = raw.length > 5 ? `${raw.slice(0, 5)}-${raw.slice(5)}` : raw;
+
+    let logr = form.logradouro;
+    let bai = form.bairro;
+    let cid = form.cidade;
+    let est = form.estado;
+    let comp = form.complemento;
+
+    if (raw.length === 8) {
+      setBuscandoCep(true);
+      setCepMensagem(null);
+      try {
+        const dados = await buscarEnderecoPorCep(raw);
+        if (dados && !dados.erro) {
+          logr = (dados.logradouro || '').toUpperCase();
+          bai = (dados.bairro || '').toUpperCase();
+          cid = (dados.localidade || '').toUpperCase();
+          est = (dados.uf || 'GO').toUpperCase();
+          if (dados.complemento && !comp) {
+            comp = dados.complemento.toUpperCase();
+          }
+          setCepMensagem({ tipo: 'sucesso', texto: `✓ ${dados.localidade}/${dados.uf} localizado!` });
+          setTimeout(() => {
+            numeroInputRef.current?.focus();
+          }, 100);
+        } else {
+          setCepMensagem({ tipo: 'erro', texto: 'CEP não encontrado. Preencha manualmente.' });
+        }
+      } catch {
+        setCepMensagem({ tipo: 'erro', texto: 'Falha ao consultar CEP. Preencha manualmente.' });
+      } finally {
+        setBuscandoCep(false);
+      }
+    } else {
+      setCepMensagem(null);
+    }
+
+    const endFormatado = formatarEnderecoCompleto({
+      logradouro: logr,
+      numero: form.numero,
+      complemento: comp,
+      bairro: bai,
+      cidade: cid,
+      estado: est,
+      cep: formatado
+    });
+
+    setForm(f => ({
+      ...f,
+      cep: formatado,
+      logradouro: logr,
+      bairro: bai,
+      cidade: cid,
+      estado: est,
+      complemento: comp,
+      endereco: endFormatado
+    }));
+  };
+
+  const atualizarEnderecoParte = (campo: string, valor: string) => {
+    setForm(prev => {
+      const atualizado = { ...prev, [campo]: valor };
+      atualizado.endereco = formatarEnderecoCompleto({
+        logradouro: atualizado.logradouro,
+        numero: atualizado.numero,
+        complemento: atualizado.complemento,
+        bairro: atualizado.bairro,
+        cidade: atualizado.cidade,
+        estado: atualizado.estado,
+        cep: atualizado.cep
+      });
+      return atualizado;
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (salvandoRef.current) return;
@@ -150,6 +240,13 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
         observacoes: form.observacoes.trim(),
         acordoComercial: form.acordoComercial.trim(),
         endereco: form.endereco.trim().toUpperCase(),
+        cep: form.cep.trim(),
+        logradouro: form.logradouro.trim().toUpperCase(),
+        numero: form.numero.trim().toUpperCase(),
+        complemento: form.complemento.trim().toUpperCase(),
+        bairro: form.bairro.trim().toUpperCase(),
+        cidade: form.cidade.trim().toUpperCase(),
+        estado: form.estado.trim().toUpperCase(),
         numeroCr: form.numeroCr.trim().toUpperCase(),
         vencimentoCr: form.vencimentoCr,
         numeroCrIbama: form.numeroCrIbama.trim().toUpperCase(),

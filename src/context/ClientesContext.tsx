@@ -1,3 +1,4 @@
+import { extrairCamposEndereco } from '../utils/enderecoHelper';
 import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Cliente, Arma, GuiaTrafego, AutorizacaoManejo, CreditoCliente, ModeloDeclaracao, OpcaoArma, ItemCatalogoArma } from '../types';
@@ -100,7 +101,9 @@ interface ClientesContextType {
 
 const ClientesContext = createContext<ClientesContextType | null>(null);
 
-const mapFromDB = (row: any): Cliente => ({
+const mapFromDB = (row: any): Cliente => {
+  const endExt = extrairCamposEndereco(row.endereco || '');
+  return {
   id: row.id,
   nome: row.nome,
   cpf: row.cpf,
@@ -112,6 +115,13 @@ const mapFromDB = (row: any): Cliente => ({
   observacoes: row.observacoes || '',
   acordoComercial: row.acordo_comercial || '',
   endereco: row.endereco || '',
+  cep: row.cep || endExt.cep || '',
+  logradouro: row.logradouro || endExt.logradouro || '',
+  numero: row.numero || endExt.numero || '',
+  complemento: row.complemento || endExt.complemento || '',
+  bairro: row.bairro || endExt.bairro || '',
+  cidade: row.cidade || endExt.cidade || '',
+  estado: row.estado || endExt.estado || 'GO',
   numeroCr: row.numero_cr || '',
   vencimentoCr: row.vencimento_cr || '',
   numeroCrIbama: row.numero_cr_ibama || '',
@@ -134,7 +144,8 @@ const mapFromDB = (row: any): Cliente => ({
   criadoEm: row.criado_em,
   atualizadoEm: row.atualizado_em,
   empresaId: row.empresa_id || undefined,
-});
+  };
+};
 
 const mapToDB = (dados: any) => {
   const payload: any = {};
@@ -1466,40 +1477,45 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
     if (error) throw error;
 
-    if (data.length === 0) {
-      const modelosPadrao = [
-        {
-          titulo: 'DECLARAÇÃO DE INEXISTÊNCIA DE ARMA DE FOGO VINCULADA À ATIVIDADE',
-          texto: 'Eu, {{nome}}, portador(a) do RG nº {{rg}} e do CPF nº {{cpf}} nascido(a) na data de {{data_nascimento}}, residente no endereço {{endereco}}, filho(a) de {{nome_pai}} e {{nome_mae}}, venho através desta declarar que:\n\nDECLARO, sob as penas da lei, em especial o art. 299 do Código Penal Brasileiro (Falsidade Ideológica), para fins de instrução de processo de Exclusão da Atividade de Tiro Desportivo do meu Certificado de Registro junto a Polícia Federal do Brasil, que NÃO POSSUO nenhuma arma de fogo registrada, acervada ou de qualquer forma vinculada à atividade de Tiro Desportivo em meu nome.\n\nDeclaro ainda estar ciente de que a inveracidade das informações aqui prestadas poderá acarretar sanções penais, civis e administrativas cabíveis.\n\nPor ser expressão da verdade, assino a presente declaração.',
-          empresa_id: usuario.empresaId
-        },
-        {
-          titulo: 'DECLARAÇÃO DE COMPROMISSO DE PARTICIPAÇÃO EM TREINAMENTOS E COMPETIÇÕES',
-          texto: 'DADOS DA ENTIDADE DE TIRO DECLARANTE\nNome: {{clube_nome}}\nCNPJ: {{clube_cnpj}}\nCertificado de Registro: {{clube_cr}} (Vencimento: {{clube_cr_validade}})\nEndereço: {{clube_endereco}}\n\nDADOS DO ATIRADOR DESPORTIVO\nNome: {{nome}}\nCPF: {{cpf}}\nCertificado de Registro: {{numero_cr}} (Vencimento: {{vencimento_cr}})\nEndereço: {{endereco}}\n\nFILIAÇÃO À ENTIDADE DE TIRO\nNúmero: {{clube_filiacao_num}}\nData: {{clube_filiacao_data}}\n\nCOMPROMISSO\nEu, {{nome}}, portador do CPF nº {{cpf}}, residente no endereço {{endereco}}, portador do RG nº {{rg}}, filiado à Entidade de Tiro acima nomeada, ME COMPROMETO a comprovar, no mínimo, a habitualidade e a participação em treinamentos e competições na forma prevista na legislação vigente (Art. 35 do Decreto nº 11.615/2023).\n\nPor ser expressão da verdade, firmo o presente compromisso.',
-          empresa_id: usuario.empresaId
-        },
-        {
-          titulo: 'DECLARAÇÃO DE IDONEIDADE',
-          texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, filho(a) de {{nome_pai}} e {{nome_mae}}, portador do CPF nº {{cpf}} e RG nº {{rg}}, residente no endereço {{endereco}}, declaro, sob as penas da lei, que não respondo a inquéritos policiais nem a processos criminais, e estou ciente de que, em caso de falsidade ideológica, ficarei sujeito às sanções prescritas no Código Penal (Art. 299) e às demais cominações legais aplicáveis.\n\nPor ser verdade, firmo a presente.',
-          empresa_id: usuario.empresaId
-        },
-        {
-          titulo: 'DECLARAÇÃO DE SEGURANÇA DO ACERVO (DSA)',
-          texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, residente no endereço {{endereco}}, portador do CPF nº {{cpf}} e RG nº {{rg}}, DECLARO, para fim de Concessão, Revalidação ou Apostilamento de Registro de Colecionador, Atirador Desportivo e Caçador (CAC) junto ao Comando do Exército e Polícia Federal, que o local de guarda do meu acervo de armas de fogo e munições possui cofre ou local seguro com trancas apropriadas para a devida custódia dos equipamentos, conforme as normas de segurança vigentes.\n\nPor ser a expressão da verdade, firmo a presente declaração.',
-          empresa_id: usuario.empresaId
-        },
-        {
-          titulo: 'DECLARAÇÃO DE ENDEREÇO DE 5 ANOS',
-          texto: 'Eu, {{nome}}, portador(a) do RG nº {{rg}} e do CPF nº {{cpf}}, nascido(a) na data de {{data_nascimento}}, declaro para os devidos fins de comprovação que resido no endereço {{endereco}}.\n\nDeclaro também, sob as penas da lei, que nos últimos 5 (cinco) anos residi nos endereços supracitados e declarei idoneidade de residência para fins de registro e aquisição de produtos controlados.\n\nEstando ciente de que a falsidade da presente declaração implica em sanções penais previstas no Art. 299 do Código Penal Brasileiro.',
-          empresa_id: usuario.empresaId
-        },
-        {
-          titulo: 'DECLARAÇÃO DE RESIDÊNCIA E COMPROVAÇÃO DE ENDEREÇO',
-          texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, filho(a) de {{nome_pai}} e {{nome_mae}}, portador(a) do RG nº {{rg}} e inscrito(a) no CPF sob o nº {{cpf}}, DECLARO sob as penas da lei, em especial o Art. 299 do Código Penal, para fins de instrução e deferimento de processo perante os órgãos de fiscalização (Exército Brasileiro / Polícia Federal), que resido e sou domiciliado(a) no endereço:\n\n{{endereco}}\n\nDeclaro ainda que as informações aqui prestadas são a mais lídima expressão da verdade, anexando a este documento a cópia/foto do respectivo comprovante de residência atualizado para fins de auditoria e conferência.\n\nPor ser verdade, firmo a presente declaração.',
-          empresa_id: usuario.empresaId
-        }
-      ];
+    const modelosPadrao = [
+      {
+        titulo: 'AUTO DECLARAÇÃO DE ENDEREÇO 5 ANOS',
+        texto: 'Eu, {{nome}}, portador(a) do CPF nº {{cpf}} declaro para devidos fins que também resido no imóvel localizado no endereço {{endereco}} nos anos de {{ano_1}}, {{ano_2}}, {{ano_3}}, {{ano_4}} e {{ano_5}} até a presente data.\n\n{{ano_1}}: {{endereco_ano_1}}\n{{ano_2}}: {{endereco_ano_2}}\n{{ano_3}}: {{endereco_ano_3}}\n{{ano_4}}: {{endereco_ano_4}}\n{{ano_5}}: {{endereco_ano_5}}\n\nDeclaro ainda, estar ciente de que a falsidade da presente declaração pode implicar na sanção penal prevista no art. 299 do Código Penal, conforme transcrição abaixo:\n\n“Art. 299: Omitir, em documento público ou particular, declaração que nele deveria constar, ou nele inserir ou fazer inserir declaração falsa ou diversa da que devia ser escrita, com o fim de prejudicar direito, criar obrigação ou alterar a verdade sobre fato juridicamente relevante: Pena - reclusão, de um a cinco anos, e multa, se o documento é público, e reclusão de um a três anos, e multa, de quinhentos réis a cinco mil réis, se o documento é particular.”',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE ENDEREÇO 5 ANOS (ASSINADA POR TERCEIROS)',
+        texto: 'Eu, {{nome_terceiro}}, portador(a) do CPF nº {{cpf_terceiro}} declaro para devidos fins que {{nome}} portador do CPF nº {{cpf}} residiu no imóvel localizado no endereço {{endereco}} nos anos de {{ano_1}}, {{ano_2}}, {{ano_3}}, {{ano_4}} e {{ano_5}} e reside até a presente data.\n\n{{ano_1}}: {{endereco_ano_1}}\n{{ano_2}}: {{endereco_ano_2}}\n{{ano_3}}: {{endereco_ano_3}}\n{{ano_4}}: {{endereco_ano_4}}\n{{ano_5}}: {{endereco_ano_5}}\n\nDeclaro ainda, estar ciente de que a falsidade da presente declaração pode implicar na sanção penal prevista no art. 299 do Código Penal, conforme transcrição abaixo:\n\n“Art. 299: Omitir, em documento público ou particular, declaração que nele deveria constar, ou nele inserir ou fazer inserir declaração falsa ou diversa da que devia ser escrita, com o fim de prejudicar direito, criar obrigação ou alterar a verdade sobre fato juridicamente relevante: Pena - reclusão, de um a cinco anos, e multa, se o documento é público, e reclusão de um a três anos, e multa, de quinhentos réis a cinco mil réis, se o documento é particular.”',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE INEXISTÊNCIA DE ARMA DE FOGO VINCULADA À ATIVIDADE',
+        texto: 'Eu, {{nome}}, portador(a) do RG nº {{rg}} e do CPF nº {{cpf}} nascido(a) na data de {{data_nascimento}}, residente no endereço {{endereco}}, filho(a) de {{nome_pai}} e {{nome_mae}}, venho através desta declarar que:\n\nDECLARO, sob as penas da lei, em especial o art. 299 do Código Penal Brasileiro (Falsidade Ideológica), para fins de instrução de processo de Exclusão da Atividade de Tiro Desportivo do meu Certificado de Registro junto a Polícia Federal do Brasil, que NÃO POSSUO nenhuma arma de fogo registrada, acervada ou de qualquer forma vinculada à atividade de Tiro Desportivo em meu nome.\n\nDeclaro ainda estar ciente de que a inveracidade das informações aqui prestadas poderá acarretar sanções penais, civis e administrativas cabíveis.\n\nPor ser expressão da verdade, assino a presente declaração.',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE COMPROMISSO DE PARTICIPAÇÃO EM TREINAMENTOS E COMPETIÇÕES',
+        texto: 'DADOS DA ENTIDADE DE TIRO DECLARANTE\nNome: {{clube_nome}}\nCNPJ: {{clube_cnpj}}\nCertificado de Registro: {{clube_cr}} (Vencimento: {{clube_cr_validade}})\nEndereço: {{clube_endereco}}\n\nDADOS DO ATIRADOR DESPORTIVO\nNome: {{nome}}\nCPF: {{cpf}}\nCertificado de Registro: {{numero_cr}} (Vencimento: {{vencimento_cr}})\nEndereço: {{endereco}}\n\nFILIAÇÃO À ENTIDADE DE TIRO\nNúmero: {{clube_filiacao_num}}\nData: {{clube_filiacao_data}}\n\nCOMPROMISSO\nEu, {{nome}}, portador do CPF nº {{cpf}}, residente no endereço {{endereco}}, portador do RG nº {{rg}}, filiado à Entidade de Tiro acima nomeada, ME COMPROMETO a comprovar, no mínimo, a habitualidade e a participação em treinamentos e competições na forma prevista na legislação vigente (Art. 35 do Decreto nº 11.615/2023).\n\nPor ser expressão da verdade, firmo o presente compromisso.',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE IDONEIDADE',
+        texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, filho(a) de {{nome_pai}} e {{nome_mae}}, portador do CPF nº {{cpf}} e RG nº {{rg}}, residente no endereço {{endereco}}, declaro, sob as penas da lei, que não respondo a inquéritos policiais nem a processos criminais, e estou ciente de que, em caso de falsidade ideológica, ficarei sujeito às sanções prescritas no Código Penal (Art. 299) e às demais cominações legais aplicáveis.\n\nPor ser verdade, firmo a presente.',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE SEGURANÇA DO ACERVO (DSA)',
+        texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, residente no endereço {{endereco}}, portador do CPF nº {{cpf}} e RG nº {{rg}}, DECLARO, para fim de Concessão, Revalidação ou Apostilamento de Registro de Colecionador, Atirador Desportivo e Caçador (CAC) junto ao Comando do Exército e Polícia Federal, que o local de guarda do meu acervo de armas de fogo e munições possui cofre ou local seguro com trancas apropriadas para a devida custódia dos equipamentos, conforme as normas de segurança vigentes.\n\nPor ser a expressão da verdade, firmo a presente declaração.',
+        empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'DECLARAÇÃO DE RESIDÊNCIA E COMPROVAÇÃO DE ENDEREÇO',
+        texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, filho(a) de {{nome_pai}} e {{nome_mae}}, portador(a) do RG nº {{rg}} e inscrito(a) no CPF sob o nº {{cpf}}, DECLARO sob as penas da lei, em especial o Art. 299 do Código Penal, para fins de instrução e deferimento de processo perante os órgãos de fiscalização (Exército Brasileiro / Polícia Federal), que resido e sou domiciliado(a) no endereço:\n\n{{endereco}}\n\nDeclaro ainda que as informações aqui prestadas são a mais lídima expressão da verdade, anexando a este documento a cópia/foto do respectivo comprovante de residência atualizado para fins de auditoria e conferência.\n\nPor ser verdade, firmo a presente declaração.',
+        empresa_id: usuario.empresaId
+      }
+    ];
 
+    if (data.length === 0) {
       const { data: insertedData, error: insertError } = await supabase
         .from('modelos_declaracao')
         .insert(modelosPadrao)
@@ -1513,6 +1529,25 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
         empresaId: row.empresa_id,
         criadoEm: row.criado_em
       }));
+    }
+
+    // Se já existirem modelos, mas faltarem os modelos de endereço de 5 anos (Auto Declaração ou Terceiros), adiciona automaticamente
+    const titulosExistentes = new Set(data.map(d => (d.titulo || '').trim().toUpperCase()));
+    const modelosFaltando = modelosPadrao.filter(m => !titulosExistentes.has(m.titulo.trim().toUpperCase()));
+
+    if (modelosFaltando.length > 0) {
+      try {
+        const { data: novosInseridos } = await supabase
+          .from('modelos_declaracao')
+          .insert(modelosFaltando)
+          .select('*');
+
+        if (novosInseridos && novosInseridos.length > 0) {
+          data.push(...novosInseridos);
+        }
+      } catch (e) {
+        console.warn('Aviso ao sincronizar modelos padrão complementares:', e);
+      }
     }
 
     return data.map(row => ({

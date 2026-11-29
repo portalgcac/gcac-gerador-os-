@@ -26,6 +26,7 @@ import { visualizarDocumentoBase64 } from '../../utils/fileUtils';
 import { BotaoConvidarCac } from './BotaoConvidarCac';
 import { supabase } from '../../db/supabase';
 import { buscarAcervoVinculado } from '../../services/vinculosService';
+import { obterJurisdicaoPorUf } from '../../utils/enderecoHelper';
 
 interface DetalheClienteProps {
   cliente: Cliente;
@@ -1021,8 +1022,16 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 </div>
               )}
               {cliente.endereco && (
-                <div>
-                  <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Endereço</p>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <p className="text-[10px] text-gray-500 font-bold uppercase">Endereço Residencial</p>
+                    {cliente.estado && (
+                      <span className="text-[10px] bg-brand-blue/15 text-brand-blue font-semibold px-2 py-0.5 rounded-full border border-brand-blue/30 flex items-center gap-1">
+                        <MapPin className="w-2.5 h-2.5" />
+                        {obterJurisdicaoPorUf(cliente.estado).trf.regiao} • {obterJurisdicaoPorUf(cliente.estado).tj.sigla}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-white font-medium text-sm uppercase">{cliente.endereco}</p>
                 </div>
               )}

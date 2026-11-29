@@ -1,4 +1,4 @@
-// Portal G CAC - Content Script Inteligente para Preenchimento de Certidões v1.2.0
+// Portal G CAC - Content Script Inteligente para Preenchimento de Certidões v1.3.0
 (function () {
   'use strict';
 
@@ -14,21 +14,27 @@
                        document.title.toLowerCase().includes('portal g cac');
 
   if (isGcacPortal) {
-    document.documentElement.setAttribute('data-gcac-ext', '1.2.0');
+    document.documentElement.setAttribute('data-gcac-ext', '1.3.2');
 
     function sincronizarCliente(cliente) {
       if (!cliente || !cliente.nome) return;
       cliente.timestamp = cliente.timestamp || Date.now();
-      chrome.storage.local.set({ gcac_cliente: cliente }, () => {
-        mostrarToast(`✓ Sincronizado com Portal G CAC: ${cliente.nome}`, '#10b981');
-      });
+      chrome.storage.local.set({ gcac_cliente: cliente });
       chrome.runtime.sendMessage({ action: 'salvar_cliente', cliente });
+    }
+
+    function registrarSolicitacaoOrgao(solicitacao) {
+      if (!solicitacao || !solicitacao.url) return;
+      chrome.storage.local.set({ gcac_solicitacao_ativa: solicitacao });
+      chrome.runtime.sendMessage({ action: 'solicitar_abertura_orgao', solicitacao });
     }
 
     // Escuta eventos via postMessage
     window.addEventListener('message', (event) => {
       if (!event.data) return;
-      if (event.data.type === 'PORTAL_GCAC_CLIENTE_ATIVO' && (event.data.payload || event.data.cliente)) {
+      if (event.data.type === 'PORTAL_GCAC_SOLICITAR_ORGAO' && event.data.payload) {
+        registrarSolicitacaoOrgao(event.data.payload);
+      } else if (event.data.type === 'PORTAL_GCAC_CLIENTE_ATIVO' && (event.data.payload || event.data.cliente)) {
         sincronizarCliente(event.data.payload || event.data.cliente);
       } else if (event.data.type === 'GCAC_SET_CLIENTE' && event.data.cliente) {
         sincronizarCliente(event.data.cliente);
@@ -41,6 +47,14 @@
 
     setInterval(() => {
       try {
+        const rawSol = localStorage.getItem('gcac_solicitacao_ativa');
+        if (rawSol) {
+          const sol = JSON.parse(rawSol);
+          if (sol && sol.timestamp && Date.now() - sol.timestamp < 30000) {
+            registrarSolicitacaoOrgao(sol);
+          }
+        }
+
         const raw = localStorage.getItem('gcac_cliente_certidao_ativa');
         if (raw) {
           const cli = JSON.parse(raw);
@@ -81,20 +95,81 @@
            title.includes('acesso.gov.br');
   }
 
+  function ehSolicitacaoValidaParaPaginaAtual(solicitacao) {
+    if (!solicitacao || !solicitacao.url || !solicitacao.timestamp) return false;
+
+    // A solicitação só é válida por até 3 minutos a partir do clique no Portal G CAC
+    const diferenca = Date.now() - solicitacao.timestamp;
+    if (diferenca > 3 * 60 * 1000 || diferenca < 0) return false;
+
+    const currentHost = window.location.hostname.toLowerCase();
+    const currentHref = window.location.href.toLowerCase();
+    const reqUrl = (solicitacao.url || '').toLowerCase();
+
+    try {
+      const reqHost = new URL(reqUrl).hostname.toLowerCase();
+
+      // 1. Host idêntico
+      if (currentHost === reqHost) return true;
+
+      // 2. DPF -> Redirecionamento oficial para Gov.br Login (sso.acesso.gov.br)
+      if (reqHost.includes('dpf.gov.br') && (currentHost.includes('acesso.gov.br') || currentHost.includes('dpf.gov.br'))) {
+        return true;
+      }
+
+      // 3. TRF1
+      if (reqHost.includes('trf1.jus.br') && currentHost.includes('trf1.jus.br')) {
+        return true;
+      }
+
+      // 4. Tribunal de Justiça Estadual (TJ)
+      if (reqHost.includes('jus.br') && currentHost.includes('jus.br')) {
+        const reqDom = reqHost.replace(/^(www\.|sistemas\.|servicos\.|consultasaj\.|esaj\.)/, '');
+        if (currentHost.includes(reqDom) || reqDom.includes(currentHost)) return true;
+      }
+
+      // 5. Portais Estaduais (ex: go.gov.br)
+      if (reqHost.includes('go.gov.br') && currentHost.includes('go.gov.br')) {
+        return true;
+      }
+
+      // 6. TSE
+      if (reqHost.includes('tse.jus.br') && currentHost.includes('tse.jus.br')) {
+        return true;
+      }
+
+      // 7. STM
+      if (reqHost.includes('stm.jus.br') && currentHost.includes('stm.jus.br')) {
+        return true;
+      }
+
+      return currentHref.includes(reqHost);
+    } catch (e) {
+      return false;
+    }
+  }
+
   // 3. Em portais externos
   function iniciarNaPaginaExterna() {
-    chrome.storage.local.get(['gcac_cliente'], (result) => {
-      let cliente = result.gcac_cliente;
+    chrome.storage.local.get(['gcac_cliente', 'gcac_solicitacao_ativa'], (result) => {
+      const cliente = result.gcac_cliente;
+      const solicitacao = result.gcac_solicitacao_ativa;
 
-      if (cliente && cliente.nome) {
+      if (!cliente || !cliente.nome) return;
+
+      // REGRA SOLICITADA PELO USUÁRIO:
+      // O botão e preenchimento SÓ devem aparecer se o usuário clicou explicitamente em "Abrir Portal do Órgão" no Portal G CAC!
+      const solicitouEstaPagina = ehSolicitacaoValidaParaPaginaAtual(solicitacao);
+
+      if (solicitouEstaPagina) {
         processarPaginaExterna(cliente);
-      } else {
-        chrome.runtime.sendMessage({ action: 'buscar_cliente_abas' }, (resp) => {
-          if (resp && resp.cliente) {
-            processarPaginaExterna(resp.cliente);
-          }
-        });
+
+        // Limpa a solicitação após 15 segundos para que acessos futuros avulsos fiquem limpos
+        setTimeout(() => {
+          chrome.storage.local.remove(['gcac_solicitacao_ativa']);
+        }, 15000);
       }
+      // Se NÃO foi solicitado no Portal G CAC, a página fica 100% LIMPA e silenciosa!
     });
   }
 
@@ -113,6 +188,16 @@
   }
 
   function tentarAutoPreenchimento(cliente) {
+    const host = window.location.hostname.toLowerCase();
+    const href = window.location.href.toLowerCase();
+
+    // No portal do TRF1 (Angular Material SPA), NÃO disparar cliques nem mutações no carregamento inicial,
+    // pois isso interrompe o bootstrap do Angular/Zone.js e causa tela branca.
+    if (host.includes('trf1.jus.br') || href.includes('trf1.jus.br')) {
+      mostrarToast(`✓ TRF1 carregado. Clique no botão verde abaixo para preencher os dados de ${cliente.nome}.`, '#2563eb');
+      return;
+    }
+
     // 1º disparo imediato / rápido
     setTimeout(() => {
       const preenchidos = preencherFormularioGeral(cliente);
@@ -126,12 +211,14 @@
       preencherFormularioGeral(cliente);
     }, 1800);
 
-    // Observa mudanças dinâmicas no DOM (ex.: modal de autenticação do TSE ou carregamento tardio do TRF)
+    // Observa mudanças dinâmicas no DOM
     observarMutacoesDOM(cliente);
   }
 
   let observerAtivo = null;
   function observarMutacoesDOM(cliente) {
+    const host = window.location.hostname.toLowerCase();
+    if (host.includes('trf1.jus.br')) return;
     if (observerAtivo) return;
     try {
       observerAtivo = new MutationObserver((mutations) => {
@@ -166,9 +253,17 @@
       const cliente = request.cliente;
       if (cliente) {
         const total = preencherFormularioGeral(cliente);
+        mostrarToast(`✓ Preenchimento realizado: ${total} campo(s) preenchido(s)!`, '#10b981');
         sendResponse({ sucesso: true, camposPreenchidos: total });
       } else {
         sendResponse({ sucesso: false, erro: 'Sem cliente ativo' });
+      }
+    } else if (request.action === 'mostrar_botao') {
+      const cliente = request.cliente;
+      if (cliente) {
+        criarBotaoFlutuante(cliente);
+        mostrarToast(`✓ Botão do Portal G CAC ativado para ${cliente.nome}!`, '#10b981');
+        sendResponse({ sucesso: true });
       }
     }
   });
@@ -269,6 +364,158 @@
     widget.appendChild(btnFechar);
     container.appendChild(widget);
     document.body.appendChild(container);
+  }
+
+  let estaPreenchendoTRF1 = false;
+
+  function preencherTRF1Completo(cliente, cpfLimpo, cpfFormatado) {
+    if (estaPreenchendoTRF1) return 1;
+    estaPreenchendoTRF1 = true;
+
+    try {
+      const ufCli = (cliente.uf || cliente.estado || 'GO').toUpperCase().trim();
+      const mapaOrgaosTrf1 = {
+        'GO': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DE GOIÁS', busca: 'GOIÁS' },
+        'DF': { nome: 'SEÇÃO JUDICIÁRIA DO DISTRITO FEDERAL', busca: 'DISTRITO FEDERAL' },
+        'BA': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DA BAHIA', busca: 'BAHIA' },
+        'MT': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DE MATO GROSSO', busca: 'MATO GROSSO' },
+        'TO': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO TOCANTINS', busca: 'TOCANTINS' },
+        'MA': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO MARANHÃO', busca: 'MARANHÃO' },
+        'PA': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO PARÁ', busca: 'PARÁ' },
+        'PI': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO PIAUÍ', busca: 'PIAUÍ' },
+        'AM': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO AMAZONAS', busca: 'AMAZONAS' },
+        'RO': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DE RONDÔNIA', busca: 'RONDÔNIA' },
+        'AC': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO ACRE', busca: 'ACRE' },
+        'AP': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DO AMAPÁ', busca: 'AMAPÁ' },
+        'RR': { nome: 'SEÇÃO JUDICIÁRIA DO ESTADO DE RORAIMA', busca: 'RORAIMA' },
+      };
+      const infoOrgao = mapaOrgaosTrf1[ufCli] || mapaOrgaosTrf1['GO'];
+
+      // ETAPA 1: Tipo de Certidão -> "Criminal"
+      const matSelects = Array.from(document.querySelectorAll('mat-select'));
+      const selectTipo = matSelects.find(s => {
+        const text = normalizar(s.textContent);
+        const aria = normalizar(s.getAttribute('aria-label'));
+        const fcn = normalizar(s.getAttribute('formcontrolname'));
+        const pText = normalizar(s.closest('.mat-mdc-form-field, mat-form-field')?.textContent || '');
+        return text.includes('tipo') || aria.includes('tipo') || fcn.includes('tipo') || pText.includes('tipo de certidao');
+      }) || matSelects[0];
+
+      let precisaAbrirSelect = false;
+      if (selectTipo && !normalizar(selectTipo.textContent).includes('criminal')) {
+        precisaAbrirSelect = true;
+        selectTipo.focus();
+        selectTipo.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+        setTimeout(() => {
+          const opcoes = Array.from(document.querySelectorAll('mat-option, .mat-mdc-option'));
+          const opcaoCriminal = opcoes.find(o => normalizar(o.textContent).includes('criminal'));
+          if (opcaoCriminal) {
+            opcaoCriminal.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            destacarCampo(selectTipo);
+          }
+        }, 150);
+      }
+
+      // ETAPA 2: Órgão -> "SEÇÃO JUDICIÁRIA DO ESTADO DE GOIÁS"
+      const tempoEsperaOrgao = precisaAbrirSelect ? 400 : 50;
+      setTimeout(() => {
+        try {
+          const chips = Array.from(document.querySelectorAll('mat-chip-row, mat-chip, .mat-mdc-chip, .mat-chip'));
+          const chipExiste = chips.some(c => normalizar(c.textContent).includes(normalizar(infoOrgao.busca)));
+
+          if (!chipExiste) {
+            const inputs = Array.from(document.querySelectorAll('input'));
+            const inputOrgao = inputs.find(inp => {
+              const ph = normalizar(inp.placeholder);
+              const aria = normalizar(inp.getAttribute('aria-label'));
+              const fcn = normalizar(inp.getAttribute('formcontrolname'));
+              const pText = normalizar(inp.closest('.mat-mdc-form-field, mat-form-field, mat-chip-grid')?.textContent || '');
+              return ph.includes('orgao') || aria.includes('orgao') || fcn.includes('orgao') || pText.includes('orgao');
+            });
+
+            if (inputOrgao) {
+              inputOrgao.value = '';
+              inputOrgao.focus();
+
+              // Atribui termo de busca (ex: "GOIÁS")
+              const prototype = HTMLInputElement.prototype;
+              const descriptor = Object.getOwnPropertyDescriptor(prototype, 'value');
+              if (descriptor && descriptor.set) {
+                descriptor.set.call(inputOrgao, infoOrgao.busca);
+              } else {
+                inputOrgao.value = infoOrgao.busca;
+              }
+              inputOrgao.dispatchEvent(new Event('input', { bubbles: true }));
+
+              setTimeout(() => {
+                const opcoes = Array.from(document.querySelectorAll('mat-option, .mat-mdc-option'));
+                const opcaoCorreta = opcoes.find(o => {
+                  const t = normalizar(o.textContent);
+                  return t.includes(normalizar(infoOrgao.busca)) && (t.includes('secao') || t.includes('judiciaria') || t.includes('1o grau') || t.includes('1 grau'));
+                }) || opcoes.find(o => normalizar(o.textContent).includes(normalizar(infoOrgao.busca)));
+
+                if (opcaoCorreta) {
+                  opcaoCorreta.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                  destacarCampo(inputOrgao);
+
+                  setTimeout(() => {
+                    if (inputOrgao.value) {
+                      inputOrgao.value = '';
+                      inputOrgao.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                  }, 100);
+                }
+              }, 250);
+            }
+          }
+        } catch (e) {
+          console.warn('Erro ao selecionar órgão TRF1:', e);
+        }
+      }, tempoEsperaOrgao);
+
+      // ETAPA 3: Documento do Requerente (Pessoa Física / CPF) e preenchimento do CPF
+      const tempoEsperaCpf = precisaAbrirSelect ? 850 : 450;
+      setTimeout(() => {
+        try {
+          // Marca rádio Pessoa Física (CPF) se não estiver marcado
+          const radios = Array.from(document.querySelectorAll('mat-radio-button, input[type="radio"]'));
+          const radioPf = radios.find(r => {
+            const t = normalizar(r.textContent || r.parentElement?.textContent || '');
+            return t.includes('pessoa fisica') || (t.includes('cpf') && !t.includes('cnpj'));
+          });
+          if (radioPf) {
+            const inputRadio = radioPf.querySelector('input[type="radio"]') || radioPf;
+            if (inputRadio && !inputRadio.checked) {
+              radioPf.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            }
+          }
+
+          // Preenche campo de CPF
+          const trfCpf = document.querySelector('input[formcontrolname="cpf"]') ||
+                         Array.from(document.querySelectorAll('input')).find(i => {
+                           const p = normalizar(i.closest('.mat-mdc-form-field, mat-form-field')?.textContent || '');
+                           return p.includes('cpf') && !p.includes('cnpj');
+                         });
+
+          if (trfCpf) {
+            atribuirValorNativo(trfCpf, cpfFormatado || cpfLimpo);
+            destacarCampo(trfCpf);
+            mostrarToast(`✓ Certidão Criminal, Seção Judiciária (${ufCli}) e CPF preenchidos com sucesso!`, '#10b981');
+          }
+        } catch (e) {
+          console.warn('Erro ao preencher CPF no TRF1:', e);
+        } finally {
+          estaPreenchendoTRF1 = false;
+        }
+      }, tempoEsperaCpf);
+
+      return 3;
+    } catch (err) {
+      console.warn('Erro geral TRF1:', err);
+      estaPreenchendoTRF1 = false;
+      return 0;
+    }
   }
 
   function preencherFormularioGeral(cliente) {
@@ -516,12 +763,7 @@
     // CASO 4: TRF1 (Angular Material MDC - sistemas.trf1.jus.br)
     // ─────────────────────────────────────────────────────────────
     if (host.includes('trf1.jus.br') || href.includes('trf1.jus.br')) {
-      const trfCpf = document.querySelector('input[formcontrolname="cpf"]');
-      if (trfCpf && !trfCpf.value) {
-        atribuirValorNativo(trfCpf, cpfLimpo);
-        destacarCampo(trfCpf);
-        preenchidos++;
-      }
+      return preencherTRF1Completo(cliente, cpfLimpo, cpfFormatado);
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -666,8 +908,14 @@
         }
       }
 
-      // 6. ÓRGÃO EXPEDIDOR
-      if (fullText.includes('orgao') || fullText.includes('emissor') || fullText.includes('expedidor')) {
+      // 6. ÓRGÃO EXPEDIDOR (RG / DOCUMENTO - NUNCA JUDICIAL OU TRIBUNAL)
+      if ((fullText.includes('orgao') || fullText.includes('emissor') || fullText.includes('expedidor')) &&
+          !fullText.includes('judicial') &&
+          !fullText.includes('judiciaria') &&
+          !fullText.includes('secao') &&
+          !fullText.includes('tribunal') &&
+          !host.includes('trf1.jus.br') &&
+          !href.includes('trf1.jus.br')) {
         atribuirValorNativo(input, cliente.orgaoEmissor || 'SSP');
         destacarCampo(input);
         preenchidos++;

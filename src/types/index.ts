@@ -73,6 +73,13 @@ export interface Cliente {
   observacoes: string;
   acordoComercial?: string;
   endereco: string;
+  cep?: string;
+  logradouro?: string;
+  numero?: string;
+  complemento?: string;
+  bairro?: string;
+  cidade?: string;
+  estado?: string;
   numeroCr?: string;
   vencimentoCr?: string;
   numeroCrIbama?: string;

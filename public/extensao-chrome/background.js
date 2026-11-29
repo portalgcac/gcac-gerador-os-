@@ -12,6 +12,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'solicitar_abertura_orgao' && request.solicitacao) {
+    chrome.storage.local.set({ gcac_solicitacao_ativa: request.solicitacao }, () => {
+      sendResponse({ sucesso: true });
+    });
+    return true;
+  }
+
   if (request.action === 'buscar_cliente_abas') {
     buscarClienteEmAbasAbertas().then((cliente) => {
       sendResponse({ cliente });

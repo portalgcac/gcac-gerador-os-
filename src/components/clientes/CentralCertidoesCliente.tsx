@@ -5,6 +5,7 @@ import {
   MapPin, Calendar, Clock, Globe, FileDown, Eye, AlertTriangle, ArrowRight
 } from 'lucide-react';
 import { Cliente } from '../../types';
+import { obterJurisdicaoPorUf } from '../../utils/enderecoHelper';
 import { formatarCPF, formatarData } from '../../utils/formatters';
 
 interface CertidaoConfig {
@@ -176,6 +177,7 @@ interface RegistroCertidao {
 export function CentralCertidoesCliente({ cliente }: CentralCertidoesClienteProps) {
   // Detectar estado inicial pelo endereço do cliente
   const ufInicial = useMemo(() => {
+    if (cliente.estado) return cliente.estado.toUpperCase().trim();
     if (!cliente.endereco) return 'GO';
     const clean = cliente.endereco.toUpperCase();
     for (const est of ESTADOS_BRASIL) {
@@ -184,9 +186,10 @@ export function CentralCertidoesCliente({ cliente }: CentralCertidoesClienteProp
       }
     }
     return 'GO';
-  }, [cliente.endereco]);
+  }, [cliente.endereco, cliente.estado]);
 
   const [ufSelecionada, setUfSelecionada] = useState<string>(ufInicial);
+  const jurisdicaoAtual = useMemo(() => obterJurisdicaoPorUf(ufSelecionada), [ufSelecionada]);
   const [copiadoCampo, setCopiadoCampo] = useState<string | null>(null);
   const [modalInstalacaoExtensao, setModalInstalacaoExtensao] = useState(false);
   const [certidoesSalvas, setCertidoesSalvas] = useState<Record<string, RegistroCertidao>>({});
@@ -207,7 +210,7 @@ export function CentralCertidoesCliente({ cliente }: CentralCertidoesClienteProp
   }, [cliente.id]);
 
   // Atualizar cliente ativo para preenchimento na extensão do Chrome
-  const ativarClienteNaExtensao = () => {
+  const ativarClienteNaExtensao = (urlAlvo?: string) => {
     const dadosCliente = {
       id: cliente.id,
       nome: (cliente.nome || '').toUpperCase().trim(),
@@ -221,16 +224,31 @@ export function CentralCertidoesCliente({ cliente }: CentralCertidoesClienteProp
       nomeMae: (cliente.nomeMae || (cliente as any).nome_mae || '').toUpperCase().trim(),
       nomePai: (cliente.nomePai || (cliente as any).nome_pai || '').toUpperCase().trim(),
       endereco: cliente.endereco || '',
-      cidade: (cliente as any).cidade || '',
-      bairro: (cliente as any).bairro || '',
-      cep: (cliente as any).cep || '',
+      cidade: cliente.cidade || (cliente as any).cidade || '',
+      bairro: cliente.bairro || (cliente as any).bairro || '',
+      cep: cliente.cep || (cliente as any).cep || '',
       uf: ufSelecionada,
+      estado: ufSelecionada,
+      tribunalRegional: jurisdicaoAtual.trf.regiao,
+      orgaoJudicialTrf: jurisdicaoAtual.trf.secaoJudiciaria,
+      termoBuscaTrf: jurisdicaoAtual.trf.termoBusca,
       timestamp: Date.now()
     };
 
     try {
       localStorage.setItem('gcac_cliente_certidao_ativa', JSON.stringify(dadosCliente));
       sessionStorage.setItem('gcac_cliente_certidao_ativa', JSON.stringify(dadosCliente));
+
+      if (urlAlvo) {
+        const solData = {
+          url: urlAlvo,
+          timestamp: Date.now(),
+          clienteId: cliente.id
+        };
+        localStorage.setItem('gcac_solicitacao_ativa', JSON.stringify(solData));
+        window.postMessage({ type: 'PORTAL_GCAC_SOLICITAR_ORGAO', payload: solData }, '*');
+      }
+
       window.postMessage({ type: 'PORTAL_GCAC_CLIENTE_ATIVO', payload: dadosCliente, cliente: dadosCliente }, '*');
       window.postMessage({ type: 'GCAC_SET_CLIENTE', cliente: dadosCliente, payload: dadosCliente }, '*');
       window.dispatchEvent(new CustomEvent('gcac_set_cliente', { detail: dadosCliente }));
@@ -262,8 +280,8 @@ Estado (UF): ${ufSelecionada}`;
   };
 
   const handleAbrirOrgao = (certidao: CertidaoConfig) => {
-    ativarClienteNaExtensao();
     const url = certidao.obterUrl(ufSelecionada);
+    ativarClienteNaExtensao(url);
     window.open(url, '_blank', 'noopener,noreferrer');
   };
 
@@ -365,20 +383,35 @@ Estado (UF): ${ufSelecionada}`;
 
         {/* Barra de Filtro de UF e Resumo do Cliente */}
         <div className="mt-5 pt-4 border-t border-brand-dark-5/80 grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
-          <div className="p-2.5 bg-brand-dark-3/60 rounded-xl border border-brand-dark-5 flex items-center justify-between">
-            <div>
-              <span className="text-[10px] text-gray-500 uppercase font-bold block">Tribunal Estadual / UF</span>
-              <span className="font-bold text-white text-sm">Estado Selecionado: {ufSelecionada}</span>
+          <div className="p-3 bg-brand-dark-3/80 rounded-xl border border-brand-dark-5 space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] text-brand-blue uppercase font-bold tracking-wider block">Jurisdição e Comarca Ativa</span>
+                <span className="font-bold text-white text-sm">Estado do Cliente: {ufSelecionada} ({jurisdicaoAtual.estadoNome})</span>
+              </div>
+              <select
+                value={ufSelecionada}
+                onChange={e => setUfSelecionada(e.target.value)}
+                className="input py-1 px-2 text-xs font-bold w-24 bg-brand-dark-4 border-brand-dark-5 text-white"
+              >
+                {ESTADOS_BRASIL.map(uf => (
+                  <option key={uf} value={uf}>{uf}</option>
+                ))}
+              </select>
             </div>
-            <select
-              value={ufSelecionada}
-              onChange={e => setUfSelecionada(e.target.value)}
-              className="input py-1 px-2 text-xs font-bold w-20 bg-brand-dark-4 border-brand-dark-5"
-            >
-              {ESTADOS_BRASIL.map(uf => (
-                <option key={uf} value={uf}>{uf}</option>
-              ))}
-            </select>
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-brand-dark-5/50 text-[11px]">
+              <span className="px-2 py-0.5 rounded bg-brand-blue/15 text-brand-blue font-semibold border border-brand-blue/30">
+                Federal: {jurisdicaoAtual.trf.regiao} ({jurisdicaoAtual.trf.secaoJudiciaria})
+              </span>
+              <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-semibold border border-emerald-500/30">
+                Estadual: {jurisdicaoAtual.tj.sigla}
+              </span>
+              {cliente.cidade && (
+                <span className="text-gray-400">
+                  Município: <strong className="text-white">{cliente.cidade}</strong>
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="p-2.5 bg-brand-dark-3/60 rounded-xl border border-brand-dark-5 flex items-center justify-between">

@@ -3,12 +3,13 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   FileText, Plus, Trash2, Edit3, Download, Copy, Check, AlertCircle, Sparkles, User, RefreshCw,
   Bold, Italic, Underline, AlignLeft, AlignCenter, AlignRight, AlignJustify, Minus, Table,
-  ArrowLeft, Upload, Image as ImageIcon, Eye, MapPin, X, Sliders, QrCode 
+  ArrowLeft, Upload, Image as ImageIcon, Eye, MapPin, X, Sliders, QrCode, Users, Calendar
 } from 'lucide-react';
 import { useClientes } from '../../context/ClientesContext';
 import { Cliente, ModeloDeclaracao } from '../../types';
 import { gerarPdfDeclaracaoBlob } from '../../services/geradorPdfDeclaracao';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
+import { formatarCPF } from '../../utils/formatters';
 
 function formatarDataBr(dataStr?: string): string {
   if (!dataStr) return '';
@@ -712,6 +713,24 @@ export function GerenciadorDeclaracoes() {
     filiacaoData: ''
   });
 
+  // Dados do Titular do Comprovante (Terceiro Declarante)
+  const [dadosTerceiro, setDadosTerceiro] = useState({
+    nome: '',
+    cpf: '',
+    parentescoOuVinculo: ''
+  });
+
+  // Histórico de Residência dos Últimos 5 Anos
+  const anoAtual = new Date().getFullYear();
+  const [anos5, setAnos5] = useState<{ ano: number; endereco: string }[]>([
+    { ano: anoAtual - 5, endereco: '' },
+    { ano: anoAtual - 4, endereco: '' },
+    { ano: anoAtual - 3, endereco: '' },
+    { ano: anoAtual - 2, endereco: '' },
+    { ano: anoAtual - 1, endereco: '' }
+  ]);
+  const [mesmoEnderecoTodosAnos, setMesmoEnderecoTodosAnos] = useState(true);
+
   const lastSelectedIdRef = React.useRef<string>('');
 
   const clienteSelecionado = useMemo(() => {
@@ -759,6 +778,20 @@ export function GerenciadorDeclaracoes() {
       modeloSelecionado.titulo.includes('COMPROMISSO DE PARTICIPAÇÃO') ||
       text.includes('{{clube_')
     );
+  }, [modeloSelecionado]);
+
+  const isDeclaracaoTerceiros = useMemo(() => {
+    if (!modeloSelecionado) return false;
+    const t = (modeloSelecionado.titulo || '').toUpperCase();
+    const txt = (modeloSelecionado.texto || '').toUpperCase();
+    return t.includes('TERCEIRO') || txt.includes('{{NOME_TERCEIRO}}') || txt.includes('{{CPF_TERCEIRO}}');
+  }, [modeloSelecionado]);
+
+  const isDeclaracao5Anos = useMemo(() => {
+    if (!modeloSelecionado) return false;
+    const t = (modeloSelecionado.titulo || '').toUpperCase();
+    const txt = (modeloSelecionado.texto || '').toUpperCase();
+    return t.includes('5 ANOS') || txt.includes('{{ANO_1}}') || txt.includes('{{LISTA_ANOS_ENDERECO}}');
   }, [modeloSelecionado]);
 
   const isDeclaracaoEndereco = useMemo(() => {
@@ -1041,6 +1074,26 @@ export function GerenciadorDeclaracoes() {
       case 'clube_endereco': return club?.endereco || '___________';
       case 'clube_filiacao_num': return club?.filiacaoNum || '___________';
       case 'clube_filiacao_data': return formatarDataBr(club?.filiacaoData) || '___/___/_____';
+      // Terceiros fields
+      case 'nome_terceiro': return dadosTerceiro.nome || '___________';
+      case 'cpf_terceiro': return dadosTerceiro.cpf || '___________';
+      // 5 Anos fields
+      case 'ano_1': return String(anos5[0]?.ano || (anoAtual - 5));
+      case 'ano_2': return String(anos5[1]?.ano || (anoAtual - 4));
+      case 'ano_3': return String(anos5[2]?.ano || (anoAtual - 3));
+      case 'ano_4': return String(anos5[3]?.ano || (anoAtual - 2));
+      case 'ano_5': return String(anos5[4]?.ano || (anoAtual - 1));
+      case 'endereco_ano_1': return (mesmoEnderecoTodosAnos ? client.endereco : (anos5[0]?.endereco || client.endereco)) || '___________';
+      case 'endereco_ano_2': return (mesmoEnderecoTodosAnos ? client.endereco : (anos5[1]?.endereco || client.endereco)) || '___________';
+      case 'endereco_ano_3': return (mesmoEnderecoTodosAnos ? client.endereco : (anos5[2]?.endereco || client.endereco)) || '___________';
+      case 'endereco_ano_4': return (mesmoEnderecoTodosAnos ? client.endereco : (anos5[3]?.endereco || client.endereco)) || '___________';
+      case 'endereco_ano_5': return (mesmoEnderecoTodosAnos ? client.endereco : (anos5[4]?.endereco || client.endereco)) || '___________';
+      case 'lista_anos_endereco': {
+        return anos5.map(a => {
+          const end = (mesmoEnderecoTodosAnos ? client.endereco : (a.endereco || client.endereco)) || '___________';
+          return `${a.ano}: ${end}`;
+        }).join('<br>');
+      }
       default: return `{{${chave}}}`;
     }
   };
@@ -1048,6 +1101,19 @@ export function GerenciadorDeclaracoes() {
   const processarPlaceholders = (texto: string, client?: typeof dadosCliente, club?: typeof dadosClube) => {
     if (!texto) return '';
     return texto
+      .replace(/{{nome_terceiro}}/g, obterValorPlaceholder('nome_terceiro', client, club))
+      .replace(/{{cpf_terceiro}}/g, obterValorPlaceholder('cpf_terceiro', client, club))
+      .replace(/{{ano_1}}/g, obterValorPlaceholder('ano_1', client, club))
+      .replace(/{{ano_2}}/g, obterValorPlaceholder('ano_2', client, club))
+      .replace(/{{ano_3}}/g, obterValorPlaceholder('ano_3', client, club))
+      .replace(/{{ano_4}}/g, obterValorPlaceholder('ano_4', client, club))
+      .replace(/{{ano_5}}/g, obterValorPlaceholder('ano_5', client, club))
+      .replace(/{{endereco_ano_1}}/g, obterValorPlaceholder('endereco_ano_1', client, club))
+      .replace(/{{endereco_ano_2}}/g, obterValorPlaceholder('endereco_ano_2', client, club))
+      .replace(/{{endereco_ano_3}}/g, obterValorPlaceholder('endereco_ano_3', client, club))
+      .replace(/{{endereco_ano_4}}/g, obterValorPlaceholder('endereco_ano_4', client, club))
+      .replace(/{{endereco_ano_5}}/g, obterValorPlaceholder('endereco_ano_5', client, club))
+      .replace(/{{lista_anos_endereco}}/g, obterValorPlaceholder('lista_anos_endereco', client, club))
       .replace(/{{nome}}/g, obterValorPlaceholder('nome', client, club))
       .replace(/{{rg}}/g, obterValorPlaceholder('rg', client, club))
       .replace(/{{cpf}}/g, obterValorPlaceholder('cpf', client, club))
@@ -1092,10 +1158,17 @@ export function GerenciadorDeclaracoes() {
     }
   }, [textoEditado]);
 
-  // Atualizar texto editado quando mudar o modelo ou dados do cliente/clube
+  // Atualizar texto editado quando mudar o modelo ou dados do cliente/clube/terceiro/anos
   useEffect(() => {
     if (modeloSelecionado) {
-      setTituloManual(modeloSelecionado.titulo);
+      if (
+        modeloSelecionado.titulo.includes('DECLARAÇÃO DE ENDEREÇO') || 
+        modeloSelecionado.titulo.includes('DECLARACAO DE ENDERECO')
+      ) {
+        setTituloManual('DECLARAÇÃO DE ENDEREÇO');
+      } else {
+        setTituloManual(modeloSelecionado.titulo);
+      }
       
       let textoBase = modeloSelecionado.texto;
       // Auto-upgrade old seeded template if it doesn't have the new placeholders
@@ -1135,7 +1208,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
       setTituloManual('');
       setTextoEditado('');
     }
-  }, [modeloSelecionadoId, clienteSelecionadoId, dadosCliente, dadosClube, modelos]);
+  }, [modeloSelecionadoId, clienteSelecionadoId, dadosCliente, dadosClube, dadosTerceiro, anos5, mesmoEnderecoTodosAnos, modelos]);
 
   // Verificar campos faltantes no cliente
   const camposFaltantes = useMemo(() => {
@@ -1160,6 +1233,10 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
     if (!textoEditado || !tituloManual || !clienteSelecionado) return;
     setGerandoPdf(true);
     try {
+      const isAssinadoPorTerceiro = isDeclaracaoTerceiros && !!dadosTerceiro.nome.trim();
+      const assinanteNome = isAssinadoPorTerceiro ? dadosTerceiro.nome.trim() : clienteSelecionado.nome;
+      const assinanteCpf = isAssinadoPorTerceiro ? dadosTerceiro.cpf.trim() : clienteSelecionado.cpf;
+
       const blob = await gerarPdfDeclaracaoBlob(
         tituloManual, 
         textoEditado, 
@@ -1171,13 +1248,17 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
           titulo: 'COMPROVANTE DE ENDEREÇO'
         } : undefined,
         {
-          enderecoCliente: dadosCliente.endereco || clienteSelecionado.endereco
+          enderecoCliente: dadosCliente.endereco || clienteSelecionado.endereco,
+          assinanteNome: isAssinadoPorTerceiro ? assinanteNome : undefined,
+          assinanteCpf: isAssinadoPorTerceiro ? assinanteCpf : undefined,
+          tipoAssinante: isAssinadoPorTerceiro ? 'Declarante / Titular do Comprovante de Residência' : undefined
         }
       );
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${tituloManual.replace(/\s+/g, '_')}_${clienteSelecionado.nome.replace(/\s+/g, '_')}.pdf`;
+      const sufixoAssinante = isAssinadoPorTerceiro ? `_Assinado_Por_${assinanteNome.replace(/\s+/g, '_')}` : '';
+      a.download = `${tituloManual.replace(/\s+/g, '_')}_${clienteSelecionado.nome.replace(/\s+/g, '_')}${sufixoAssinante}.pdf`;
       a.click();
       window.URL.revokeObjectURL(url);
     } catch (err) {
@@ -1602,6 +1683,119 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       />
                     </div>
                   </div>
+                </div>
+              </div>
+            )}
+
+            {/* Formulário de Dados do Titular do Comprovante (Terceiro Declarante) */}
+            {clienteSelecionado && isDeclaracaoTerceiros && (
+              <div className="p-3.5 bg-brand-dark-4 border border-brand-blue/40 rounded-xl space-y-3 shadow-sm shadow-brand-blue/10">
+                <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                  <p className="text-[10px] font-black text-brand-blue uppercase tracking-widest flex items-center gap-1.5">
+                    <Users size={13} className="text-brand-blue" />
+                    Titular da Conta / Terceiro Declarante
+                  </p>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand-blue/20 text-brand-blue border border-brand-blue/30">
+                    Assina a declaração
+                  </span>
+                </div>
+                
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+                      Nome do Titular do Comprovante (Terceiro)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: EDSON SANTOS DE QUELUZ"
+                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      value={dadosTerceiro.nome}
+                      onChange={e => setDadosTerceiro(prev => ({ ...prev, nome: e.target.value }))}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+                        CPF do Titular
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="000.000.000-00"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={dadosTerceiro.cpf}
+                        onChange={e => setDadosTerceiro(prev => ({ ...prev, cpf: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+                        Grau / Vínculo (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: Cônjuge, Locador"
+                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        value={dadosTerceiro.parentescoOuVinculo}
+                        onChange={e => setDadosTerceiro(prev => ({ ...prev, parentescoOuVinculo: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-gray-400 italic">
+                    * A assinatura ao final do documento será automaticamente emitida em nome deste titular.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Configuração de Endereço dos Últimos 5 Anos */}
+            {clienteSelecionado && isDeclaracao5Anos && (
+              <div className="p-3.5 bg-brand-dark-4 border border-brand-dark-5 rounded-xl space-y-3">
+                <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                  <p className="text-[10px] font-black text-gray-300 uppercase tracking-widest flex items-center gap-1.5">
+                    <Calendar size={13} className="text-amber-400" />
+                    Histórico de 5 Anos de Residência
+                  </p>
+                  <span className="text-[9px] font-mono text-amber-400 font-bold">
+                    {anos5.map(a => a.ano).join(', ')}
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={mesmoEnderecoTodosAnos}
+                      onChange={e => setMesmoEnderecoTodosAnos(e.target.checked)}
+                      className="rounded border-brand-dark-5 text-brand-blue focus:ring-brand-blue"
+                    />
+                    <span className="text-xs text-gray-300">
+                      Mesmo endereço em todos os 5 anos
+                    </span>
+                  </label>
+
+                  {!mesmoEnderecoTodosAnos && (
+                    <div className="space-y-2 pt-1 border-t border-brand-dark-5 max-h-48 overflow-y-auto pr-1">
+                      {anos5.map((item, idx) => (
+                        <div key={item.ano}>
+                          <span className="text-[10px] font-bold text-brand-blue font-mono">{item.ano}:</span>
+                          <input
+                            type="text"
+                            placeholder={`Endereço em ${item.ano}`}
+                            className="input py-1 px-2 text-[11px] mt-0.5"
+                            value={item.endereco || dadosCliente.endereco}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setAnos5(prev => {
+                                const novo = [...prev];
+                                novo[idx] = { ...novo[idx], endereco: val };
+                                return novo;
+                              });
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2069,7 +2263,20 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         { key: 'clube_cr_validade', label: 'Vencimento CR do Clube' },
                         { key: 'clube_endereco', label: 'Endereço do Clube' },
                         { key: 'clube_filiacao_num', label: 'Nº Filiação Clube' },
-                        { key: 'clube_filiacao_data', label: 'Data Filiação Clube' }
+                        { key: 'clube_filiacao_data', label: 'Data Filiação Clube' },
+                        { key: 'nome_terceiro', label: 'Nome Terceiro Declarante' },
+                        { key: 'cpf_terceiro', label: 'CPF Terceiro Declarante' },
+                        { key: 'ano_1', label: 'Ano 1 (Ex: 2021)' },
+                        { key: 'ano_2', label: 'Ano 2 (Ex: 2022)' },
+                        { key: 'ano_3', label: 'Ano 3 (Ex: 2023)' },
+                        { key: 'ano_4', label: 'Ano 4 (Ex: 2024)' },
+                        { key: 'ano_5', label: 'Ano 5 (Ex: 2025)' },
+                        { key: 'endereco_ano_1', label: 'Endereço Ano 1' },
+                        { key: 'endereco_ano_2', label: 'Endereço Ano 2' },
+                        { key: 'endereco_ano_3', label: 'Endereço Ano 3' },
+                        { key: 'endereco_ano_4', label: 'Endereço Ano 4' },
+                        { key: 'endereco_ano_5', label: 'Endereço Ano 5' },
+                        { key: 'lista_anos_endereco', label: 'Lista Completa dos 5 Anos' }
                       ].map(v => (
                         <button
                           key={v.key}

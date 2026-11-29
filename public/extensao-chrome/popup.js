@@ -1,4 +1,4 @@
-// Portal G CAC - Popup Script Avançado v1.2.0
+// Portal G CAC - Popup Script Avançado v1.3.0
 document.addEventListener('DOMContentLoaded', () => {
   const statusBadge = document.getElementById('statusBadge');
   const clientContent = document.getElementById('clientContent');
@@ -67,6 +67,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (btnLimparCliente) {
+    const btnMostrarBotao = document.getElementById('btnMostrarBotao');
+    if (btnMostrarBotao) {
+      btnMostrarBotao.addEventListener('click', async () => {
+        if (!clienteAtual) return;
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (tabs[0] && tabs[0].id) {
+          chrome.tabs.sendMessage(tabs[0].id, { action: 'mostrar_botao', cliente: clienteAtual }, () => {
+            window.close();
+          });
+        }
+      });
+    }
+
     btnLimparCliente.addEventListener('click', () => {
       chrome.storage.local.remove(['gcac_cliente'], () => {
         renderizarCliente(null);
