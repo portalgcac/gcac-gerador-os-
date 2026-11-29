@@ -25,7 +25,7 @@ export function CentralInteligenciaArtificial() {
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
-  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-1.5-flash');
+  const [modeloSelecionado, setModeloSelecionado] = useState(configuracao?.modeloGemini || 'gemini-3.8-flash');
   const [testandoChave, setTestandoChave] = useState(false);
   const [resultadoTeste, setResultadoTeste] = useState<{ ok: boolean; mensagem: string } | null>(null);
   const [salvandoConfig, setSalvandoConfig] = useState(false);
@@ -62,7 +62,9 @@ export function CentralInteligenciaArtificial() {
   React.useEffect(() => {
     if (configuracao) {
       setChaveGemini(configuracao.geminiApiKey || '');
-      setModeloSelecionado(configuracao.modeloGemini || 'gemini-1.5-flash');
+      const mod = configuracao.modeloGemini;
+      const ehLegadoOuDescontinuado = !mod || mod === 'gemini-1.5-flash' || mod === 'gemini-2.0-flash';
+      setModeloSelecionado(ehLegadoOuDescontinuado ? 'gemini-3.8-flash' : mod);
     }
   }, [configuracao]);
 
@@ -654,9 +656,11 @@ export function CentralInteligenciaArtificial() {
                     onChange={e => setModeloSelecionado(e.target.value)}
                     className="input text-xs mt-1"
                   >
-                    <option value="gemini-1.5-flash">Gemini 1.5 Flash (Ultrarrápido, 100% Gratuito - Recomendado)</option>
-                    <option value="gemini-2.0-flash">Gemini 2.0 Flash (Mais recente)</option>
-                    <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta de faturamento no Google Cloud)</option>
+                    <option value="gemini-3.8-flash">Gemini 3.8 Flash (Nova Geração Google - Ultrarrápido & Gratuito)</option>
+                    <option value="gemini-3.5-flash">Gemini 3.5 Flash (Alta Estabilidade)</option>
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                    <option value="gemini-1.5-flash">Gemini 1.5 Flash (Legado)</option>
+                    <option value="gemini-1.5-pro">Gemini 1.5 Pro (Exige conta com faturamento ativo)</option>
                   </select>
                 </div>
               </div>

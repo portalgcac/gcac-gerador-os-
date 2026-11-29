@@ -19,7 +19,30 @@ export interface PadraoDetectadoIA {
   explicacao: string;
 }
 
-const MODELO_PADRAO = 'gemini-1.5-flash';
+export const MODELO_PADRAO = 'gemini-3.8-flash';
+
+const ENDPOINTS_FALLBACK = [
+  { ver: 'v1beta', mod: 'gemini-3.8-flash' },
+  { ver: 'v1', mod: 'gemini-3.8-flash' },
+  { ver: 'v1beta', mod: 'gemini-3.5-flash' },
+  { ver: 'v1', mod: 'gemini-3.5-flash' },
+  { ver: 'v1beta', mod: 'gemini-2.5-flash' },
+  { ver: 'v1', mod: 'gemini-2.5-flash' },
+  { ver: 'v1beta', mod: 'gemini-1.5-flash' },
+  { ver: 'v1', mod: 'gemini-1.5-flash' }
+];
+
+function isRetryableModelError(msg: string, status: number): boolean {
+  const m = (msg || '').toLowerCase();
+  return (
+    status === 404 ||
+    m.includes('not found') ||
+    m.includes('not supported') ||
+    m.includes('no longer available') ||
+    m.includes('deprecated') ||
+    m.includes('interactions api')
+  );
+}
 
 /**
  * Valida se a chave de API fornecida pelo usuário está ativa e válida na Google AI
@@ -33,10 +56,20 @@ export async function testarChaveGemini(
   }
 
   const cleanKey = apiKey.trim();
-  const modelosParaTestar = [modelo, 'gemini-1.5-flash', 'gemini-2.0-flash'].filter((v, i, a) => a.indexOf(v) === i);
 
-  for (const mod of modelosParaTestar) {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${mod}:generateContent?key=${cleanKey}`;
+  // Lista de tentativas: o modelo escolhido primeiro (v1beta e v1), depois a lista padrão
+  const tentativas: Array<{ ver: string; mod: string }> = [
+    { ver: 'v1beta', mod: modelo },
+    { ver: 'v1', mod: modelo },
+    ...ENDPOINTS_FALLBACK
+  ].filter((item, index, self) => 
+    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
+  );
+
+  let ultimoErroMsg = '';
+
+  for (const { ver, mod } of tentativas) {
+    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
 
     try {
       const res = await fetch(url, {
@@ -58,12 +91,12 @@ export async function testarChaveGemini(
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (res.ok) {
         const respostaTexto = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
         if (respostaTexto) {
-          const avisoModelo = mod !== modelo ? ` (Ajustado para ${mod}, pois o plano gratuito utiliza a linha Flash)` : '';
+          const avisoModelo = mod !== modelo ? ` (Conectado via modelo oficial ${mod})` : '';
           return { 
             ok: true, 
             mensagem: `Chave validada com sucesso! Conexão ativa com o Google Gemini${avisoModelo}.`,
@@ -72,18 +105,24 @@ export async function testarChaveGemini(
         }
       } else {
         const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
-        // Se for erro de modelo não encontrado, tenta o próximo modelo Flash
-        if (errMsg.includes('not found') || errMsg.includes('not supported')) {
+        ultimoErroMsg = errMsg;
+        if (isRetryableModelError(errMsg, res.status)) {
           continue;
         }
         return { ok: false, mensagem: `Falha na validação do Google: ${errMsg}` };
       }
     } catch (err: any) {
-      return { ok: false, mensagem: `Erro de rede ao conectar à API do Google: ${err?.message || err}` };
+      ultimoErroMsg = err?.message || String(err);
+      continue;
     }
   }
 
-  return { ok: false, mensagem: 'Nenhum dos modelos disponíveis respondeu com esta chave. Verifique se a chave foi copiada corretamente.' };
+  return { 
+    ok: false, 
+    mensagem: ultimoErroMsg 
+      ? `Falha ao conectar aos modelos do Gemini: ${ultimoErroMsg}` 
+      : 'Nenhum dos modelos disponíveis respondeu com esta chave. Verifique se a chave foi copiada corretamente.' 
+  };
 }
 
 /**
@@ -100,7 +139,6 @@ export async function gerarRespostaAtendimento(
   }
 
   const cleanKey = apiKey.trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${cleanKey}`;
 
   // Montagem do System Prompt Especializado para Despachante Bélico
   let systemInstruction = `Você é o Copiloto de Atendimento e Especialista em Legislação Bélica e CAC do escritório "G CAC Despachante Bélico" (liderado por Guilherme Gomes).
@@ -164,24 +202,50 @@ Como respondemos: "${p.respostaPadrao}"\n`;
     }
   };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  const tentativas: Array<{ ver: string; mod: string }> = [
+    { ver: 'v1beta', mod: modelo },
+    { ver: 'v1', mod: modelo },
+    ...ENDPOINTS_FALLBACK
+  ].filter((item, index, self) => 
+    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
+  );
 
-  const data = await res.json();
+  let lastErrorMsg = '';
 
-  if (!res.ok) {
-    throw new Error(data?.error?.message || `Erro da API Gemini (HTTP ${res.status})`);
+  for (const { ver, mod } of tentativas) {
+    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
+        lastErrorMsg = errMsg;
+        if (isRetryableModelError(errMsg, res.status)) {
+          continue;
+        }
+        throw new Error(errMsg);
+      }
+
+      const resposta = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (resposta) {
+        return resposta.trim();
+      }
+    } catch (err: any) {
+      lastErrorMsg = err?.message || String(err);
+      continue;
+    }
   }
 
-  const resposta = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!resposta) {
-    throw new Error('Nenhuma resposta de texto gerada pela IA.');
-  }
-
-  return resposta.trim();
+  throw new Error(`Erro ao gerar resposta com a IA: ${lastErrorMsg || 'Sem resposta do modelo'}`);
 }
 
 /**
@@ -197,7 +261,6 @@ export async function analisarConversaParaPadroes(
   }
 
   const cleanKey = apiKey.trim();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${cleanKey}`;
 
   const promptInstrucao = `Você é um analista de processos e atendimento de um escritório de Despachante Bélico (CAC).
 Analise o histórico de conversa de WhatsApp abaixo e identifique de 2 a 5 padrões frequentes de atendimento.
@@ -233,31 +296,55 @@ ${textoConversa.slice(0, 10000)}
     }
   };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  const tentativas: Array<{ ver: string; mod: string }> = [
+    { ver: 'v1beta', mod: modelo },
+    { ver: 'v1', mod: modelo },
+    ...ENDPOINTS_FALLBACK
+  ].filter((item, index, self) => 
+    index === self.findIndex(t => t.ver === item.ver && t.mod === item.mod)
+  );
 
-  const data = await res.json();
+  let lastErrorMsg = '';
 
-  if (!res.ok) {
-    throw new Error(data?.error?.message || `Erro ao analisar conversa (HTTP ${res.status})`);
-  }
+  for (const { ver, mod } of tentativas) {
+    const url = `https://generativelanguage.googleapis.com/${ver}/models/${mod}:generateContent?key=${cleanKey}`;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cleanKey
+        },
+        body: JSON.stringify(payload)
+      });
 
-  const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!rawJson) {
-    return [];
-  }
+      const data = await res.json().catch(() => ({}));
 
-  try {
-    const parsed = JSON.parse(rawJson);
-    if (Array.isArray(parsed)) {
-      return parsed;
+      if (!res.ok) {
+        const errMsg = data?.error?.message || `Erro HTTP ${res.status}`;
+        lastErrorMsg = errMsg;
+        if (isRetryableModelError(errMsg, res.status)) {
+          continue;
+        }
+        throw new Error(errMsg);
+      }
+
+      const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (rawJson) {
+        try {
+          const parsed = JSON.parse(rawJson);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+        } catch (err) {
+          console.error('Erro ao converter resposta em JSON:', rawJson);
+        }
+      }
+    } catch (err: any) {
+      lastErrorMsg = err?.message || String(err);
+      continue;
     }
-    return [];
-  } catch (err) {
-    console.error('Erro ao converter resposta em JSON:', rawJson);
-    return [];
   }
+
+  throw new Error(`Erro ao analisar conversa: ${lastErrorMsg || 'Sem resposta do modelo'}`);
 }

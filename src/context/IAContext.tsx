@@ -24,7 +24,7 @@ const IAContext = createContext<IAContextType | null>(null);
 
 const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   geminiApiKey: '',
-  modeloGemini: 'gemini-1.5-flash',
+  modeloGemini: 'gemini-3.8-flash',
   temperatura: 0.7,
   whatsappStatus: 'desconectado',
   whatsappInstancia: '',
@@ -85,7 +85,9 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           id: data.id,
           empresaId: data.empresa_id,
           geminiApiKey: data.gemini_api_key || '',
-          modeloGemini: data.modelo_gemini || 'gemini-1.5-flash',
+          modeloGemini: (data.modelo_gemini === 'gemini-1.5-flash' || data.modelo_gemini === 'gemini-2.0-flash') 
+            ? 'gemini-3.8-flash' 
+            : (data.modelo_gemini || 'gemini-3.8-flash'),
           temperatura: Number(data.temperatura) || 0.7,
           whatsappStatus: data.whatsapp_status || 'desconectado',
           whatsappInstancia: data.whatsapp_instancia || '',
