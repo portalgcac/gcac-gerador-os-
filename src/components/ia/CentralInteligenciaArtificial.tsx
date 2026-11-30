@@ -72,7 +72,7 @@ export function CentralInteligenciaArtificial() {
     {
       id: '2',
       remetente: 'ia',
-      texto: 'Olá, tudo bem? Para a renovação do seu CR precisamos dar entrada antes do vencimento para evitar qualquer transtorno junto à Polícia Federal (Sinarm).\n\nVocê vai precisar de:\n1. Foto nítida do seu CR atual\n2. Comprovante de endereço recente (com declaração de 5 anos se a conta não estiver em seu nome)\n3. Declaração de filiação e habitualidade do clube de tiro\n4. RG ou CNH atualizados\n\nMe envia a foto do seu CR aqui que já confiro a validade exata para você!',
+      texto: 'Olá, tudo bem? Para a renovação do seu CR precisamos dar entrada antes do vencimento para evitar qualquer transtorno junto à Polícia Federal.\n\nVocê vai precisar de:\n1. Foto nítida do seu CR atual\n2. Comprovante de endereço recente (com declaração de 5 anos se a conta não estiver em seu nome)\n3. Declaração de filiação e habitualidade do clube de tiro\n4. RG ou CNH atualizados\n\nMe envia a foto do seu CR aqui que já confiro a validade exata para você!',
       hora: '14:21'
     }
   ]);
@@ -231,6 +231,29 @@ export function CentralInteligenciaArtificial() {
   };
 
   const [mensagensJaRespondidas, setMensagensJaRespondidas] = useState<Set<string>>(new Set());
+  const [chatsPausados, setChatsPausados] = useState<Set<string>>(() => {
+    try {
+      const salvo = localStorage.getItem('gcac_chats_ia_pausados');
+      return salvo ? new Set(JSON.parse(salvo)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
+
+  const alternarPausaChat = (jid: string) => {
+    setChatsPausados(prev => {
+      const novo = new Set(prev);
+      if (novo.has(jid)) {
+        novo.delete(jid);
+      } else {
+        novo.add(jid);
+      }
+      try {
+        localStorage.setItem('gcac_chats_ia_pausados', JSON.stringify(Array.from(novo)));
+      } catch (e) {}
+      return novo;
+    });
+  };
 
   // Auto-Responder Engine em background quando o modo é automático ou fora de expediente
   useEffect(() => {
@@ -262,15 +285,53 @@ export function CentralInteligenciaArtificial() {
         const chats = await buscarConversasEvolution(apiUrl, apiKey, instancia);
         for (const chat of chats.slice(0, 10)) {
           if (chat.remoteJid.includes('@g.us')) continue; // ignora grupos
+          if (chatsPausados.has(chat.remoteJid)) continue; // atendimento humano ativo para este chat
           if (!chat.lastMessage || chat.lastMessage.fromMe) continue;
           const texto = chat.lastMessage.texto;
-          if (!texto || texto.length < 2 || texto.startsWith('📷') || texto.startsWith('🎤') || texto.startsWith('📄')) continue;
+          if (!texto || texto.length < 1 || texto.startsWith('📷') || texto.startsWith('🎤') || texto.startsWith('📄')) continue;
 
           // Chave única para evitar responder 2x a mesma mensagem
           const msgHash = `${chat.remoteJid}_${chat.lastMessage.timestamp || texto}`;
           if (mensagensJaRespondidas.has(msgHash)) continue;
 
           setMensagensJaRespondidas(prev => new Set(prev).add(msgHash));
+
+          // Verificar se o cliente solicitou transbordo para atendente humano (Opção 5 ou palavras-chave)
+          const textoMin = texto.toLowerCase().trim();
+          const querHumano = 
+            textoMin === '5' || 
+            textoMin.includes('atendente') || 
+            textoMin.includes('guilherme') || 
+            textoMin.includes('falar com alguem') ||
+            textoMin.includes('falar com alguém') ||
+            textoMin.includes('humano');
+
+          if (querHumano) {
+            const msgHandoff = 'Perfeito! Estou transferindo o seu atendimento agora mesmo para o *Guilherme*. Ele já foi notificado e responderá aqui em instantes! 🤝';
+            await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, msgHandoff);
+            setChatsPausados(prev => {
+              const novo = new Set(prev).add(chat.remoteJid);
+              try { localStorage.setItem('gcac_chats_ia_pausados', JSON.stringify(Array.from(novo))); } catch {}
+              return novo;
+            });
+            console.log(`[Auto-Responder] Transbordo humano acionado para ${chat.remoteJid}`);
+            continue;
+          }
+
+          // Buscar histórico recente da conversa para manter contexto multi-turn com a IA
+          let historicoRecente: Array<{ remetente: 'cliente' | 'atendente'; texto: string }> = [];
+          try {
+            const msgsChat = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, chat.remoteJid, 8);
+            historicoRecente = msgsChat
+              .filter(m => m.texto && !m.texto.startsWith('📷') && !m.texto.startsWith('🎤') && !m.texto.startsWith('📄'))
+              .slice(-6)
+              .map(m => ({
+                remetente: m.fromMe ? ('atendente' as const) : ('cliente' as const),
+                texto: m.texto
+              }));
+          } catch (e) {
+            // prossegue sem historico em caso de timeout
+          }
 
           const contexto = identificarClienteEOS(chat.remoteJid, clientes, ordens);
           const padroesFormatados = padroes
@@ -281,10 +342,11 @@ export function CentralInteligenciaArtificial() {
             geminiKey,
             {
               mensagemCliente: texto,
-              clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Amigo Atirador',
+              clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || '',
               regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
               tomDeVoz: configuracao?.tomDeVoz,
-              padroesAprovados: padroesFormatados
+              padroesAprovados: padroesFormatados,
+              historicoRecente
             },
             modeloSelecionado,
             0.5
@@ -301,7 +363,7 @@ export function CentralInteligenciaArtificial() {
     }, 12000); // Checa a cada 12 segundos
 
     return () => clearInterval(interval);
-  }, [configuracao?.modoOperacao, configuracao?.whatsappApiKey, chaveGemini, clientes, ordens, padroes, mensagensJaRespondidas]);
+  }, [configuracao?.modoOperacao, configuracao?.whatsappApiKey, chaveGemini, clientes, ordens, padroes, mensagensJaRespondidas, chatsPausados]);
 
   const handleSalvarModoOperacao = async (novoModo: ModoOperacaoIA) => {
     try {
@@ -831,6 +893,11 @@ export function CentralInteligenciaArtificial() {
                           </div>
 
                           <div className="flex items-center gap-1.5 mt-0.5">
+                            {chatsPausados.has(chat.remoteJid) && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 shrink-0">
+                                ⏸️ Humano
+                              </span>
+                            )}
                             {temOS && (
                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-brand-blue/20 text-brand-blue shrink-0">
                                 OS #{ctx.ordensAtivas[0].numero || ctx.ordensAtivas[0].id.slice(0, 4)}
@@ -894,6 +961,28 @@ export function CentralInteligenciaArtificial() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {chatsPausados.has(chatSelecionado.remoteJid) ? (
+                          <button
+                            type="button"
+                            onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
+                            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 transition-all flex items-center gap-1 cursor-pointer"
+                            title="A IA está pausada para este contato (Atendimento Humano em curso). Clique para reativar."
+                          >
+                            <span>⏸️ IA Pausada (Humano)</span>
+                            <span className="text-white underline ml-1">Reativar IA</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
+                            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-all flex items-center gap-1 cursor-pointer"
+                            title="A IA está respondendo este contato. Clique para assumir o atendimento manualmente."
+                          >
+                            <Bot size={12} />
+                            <span>IA Ativa</span>
+                            <span className="text-gray-400 text-[9px] ml-1">(Pausar)</span>
+                          </button>
+                        )}
                         <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                           <CheckCircle2 size={12} />
                           WhatsApp Conectado

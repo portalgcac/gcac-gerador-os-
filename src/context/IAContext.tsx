@@ -32,12 +32,12 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   whatsappApiKey: '312C406D7B56-4393-95DA-594FC837D723',
   modoOperacao: 'copiloto',
   tomDeVoz: 'Profissional, prestativo e especializado em legislação CAC e despachante bélico',
-  regrasNegocio: `1. O escritório G CAC realiza com total maestria TODOS os serviços de CAC na POLÍCIA FEDERAL (SINARM) e também toda a regularização do IBAMA (CTF, Certificado de Regularidade) e SIMAF (Declaração de Manejo de Javali e inclusão de fazendas com CAR). NUNCA recuse atendimento de IBAMA ou SIMAF!
-2. Toda a competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL (SINARM). NUNCA mencione o Exército Brasileiro ou SisGCorp.
-3. Nunca garantir prazos finais de deferimento da Polícia Federal ou IBAMA; informar sempre prazo médio estimado de análise do órgão.
-4. Nunca conceder descontos em taxas GRU/taxas oficiais do governo.
-5. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.
-6. Ao falar sobre renovação de CR ou aquisição, lembrar da habitualidade e comprovação de endereço dos últimos 5 anos.`,
+  regrasNegocio: `1. O escritório G CAC realiza com total maestria TODOS os serviços de CAC na POLÍCIA FEDERAL e também toda a regularização do IBAMA (CTF, Certificado de Regularidade) e SIMAF (Declaração de Manejo de Javali e inclusão de fazendas com CAR). NUNCA recuse atendimento de IBAMA ou SIMAF!
+2. Toda a competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL. NUNCA utilize o termo SINARM ou Exército/SisGCorp. Utilize EXCLUSIVAMENTE o termo POLÍCIA FEDERAL.
+3. Se o cliente saudar ou iniciar a conversa, faça uma saudação cordial em nome de Guilherme Gomes (G CAC Despachante Bélico), pergunte o nome do cliente se não for identificado, e apresente as opções de serviços (1. Polícia Federal, 2. IBAMA & SIMAF, 3. Consultar O.S., 4. Laudos e Clubes Parceiros, 5. Falar com Atendente Humano).
+4. Sempre garanta ao cliente a opção de falar diretamente com o Guilherme (Atendente Humano).
+5. Nunca garantir prazos finais de deferimento da Polícia Federal ou IBAMA; informar sempre prazo médio estimado de análise do órgão.
+6. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.`,
   horarioInicio: '08:00',
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
@@ -239,7 +239,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             {
               id: 'padrao-3',
               empresaId: usuario.empresaId,
-              categoria: 'Erros de sistema e CEP da PF (SINARM)',
+              categoria: 'Erros de sistema e CEP da Polícia Federal',
               perguntaGatilho: 'O que fazer quando o sistema da Polícia Federal apresenta erro de CEP ou fica inoperante?',
               respostaPadrao: 'O sistema da Polícia Federal está temporariamente instável e apresentando erro de CEP, impedindo a finalização dos protocolos e emissão de guias. Precisamos aguardar a normalização pela equipe técnica da PF.',
               aprovado: true,

@@ -93,7 +93,7 @@ Abaixo estão diálogos reais de atendimento do WhatsApp do escritório (já ano
 SUA MISSÃO:
 Construa uma BASE DE CONHECIMENTO ESTRUTURADA E EXAUSTIVA (Knowledge Base) para alimentar a IA do escritório.
 O escritório atua em 2 GRANDES PILARES:
-PILAR 1: POLÍCIA FEDERAL (SINARM-CAC) - Concessão e renovação de CR, CRAF, Compra e Transferência de Armas, GTE (Guia de Tráfego), Apostilamento, habitualidades.
+PILAR 1: POLÍCIA FEDERAL - Concessão e renovação de CR, CRAF, Compra e Transferência de Armas, GTE (Guia de Tráfego), Apostilamento, habitualidades.
 PILAR 2: IBAMA & SIMAF - Inscrição, renovação e Certificado de Regularidade do CTF/IBAMA, Cadastro e Declaração de Manejo de Javali no SIMAF, inclusão de propriedades rurais no SIMAF com número de CAR e termo de anuência dos proprietários.
 
 Categorias obrigatórias a cobrir:
@@ -104,7 +104,7 @@ Categorias obrigatórias a cobrir:
 5. "transferencia_aquisicao_armas" (Comprar arma nova ou transferir entre pessoas/acervos).
 6. "guia_trafego_transporte" (Porte de trânsito desmuniciada, validade, itinerário).
 7. "laudos_psicologico_tiro" (Agendamentos com profissionais credenciados na PF).
-8. "erros_sistema_sinarm_cep" (Orientação ao cliente sobre instabilidades de CEP e servidor da PF).
+8. "erros_sistema_pf_cep" (Orientação ao cliente sobre instabilidades de CEP e servidor da Polícia Federal).
 9. "procedimento_govbr_2fatores" (Envio de código SMS do GOV.BR).
 10. "honorarios_cobranca_pix" (PIX CNPJ 63820168000163 - Guilherme Gomes Banco do Brasil).
 

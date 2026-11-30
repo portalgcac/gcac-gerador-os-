@@ -43,7 +43,7 @@
         "Como faço para tirar meu CR do zero para atirador ou caçador?",
         "Qual o prazo de análise da Polícia Federal para o processo de CR?"
       ],
-      "respostaPadrao": "O processo de concessão de CR é protocolado junto à Polícia Federal (SINARM-CAC). O prazo médio de análise da Polícia Federal gira em torno de 15 dias, podendo variar conforme a demanda do órgão.",
+      "respostaPadrao": "O processo de concessão de CR é protocolado junto à Polícia Federal. O prazo médio de análise da Polícia Federal gira em torno de 15 dias, podendo variar conforme a demanda do órgão.",
       "documentosExigidos": [
         "Documentos pessoais (CNH/RG e CPF)",
         "Comprovante de endereço atualizado",
@@ -52,7 +52,7 @@
         "Acesso à conta GOV.BR"
       ],
       "regrasNegocio": [
-        "Utilização exclusiva do SINARM / Polícia Federal para controle de CACs.",
+        "Competência exclusiva da Polícia Federal para controle e emissão de CRs e CACs.",
         "Necessidade de envio de código de verificação via SMS do GOV.BR durante o protocolo."
       ]
     },
@@ -130,19 +130,19 @@
       ]
     },
     {
-      "categoria": "erros_sistema_sinarm_cep",
-      "topico": "Instabilidades do Sistema SINARM e Erro de CEP na Polícia Federal",
+      "categoria": "erros_sistema_pf_cep",
+      "topico": "Instabilidades do Sistema e Erro de CEP na Polícia Federal",
       "perguntasFrequentes": [
         "Por que o sistema da Polícia Federal está dando erro de CEP?",
         "O que fazer quando o sistema da PF está fora do ar ou inoperante?"
       ],
-      "respostaPadrao": "O sistema da Polícia Federal (SINARM) frequentemente apresenta instabilidades técnicas, como o erro de CEP não encontrado ou falhas ao finalizar protocolos. Nesses casos, orientamos o cliente a aguardar a normalização pelo órgão para darmos continuidade imediata.",
+      "respostaPadrao": "O sistema da Polícia Federal frequentemente apresenta instabilidades técnicas, como o erro de CEP não encontrado ou falhas ao finalizar protocolos. Nesses casos, orientamos o cliente a aguardar a normalização pelo órgão para darmos continuidade imediata.",
       "documentosExigidos": [
         "Código de acesso GOV.BR quando solicitado para novas tentativas"
       ],
       "regrasNegocio": [
         "Sempre monitorar o retorno do sistema da Polícia Federal e avisar o cliente assim que estiver operante.",
-        "Não é falha do despachante, mas sim instabilidade do servidor federal do SINARM."
+        "Não é falha do despachante, mas sim instabilidade do servidor federal da Polícia Federal."
       ]
     },
     {
