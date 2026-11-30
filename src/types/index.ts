@@ -739,6 +739,46 @@ export type StatusWhatsApp = 'desconectado' | 'conectando' | 'conectado' | 'erro
 export type RemetenteMensagemIA = 'cliente' | 'atendente' | 'ia_sugestao';
 export type StatusMensagemIA = 'enviado' | 'pendente_aprovacao' | 'aprovado' | 'descartado';
 
+export interface SubOpcaoMenuIA {
+  id: string;
+  numero: string; // Ex: "1.1", "1.2", "2.1"
+  titulo: string; // Ex: "Processo de concessão de CR"
+  resposta?: string; // Instrução/resposta padrão da IA ou checklist
+  direcionarAtendente?: boolean;
+  atendenteIdDestino?: string;
+}
+
+export interface OpcaoMenuIA {
+  id: string;
+  numero: string; // Ex: "1", "2", "3", "4", "5"
+  titulo: string; // Ex: "Processos na Polícia Federal"
+  tipo: 'sub_menu' | 'consulta_os' | 'agendamento_laudos' | 'falar_atendente' | 'resposta_direta';
+  resposta?: string;
+  subOpcoes?: SubOpcaoMenuIA[];
+  ativo: boolean;
+}
+
+export interface AtendenteIA {
+  id: string;
+  nome: string;
+  telefone?: string;
+  setor: string;
+  ativo: boolean;
+  padrao: boolean;
+  mensagemApresentacao?: string;
+}
+
+export interface TriagemCliente {
+  remoteJid: string;
+  clienteNome?: string;
+  cpf?: string;
+  opcaoEscolhida?: string;
+  subOpcaoEscolhida?: string;
+  demandaResumo: string;
+  atendenteDesignado?: string;
+  atualizadoEm: string;
+}
+
 export interface ConfiguracaoIA {
   id?: string;
   empresaId: string;
@@ -756,6 +796,8 @@ export interface ConfiguracaoIA {
   horarioFim: string;
   diasAtendimento: string[];
   mensagemForaExpediente: string;
+  menuOpcoes?: OpcaoMenuIA[];
+  atendentes?: AtendenteIA[];
   criadoEm?: string;
   atualizadoEm?: string;
 }

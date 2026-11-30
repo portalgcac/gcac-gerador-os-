@@ -5,9 +5,10 @@ import {
   Trash2, Edit3, Plus, Key, RefreshCw, Send, CheckCircle2, 
   AlertCircle, Wand2, Copy, Sliders, Smartphone, Clock, ArrowRight, User,
   Search, Phone, FileText, CheckCircle, ExternalLink, SendHorizonal, MessageCircle,
-  BookOpen, Database
+  BookOpen, Database, Users, UserCheck, ListOrdered, GitBranch, ChevronRight, 
+  ChevronDown, Tag, Star, Layers, MessageSquareCode, CheckSquare
 } from 'lucide-react';
-import { useIA } from '../../context/IAContext';
+import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO } from '../../context/IAContext';
 import { useAuth } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
@@ -21,7 +22,7 @@ import {
   WhatsAppChat 
 } from '../../services/evolutionService';
 import { listarTodosConhecimentos, ConhecimentoItem } from '../../services/knowledgeService';
-import { PadraoTreinamentoIA, ModoOperacaoIA } from '../../types';
+import { PadraoTreinamentoIA, ModoOperacaoIA, OpcaoMenuIA, SubOpcaoMenuIA, AtendenteIA, TriagemCliente } from '../../types';
 
 export function CentralInteligenciaArtificial() {
   const { usuario } = useAuth();
@@ -30,13 +31,17 @@ export function CentralInteligenciaArtificial() {
   const { 
     configuracao, 
     salvarConfiguracao, 
+    salvarMenuOpcoes,
+    salvarAtendentes,
     padroes, 
     salvarPadrao, 
     deletarPadrao, 
     alternarAprovacaoPadrao 
   } = useIA();
 
-  const [abaAtiva, setAbaAtiva] = useState<'whatsapp_live' | 'base_conhecimento' | 'simulador' | 'padroes' | 'regras' | 'conexoes'>('whatsapp_live');
+  const [abaAtiva, setAbaAtiva] = useState<
+    'whatsapp_live' | 'menu_ura' | 'atendentes' | 'base_conhecimento' | 'simulador' | 'padroes' | 'regras' | 'conexoes'
+  >('whatsapp_live');
   const [listaConhecimentos, setListaConhecimentos] = useState<ConhecimentoItem[]>(listarTodosConhecimentos());
 
   // WhatsApp Evolution Live
@@ -88,6 +93,241 @@ export function CentralInteligenciaArtificial() {
 
   // Estado de Edição de Padrão
   const [padraoEditando, setPadraoEditando] = useState<Partial<PadraoTreinamentoIA> | null>(null);
+
+  // Estado do Menu e URA WhatsApp em Cascata
+  const [opcoesMenu, setOpcoesMenu] = useState<OpcaoMenuIA[]>(() => configuracao?.menuOpcoes || MENU_OPCOES_PADRAO);
+  const [opcaoAbertaCascade, setOpcaoAbertaCascade] = useState<Record<string, boolean>>({ 'menu-1': true, 'menu-2': true });
+  const [modalOpcaoAberta, setModalOpcaoAberta] = useState(false);
+  const [opcaoEmEdicao, setOpcaoEmEdicao] = useState<Partial<OpcaoMenuIA> | null>(null);
+  const [modalSubOpcaoAberta, setModalSubOpcaoAberta] = useState(false);
+  const [subOpcaoEmEdicao, setSubOpcaoEmEdicao] = useState<Partial<SubOpcaoMenuIA> | null>(null);
+  const [opcaoPaiId, setOpcaoPaiId] = useState<string | null>(null);
+  const [salvandoMenu, setSalvandoMenu] = useState(false);
+
+  // Estado da Equipe de Atendentes
+  const [listaAtendentes, setListaAtendentes] = useState<AtendenteIA[]>(() => configuracao?.atendentes || ATENDENTES_PADRAO);
+  const [modalAtendenteAberta, setModalAtendenteAberta] = useState(false);
+  const [atendenteEmEdicao, setAtendenteEmEdicao] = useState<Partial<AtendenteIA> | null>(null);
+  const [salvandoAtendentes, setSalvandoAtendentes] = useState(false);
+
+  // Triagens e Demandas de Clientes por Chat
+  const [triagensPorChat, setTriagensPorChat] = useState<Record<string, TriagemCliente>>(() => {
+    try {
+      const salvo = localStorage.getItem('gcac_triagens_whatsapp');
+      return salvo ? JSON.parse(salvo) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Atualizar caso venha da configuração
+  useEffect(() => {
+    if (configuracao?.menuOpcoes && configuracao.menuOpcoes.length > 0) {
+      setOpcoesMenu(configuracao.menuOpcoes);
+    }
+    if (configuracao?.atendentes && configuracao.atendentes.length > 0) {
+      setListaAtendentes(configuracao.atendentes);
+    }
+  }, [configuracao?.menuOpcoes, configuracao?.atendentes]);
+
+  const handleSalvarMenu = async () => {
+    try {
+      setSalvandoMenu(true);
+      await salvarMenuOpcoes(opcoesMenu);
+      alert('Menu e URA do WhatsApp salvos com sucesso!');
+    } catch (err: any) {
+      alert('Erro ao salvar menu: ' + err.message);
+    } finally {
+      setSalvandoMenu(false);
+    }
+  };
+
+  const handleRestaurarMenuPadrao = async () => {
+    if (!confirm('Deseja restaurar as opções e sub-opções para o padrão oficial do escritório?')) return;
+    setOpcoesMenu(MENU_OPCOES_PADRAO);
+    await salvarMenuOpcoes(MENU_OPCOES_PADRAO);
+    alert('Menu restaurado para o padrão com sucesso!');
+  };
+
+  const handleSalvarAtendentes = async () => {
+    try {
+      setSalvandoAtendentes(true);
+      await salvarAtendentes(listaAtendentes);
+      alert('Equipe de atendentes salva com sucesso!');
+    } catch (err: any) {
+      alert('Erro ao salvar atendentes: ' + err.message);
+    } finally {
+      setSalvandoAtendentes(false);
+    }
+  };
+
+  const alternarOpcaoCascade = (id: string) => {
+    setOpcaoAbertaCascade(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const handleAdicionarOpcao = () => {
+    const proximoNumero = String(opcoesMenu.length + 1);
+    setOpcaoEmEdicao({
+      id: `menu-${Date.now()}`,
+      numero: proximoNumero,
+      titulo: '',
+      tipo: 'sub_menu',
+      ativo: true,
+      subOpcoes: []
+    });
+    setModalOpcaoAberta(true);
+  };
+
+  const handleSalvarOpcao = () => {
+    if (!opcaoEmEdicao?.titulo?.trim() || !opcaoEmEdicao?.numero?.trim()) {
+      alert('Preencha o número e o título da opção.');
+      return;
+    }
+    setOpcoesMenu(prev => {
+      const idx = prev.findIndex(o => o.id === opcaoEmEdicao.id);
+      let novo: OpcaoMenuIA[];
+      if (idx >= 0) {
+        novo = [...prev];
+        novo[idx] = { ...prev[idx], ...opcaoEmEdicao } as OpcaoMenuIA;
+      } else {
+        novo = [...prev, opcaoEmEdicao as OpcaoMenuIA];
+      }
+      salvarMenuOpcoes(novo);
+      return novo;
+    });
+    setModalOpcaoAberta(false);
+    setOpcaoEmEdicao(null);
+  };
+
+  const handleRemoverOpcao = (id: string) => {
+    if (!confirm('Deseja excluir esta opção do menu?')) return;
+    setOpcoesMenu(prev => {
+      const novo = prev.filter(o => o.id !== id);
+      salvarMenuOpcoes(novo);
+      return novo;
+    });
+  };
+
+  const handleAdicionarSubOpcao = (opcaoPai: OpcaoMenuIA) => {
+    const count = (opcaoPai.subOpcoes || []).length + 1;
+    setOpcaoPaiId(opcaoPai.id);
+    setSubOpcaoEmEdicao({
+      id: `sub-${Date.now()}`,
+      numero: `${opcaoPai.numero}.${count}`,
+      titulo: '',
+      resposta: '',
+      direcionarAtendente: true
+    });
+    setModalSubOpcaoAberta(true);
+  };
+
+  const handleSalvarSubOpcao = () => {
+    if (!opcaoPaiId || !subOpcaoEmEdicao?.titulo?.trim() || !subOpcaoEmEdicao?.numero?.trim()) {
+      alert('Preencha o número e o título da sub-opção.');
+      return;
+    }
+    setOpcoesMenu(prev => {
+      const novo = prev.map(op => {
+        if (op.id !== opcaoPaiId) return op;
+        const subs = op.subOpcoes ? [...op.subOpcoes] : [];
+        const idx = subs.findIndex(s => s.id === subOpcaoEmEdicao.id);
+        if (idx >= 0) {
+          subs[idx] = { ...subs[idx], ...subOpcaoEmEdicao } as SubOpcaoMenuIA;
+        } else {
+          subs.push(subOpcaoEmEdicao as SubOpcaoMenuIA);
+        }
+        return { ...op, subOpcoes: subs };
+      });
+      salvarMenuOpcoes(novo);
+      return novo;
+    });
+    setModalSubOpcaoAberta(false);
+    setSubOpcaoEmEdicao(null);
+    setOpcaoPaiId(null);
+  };
+
+  const handleRemoverSubOpcao = (opcaoPaiIdAlvo: string, subId: string) => {
+    setOpcoesMenu(prev => {
+      const novo = prev.map(op => {
+        if (op.id !== opcaoPaiIdAlvo) return op;
+        return {
+          ...op,
+          subOpcoes: (op.subOpcoes || []).filter(s => s.id !== subId)
+        };
+      });
+      salvarMenuOpcoes(novo);
+      return novo;
+    });
+  };
+
+  const handleAdicionarAtendente = () => {
+    setAtendenteEmEdicao({
+      id: `atendente-${Date.now()}`,
+      nome: '',
+      telefone: '',
+      setor: 'Polícia Federal & Processos de CAC',
+      ativo: true,
+      padrao: false,
+      mensagemApresentacao: ''
+    });
+    setModalAtendenteAberta(true);
+  };
+
+  const handleSalvarAtendente = () => {
+    if (!atendenteEmEdicao?.nome?.trim()) {
+      alert('Informe o nome do atendente.');
+      return;
+    }
+    setListaAtendentes(prev => {
+      let novo: AtendenteIA[];
+      const idx = prev.findIndex(a => a.id === atendenteEmEdicao.id);
+      if (idx >= 0) {
+        novo = [...prev];
+        novo[idx] = { ...prev[idx], ...atendenteEmEdicao } as AtendenteIA;
+      } else {
+        novo = [...prev, atendenteEmEdicao as AtendenteIA];
+      }
+      if (atendenteEmEdicao.padrao) {
+        novo = novo.map(a => ({ ...a, padrao: a.id === atendenteEmEdicao.id }));
+      }
+      salvarAtendentes(novo);
+      return novo;
+    });
+    setModalAtendenteAberta(false);
+    setAtendenteEmEdicao(null);
+  };
+
+  const handleDefinirPadraoAtendente = (id: string) => {
+    setListaAtendentes(prev => {
+      const novo = prev.map(a => ({ ...a, padrao: a.id === id }));
+      salvarAtendentes(novo);
+      return novo;
+    });
+  };
+
+  const handleAlternarAtivoAtendente = (id: string) => {
+    setListaAtendentes(prev => {
+      const novo = prev.map(a => a.id === id ? { ...a, ativo: !a.ativo } : a);
+      salvarAtendentes(novo);
+      return novo;
+    });
+  };
+
+  const handleRemoverAtendente = (id: string) => {
+    if (listaAtendentes.length <= 1) {
+      alert('É necessário manter ao menos 1 atendente cadastrado.');
+      return;
+    }
+    if (!confirm('Deseja excluir este atendente?')) return;
+    setListaAtendentes(prev => {
+      const novo = prev.filter(a => a.id !== id);
+      if (novo.length > 0 && !novo.some(a => a.padrao)) {
+        novo[0].padrao = true;
+      }
+      salvarAtendentes(novo);
+      return novo;
+    });
+  };
 
   // Sincronizar chave quando carregar do banco
   React.useEffect(() => {
@@ -338,15 +578,77 @@ export function CentralInteligenciaArtificial() {
             .filter(p => p.aprovado)
             .map(p => ({ perguntaGatilho: p.perguntaGatilho, respostaPadrao: p.respostaPadrao }));
 
+          // Detecção de demanda inteligente para resumo rápido ao despachante
+          let demandaDetectada = '';
+          let subDetectada = '';
+          if (textoMin === '1.1' || textoMin.includes('concessão') || textoMin.includes('concessao') || textoMin.includes('tirar cr')) {
+            demandaDetectada = 'Concessão de CR';
+            subDetectada = '1.1';
+          } else if (textoMin === '1.2' || textoMin.includes('transferência') || textoMin.includes('transferencia') || textoMin.includes('cac x cac')) {
+            demandaDetectada = 'Transferência de Arma CAC x CAC';
+            subDetectada = '1.2';
+          } else if (textoMin === '1.3' || textoMin.includes('progressão') || textoMin.includes('progressao') || textoMin.includes('nivel') || textoMin.includes('nível')) {
+            demandaDetectada = 'Progressão de Nível';
+            subDetectada = '1.3';
+          } else if (textoMin === '2.1' || textoMin.includes('ctf') || textoMin.includes('regularidade')) {
+            demandaDetectada = 'Atualizar CTF IBAMA';
+            subDetectada = '2.1';
+          } else if (textoMin === '2.2' || textoMin.includes('manejo') || textoMin.includes('javali') || textoMin.includes('simaf')) {
+            demandaDetectada = 'Manejo de Javali SIMAF';
+            subDetectada = '2.2';
+          } else if (textoMin === '3' || textoMin.includes('ordem') || textoMin.includes('minha os')) {
+            demandaDetectada = 'Consulta de O.S.';
+            subDetectada = '3';
+          } else if (textoMin === '4' || textoMin.includes('laudo') || textoMin.includes('psicologico') || textoMin.includes('tiro')) {
+            demandaDetectada = 'Agendamento de Laudos';
+            subDetectada = '4';
+          } else if (textoMin === '5' || querHumano) {
+            demandaDetectada = 'Falar com Atendente';
+            subDetectada = '5';
+          }
+
+          if (demandaDetectada) {
+            setTriagensPorChat(prev => {
+              const novo = {
+                ...prev,
+                [chat.remoteJid]: {
+                  remoteJid: chat.remoteJid,
+                  clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Cliente',
+                  demandaResumo: demandaDetectada,
+                  subOpcaoEscolhida: subDetectada,
+                  atualizadoEm: new Date().toISOString(),
+                  atendenteDesignado: listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                }
+              };
+              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              return novo;
+            });
+          }
+
+          // Consulta dinâmica de O.S. por CPF caso cliente digite 11 dígitos (sem mencionar gru paga)
+          const cpfDigitos = texto.replace(/\D/g, '');
+          let resumoOSDinamico = contexto.resumoOS;
+          if (cpfDigitos.length === 11) {
+            const ordensCpf = ordens.filter(o => o.cpf && o.cpf.replace(/\D/g, '') === cpfDigitos);
+            if (ordensCpf.length > 0) {
+              resumoOSDinamico = ordensCpf.map(os => {
+                const srv = os.servicos?.map(s => `• ${s.nome} [Execução: ${s.statusExecucao || 'Em Andamento'}]`).join(', ') || 'Processamento em andamento';
+                return `Ordem de Serviço #${os.numero || os.id.slice(0, 6)}: ${srv}`;
+              }).join(' | ');
+            }
+          }
+
           const resposta = await gerarRespostaAtendimento(
             geminiKey,
             {
               mensagemCliente: texto,
               clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || '',
-              regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
+              regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${resumoOSDinamico}`,
               tomDeVoz: configuracao?.tomDeVoz,
               padroesAprovados: padroesFormatados,
-              historicoRecente
+              historicoRecente,
+              menuOpcoes: opcoesMenu,
+              atendentes: listaAtendentes
             },
             modeloSelecionado,
             0.5
@@ -467,7 +769,9 @@ export function CentralInteligenciaArtificial() {
           regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
           tomDeVoz: configuracao?.tomDeVoz,
           padroesAprovados: padroesFormatados,
-          historicoRecente: historicoFormatado
+          historicoRecente: historicoFormatado,
+          menuOpcoes: opcoesMenu,
+          atendentes: listaAtendentes
         },
         modeloSelecionado,
         configuracao?.temperatura || 0.6
@@ -683,7 +987,9 @@ export function CentralInteligenciaArtificial() {
       {/* Navegação por Abas */}
       <div className="flex gap-2 border-b border-brand-dark-5 pb-px overflow-x-auto">
         {[
-          { id: 'whatsapp_live', label: `Copiloto WhatsApp Ao Vivo (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
+          { id: 'whatsapp_live', label: `WhatsApp Live & Copiloto (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
+          { id: 'menu_ura', label: `Menu & URA WhatsApp (${opcoesMenu.length} Opções)`, icon: ListOrdered },
+          { id: 'atendentes', label: `Equipe de Atendentes (${listaAtendentes.length})`, icon: Users },
           { id: 'base_conhecimento', label: `Base de Conhecimento RAG (${listaConhecimentos.length})`, icon: BookOpen },
           { id: 'simulador', label: 'Simulador de Atendimento (Chat)', icon: MessageSquare },
           { id: 'padroes', label: `Padrões de Respostas (${padroes.length})`, icon: Wand2 },
@@ -898,6 +1204,12 @@ export function CentralInteligenciaArtificial() {
                                 ⏸️ Humano
                               </span>
                             )}
+                            {triagensPorChat[chat.remoteJid]?.demandaResumo && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0 flex items-center gap-1">
+                                <Tag size={8} />
+                                {triagensPorChat[chat.remoteJid].demandaResumo}
+                              </span>
+                            )}
                             {temOS && (
                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-brand-blue/20 text-brand-blue shrink-0">
                                 OS #{ctx.ordensAtivas[0].numero || ctx.ordensAtivas[0].id.slice(0, 4)}
@@ -991,6 +1303,39 @@ export function CentralInteligenciaArtificial() {
                     </div>
                   );
                 })()}
+
+                {/* Ficha de Triagem da IA (Demanda Pronta para o Despachante) */}
+                {triagensPorChat[chatSelecionado.remoteJid] && (
+                  <div className="p-3 bg-gradient-to-r from-brand-blue/15 via-indigo-950/40 to-brand-dark-4 border-b border-brand-blue/30 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-lg bg-brand-blue/20 text-brand-blue border border-brand-blue/30 flex items-center justify-center font-bold text-xs shrink-0">
+                        🎯
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] uppercase font-bold text-gray-400">Demanda Identificada:</span>
+                          <span className="font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-xs border border-emerald-500/20">
+                            {triagensPorChat[chatSelecionado.remoteJid].demandaResumo}
+                          </span>
+                          {triagensPorChat[chatSelecionado.remoteJid].subOpcaoEscolhida && (
+                            <span className="text-[10px] font-mono text-brand-blue bg-brand-blue/10 px-1.5 py-0.2 rounded border border-brand-blue/20">
+                              Opção {triagensPorChat[chatSelecionado.remoteJid].subOpcaoEscolhida}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-gray-300 mt-0.5">
+                          Atendente Designado:{' '}
+                          <strong className="text-white">
+                            {triagensPorChat[chatSelecionado.remoteJid].atendenteDesignado || 'Guilherme Gomes'}
+                          </strong>
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-emerald-400 font-mono bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20 shrink-0">
+                      Triado pela IA ✓
+                    </span>
+                  </div>
+                )}
 
                 {/* Banner de Contexto de O.S. (Inteligência do Portal G CAC) */}
                 {(() => {
@@ -1124,6 +1469,447 @@ export function CentralInteligenciaArtificial() {
                 </p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ── ABA: MENU & URA WHATSAPP (CASCATA & SUB-OPÇÕES) ────────────── */}
+      {abaAtiva === 'menu_ura' && (
+        <div className="space-y-6">
+          {/* Header da aba */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-brand-dark-4 p-5 rounded-2xl border border-brand-dark-5">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2.5">
+                <ListOrdered size={20} className="text-brand-blue" />
+                Configuração do Menu e Sub-opções em Cascata (URA WhatsApp)
+              </h3>
+              <p className="text-xs text-gray-400 mt-1">
+                Configure os serviços e opções apresentados ao cliente quando ele mandar mensagem. A IA filtra a demanda e entrega o resumo pronto!
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleRestaurarMenuPadrao}
+                className="btn-ghost py-2 px-3.5 text-xs text-gray-400 hover:text-white border border-brand-dark-5"
+                title="Restaura as opções oficiais de Polícia Federal, IBAMA, O.S., Laudos e Atendentes"
+              >
+                <RefreshCw size={13} className="mr-1.5 inline" />
+                Restaurar Padrão
+              </button>
+
+              <button
+                type="button"
+                onClick={handleAdicionarOpcao}
+                className="btn-ghost py-2 px-3.5 text-xs text-brand-blue hover:bg-brand-blue/10 border border-brand-blue/30"
+              >
+                <Plus size={14} className="mr-1 inline" />
+                Nova Opção Principal
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSalvarMenu}
+                disabled={salvandoMenu}
+                className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 shadow-lg shadow-emerald-900/20"
+              >
+                {salvandoMenu ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                Salvar Menu URA
+              </button>
+            </div>
+          </div>
+
+          {/* Grid Principal: 7 colunas Árvore de Opções + 5 colunas Simulador WhatsApp */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Coluna 1: Lista e Cascata de Opções */}
+            <div className="lg:col-span-7 space-y-4">
+              {opcoesMenu.map((opcao) => {
+                const aberta = opcaoAbertaCascade[opcao.id] ?? true;
+                const temSub = opcao.subOpcoes && opcao.subOpcoes.length > 0;
+
+                return (
+                  <div
+                    key={opcao.id}
+                    className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl overflow-hidden transition-all shadow-sm"
+                  >
+                    {/* Cabeçalho da Opção Principal */}
+                    <div className="p-4 flex items-center justify-between gap-3 bg-brand-dark-3/60 border-b border-brand-dark-5">
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => alternarOpcaoCascade(opcao.id)}
+                          className="p-1 text-gray-400 hover:text-white rounded"
+                        >
+                          {aberta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                        </button>
+
+                        <div className="w-8 h-8 rounded-lg bg-brand-blue/15 text-brand-blue border border-brand-blue/30 flex items-center justify-center font-bold text-sm">
+                          {opcao.numero}
+                        </div>
+
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-bold text-white">{opcao.titulo}</span>
+                            <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-brand-dark-5 text-gray-300 border border-brand-dark-5">
+                              {opcao.tipo === 'sub_menu' && 'Menu Cascata'}
+                              {opcao.tipo === 'consulta_os' && 'Consulta O.S. (Sem GRU)'}
+                              {opcao.tipo === 'agendamento_laudos' && 'Agendamento Laudos'}
+                              {opcao.tipo === 'falar_atendente' && 'Transbordo Humano'}
+                              {opcao.tipo === 'resposta_direta' && 'Resposta Direta'}
+                            </span>
+                          </div>
+                          <span className="text-xs text-gray-400">
+                            {temSub ? `${opcao.subOpcoes!.length} sub-opções cadastradas` : 'Ação automatizada direta'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {opcao.tipo === 'sub_menu' && (
+                          <button
+                            type="button"
+                            onClick={() => handleAdicionarSubOpcao(opcao)}
+                            className="p-1.5 rounded-lg text-xs text-brand-blue hover:bg-brand-blue/10 border border-brand-blue/30 flex items-center gap-1"
+                            title="Adicionar sub-opção em cascata (ex: 1.1, 1.2)"
+                          >
+                            <Plus size={13} />
+                            <span className="text-[11px] font-bold">Sub-opção</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpcaoEmEdicao(opcao);
+                            setModalOpcaoAberta(true);
+                          }}
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-brand-dark-5"
+                          title="Editar opção"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleRemoverOpcao(opcao.id)}
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10"
+                          title="Excluir opção"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Sub-opções em Cascata */}
+                    {aberta && (
+                      <div className="p-4 space-y-3 bg-brand-dark-4/40">
+                        {temSub ? (
+                          <div className="space-y-2.5">
+                            {opcao.subOpcoes!.map((sub) => (
+                              <div
+                                key={sub.id}
+                                className="p-3 bg-brand-dark-3/80 border border-brand-dark-5 rounded-lg flex items-start justify-between gap-3 hover:border-brand-dark-5/80 transition-colors"
+                              >
+                                <div className="flex items-start gap-2.5">
+                                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-brand-blue/10 text-brand-blue border border-brand-blue/20 shrink-0">
+                                    {sub.numero}
+                                  </span>
+                                  <div>
+                                    <h5 className="text-xs font-bold text-white">{sub.titulo}</h5>
+                                    {sub.resposta && (
+                                      <p className="text-[11px] text-gray-400 mt-1 line-clamp-2">
+                                        {sub.resposta}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpcaoPaiId(opcao.id);
+                                      setSubOpcaoEmEdicao(sub);
+                                      setModalSubOpcaoAberta(true);
+                                    }}
+                                    className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-brand-dark-5"
+                                    title="Editar sub-opção"
+                                  >
+                                    <Edit3 size={13} />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoverSubOpcao(opcao.id, sub.id)}
+                                    className="p-1.5 text-gray-400 hover:text-red-400 rounded hover:bg-red-500/10"
+                                    title="Excluir sub-opção"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className="p-3 bg-brand-dark-3/40 border border-dashed border-brand-dark-5 rounded-lg text-center text-xs text-gray-500">
+                            {opcao.tipo === 'consulta_os' && (
+                              <span>Nessa opção a IA solicita o CPF, localiza as Ordens de Serviço do cliente e apresenta os serviços e status de execução <strong>sem mencionar valores ou GRU paga</strong>.</span>
+                            )}
+                            {opcao.tipo === 'agendamento_laudos' && (
+                              <span>Nessa opção a IA coleta Nome e CPF e pergunta se é Laudo Psicológico ou de Tiro (Pistola, Revólver, Carabina, Espingarda).</span>
+                            )}
+                            {opcao.tipo === 'falar_atendente' && (
+                              <span>Nessa opção a IA apresenta a lista de atendentes cadastrados para o cliente escolher nominalmente.</span>
+                            )}
+                            {opcao.tipo === 'resposta_direta' && (
+                              <span>{opcao.resposta || 'Resposta direta configurada.'}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Coluna 2: Preview Simulador WhatsApp */}
+            <div className="lg:col-span-5">
+              <div className="card p-0 border border-brand-dark-5 rounded-2xl overflow-hidden sticky top-6 shadow-xl">
+                {/* Header do Telefone WhatsApp */}
+                <div className="bg-[#1f2c34] p-3.5 border-b border-brand-dark-5 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white text-xs">
+                      GC
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-white">G CAC Despachante Bélico</h4>
+                      <p className="text-[10px] text-emerald-400 flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        online (URA Ativa)
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] text-gray-400 bg-brand-dark-5 px-2 py-0.5 rounded font-mono">
+                    Prévia do Cliente
+                  </span>
+                </div>
+
+                {/* Corpo do WhatsApp */}
+                <div className="p-4 bg-[#0b141a] min-h-[480px] space-y-3 font-sans text-xs">
+                  {/* Mensagem do Cliente */}
+                  <div className="flex justify-end">
+                    <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                      <p>Bom dia!</p>
+                      <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:02 ✓✓</span>
+                    </div>
+                  </div>
+
+                  {/* Resposta de Boas-Vindas da IA com o Menu Dinâmico */}
+                  <div className="flex justify-start">
+                    <div className="bg-[#202c33] text-gray-100 p-3.5 rounded-xl rounded-tl-none max-w-[92%] shadow space-y-2 border border-brand-dark-5/50">
+                      <p className="font-semibold text-white">
+                        Olá, João! Tudo bem? Seja muito bem-vindo ao *G CAC Despachante Bélico* por intermédio de Guilherme Gomes! 🎯
+                      </p>
+                      <p className="text-gray-300">
+                        Digite o número das opções a seguir para continuar o atendimento:
+                      </p>
+
+                      <div className="space-y-1.5 pt-1 text-[11px] leading-relaxed">
+                        {opcoesMenu.map((op) => (
+                          <div key={op.id}>
+                            <p className="font-bold text-emerald-300">
+                              {op.numero}️⃣ *{op.titulo}*
+                            </p>
+                            {op.subOpcoes && op.subOpcoes.length > 0 && (
+                              <div className="pl-4 text-gray-300 space-y-0.5">
+                                {op.subOpcoes.map(sub => (
+                                  <p key={sub.id}>• {sub.numero}: {sub.titulo}</p>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      <p className="text-gray-400 text-[10px] pt-1">
+                        Digite o número da opção desejada ou escreva sua dúvida! 📋✅
+                      </p>
+                      <span className="text-[9px] text-gray-400 block text-right mt-1">10:02</span>
+                    </div>
+                  </div>
+
+                  {/* Simulação de Escolha de Sub-opção */}
+                  <div className="flex justify-end">
+                    <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                      <p>1.3</p>
+                      <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:03 ✓✓</span>
+                    </div>
+                  </div>
+
+                  {/* Notificação que Aparece para a Equipe */}
+                  <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-[11px] space-y-1">
+                    <div className="flex items-center gap-1.5 font-bold text-white">
+                      <Tag size={12} className="text-indigo-400" />
+                      <span>Ficha de Triagem Gerada para sua Equipe:</span>
+                    </div>
+                    <p className="text-gray-300">
+                      Cliente: <strong>João</strong> | Demanda: <strong className="text-emerald-400">Progressão de Nível (1.3)</strong>
+                    </p>
+                    <p className="text-[10px] text-gray-400">
+                      Você já recebe o contato com a demanda mastigada, sem perder tempo!
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── ABA: EQUIPE DE ATENDENTES ──────────────────────────────────── */}
+      {abaAtiva === 'atendentes' && (
+        <div className="space-y-6">
+          {/* Header da aba */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-brand-dark-4 p-5 rounded-2xl border border-brand-dark-5">
+            <div>
+              <h3 className="text-base font-bold text-white flex items-center gap-2.5">
+                <Users size={20} className="text-brand-blue" />
+                Gestão da Equipe de Atendentes ({listaAtendentes.length})
+              </h3>
+              <p className="text-xs text-gray-400 mt-1">
+                Cadastre os atendentes humanos do escritório para direcionamento inteligente da IA e transbordo por setor (Opção 5).
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleAdicionarAtendente}
+                className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-2 bg-brand-blue hover:bg-brand-blue/90"
+              >
+                <Plus size={14} />
+                Cadastrar Novo Atendente
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSalvarAtendentes}
+                disabled={salvandoAtendentes}
+                className="btn-primary py-2 px-4 text-xs font-bold flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500"
+              >
+                {salvandoAtendentes ? <RefreshCw size={14} className="animate-spin" /> : <Check size={14} />}
+                Salvar Equipe
+              </button>
+            </div>
+          </div>
+
+          {/* Cards de Atendentes */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {listaAtendentes.map((atendente) => (
+              <div
+                key={atendente.id}
+                className={`card p-5 border rounded-2xl flex flex-col justify-between gap-4 transition-all ${
+                  atendente.padrao 
+                    ? 'border-brand-blue/40 bg-brand-blue/5' 
+                    : 'border-brand-dark-5 bg-brand-dark-4 hover:border-brand-dark-5/80'
+                }`}
+              >
+                <div className="space-y-3">
+                  {/* Topo do card: Avatar + Badges */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-brand-blue/20 to-emerald-500/20 text-white font-bold text-base flex items-center justify-center border border-brand-blue/30 shadow">
+                        {atendente.nome.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-white flex items-center gap-1.5">
+                          {atendente.nome}
+                          {atendente.padrao && (
+                            <span title="Atendente Padrão do Escritório">
+                              <Star size={14} className="text-amber-400 fill-amber-400" />
+                            </span>
+                          )}
+                        </h4>
+                        <span className="text-[11px] font-bold text-brand-blue block">
+                          {atendente.setor}
+                        </span>
+                      </div>
+                    </div>
+
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      atendente.ativo 
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' 
+                        : 'bg-gray-500/10 text-gray-400 border-gray-500/30'
+                    }`}>
+                      {atendente.ativo ? '✓ Ativo' : 'Pausado'}
+                    </span>
+                  </div>
+
+                  {/* Informações de contato e apresentação */}
+                  <div className="space-y-2 pt-1 border-t border-brand-dark-5/60 text-xs">
+                    {atendente.telefone && (
+                      <div className="flex items-center gap-2 text-gray-300">
+                        <Phone size={13} className="text-gray-500" />
+                        <span className="font-mono">{atendente.telefone}</span>
+                      </div>
+                    )}
+                    {atendente.mensagemApresentacao && (
+                      <p className="text-[11px] text-gray-400 italic bg-brand-dark-5/40 p-2.5 rounded-lg border border-brand-dark-5">
+                        "{atendente.mensagemApresentacao}"
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Ações do Card */}
+                <div className="pt-3 border-t border-brand-dark-5/60 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1">
+                    {!atendente.padrao && (
+                      <button
+                        type="button"
+                        onClick={() => handleDefinirPadraoAtendente(atendente.id)}
+                        className="text-[11px] font-bold text-amber-400 hover:text-amber-300 p-1.5 rounded hover:bg-amber-400/10"
+                        title="Tornar este o atendente principal para transbordo"
+                      >
+                        Tornar Padrão
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleAlternarAtivoAtendente(atendente.id)}
+                      className="text-[11px] text-gray-400 hover:text-white p-1.5 rounded hover:bg-brand-dark-5"
+                    >
+                      {atendente.ativo ? 'Pausar' : 'Ativar'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAtendenteEmEdicao(atendente);
+                        setModalAtendenteAberta(true);
+                      }}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-brand-dark-5"
+                      title="Editar atendente"
+                    >
+                      <Edit3 size={14} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoverAtendente(atendente.id)}
+                      className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10"
+                      title="Excluir atendente"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -1711,7 +2497,287 @@ export function CentralInteligenciaArtificial() {
         </div>
       )}
 
-      {/* ── MODAL NOVO/EDITAR PADRÃO MANUAL ───────────────────────────── */}
+      {/* ── MODAL NOVA/EDITAR OPÇÃO PRINCIPAL ────────────────────────── */}
+      {modalOpcaoAberta && opcaoEmEdicao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="relative max-w-lg w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <ListOrdered size={16} className="text-brand-blue" />
+                {opcoesMenu.some(o => o.id === opcaoEmEdicao.id) ? 'Editar Opção do Menu' : 'Nova Opção do Menu'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalOpcaoAberta(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="label">Número / Dígito</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 1"
+                    className="input font-mono font-bold text-center"
+                    value={opcaoEmEdicao.numero || ''}
+                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, numero: e.target.value })}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="label">Título do Serviço</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Processos na Polícia Federal"
+                    className="input font-bold"
+                    value={opcaoEmEdicao.titulo || ''}
+                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, titulo: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Tipo de Comportamento da Opção</label>
+                <select
+                  className="input cursor-pointer"
+                  value={opcaoEmEdicao.tipo || 'sub_menu'}
+                  onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, tipo: e.target.value as any })}
+                >
+                  <option value="sub_menu">Menu em Cascata (Apresenta sub-opções como 1.1, 1.2, 1.3)</option>
+                  <option value="consulta_os">Consulta de O.S. por CPF (Verifica status sem GRU)</option>
+                  <option value="agendamento_laudos">Agendamento de Laudos (Psicológico ou Tiro)</option>
+                  <option value="falar_atendente">Falar com Atendente (Lista a equipe para escolha)</option>
+                  <option value="resposta_direta">Resposta Direta / Orientação Imediata</option>
+                </select>
+              </div>
+
+              {opcaoEmEdicao.tipo === 'resposta_direta' && (
+                <div>
+                  <label className="label">Resposta Padrão</label>
+                  <textarea
+                    placeholder="Texto que a IA enviará quando esta opção for escolhida..."
+                    className="input h-24 p-2.5 text-xs"
+                    value={opcaoEmEdicao.resposta || ''}
+                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, resposta: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-brand-dark-5">
+              <button
+                type="button"
+                onClick={() => setModalOpcaoAberta(false)}
+                className="btn-ghost py-1.5 px-3 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSalvarOpcao}
+                className="btn-primary py-1.5 px-4 text-xs font-bold"
+              >
+                Salvar Opção
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL NOVA/EDITAR SUB-OPÇÃO EM CASCATA ────────────────────── */}
+      {modalSubOpcaoAberta && subOpcaoEmEdicao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="relative max-w-lg w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <GitBranch size={16} className="text-brand-blue" />
+                Sub-opção em Cascata ({subOpcaoEmEdicao.numero})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalSubOpcaoAberta(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="label">Dígito</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: 1.1"
+                    className="input font-mono font-bold text-center"
+                    value={subOpcaoEmEdicao.numero || ''}
+                    onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, numero: e.target.value })}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="label">Título da Sub-opção</label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Processo de concessão de CR"
+                    className="input font-bold"
+                    value={subOpcaoEmEdicao.titulo || ''}
+                    onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, titulo: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Instrução / Documentos / Resposta da IA</label>
+                <textarea
+                  placeholder="Instrução detalhada que a IA deve fornecer ao cliente após escolher esta sub-opção..."
+                  className="input h-32 p-2.5 text-xs leading-relaxed"
+                  value={subOpcaoEmEdicao.resposta || ''}
+                  onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, resposta: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  type="checkbox"
+                  id="chkDirecionarAtendente"
+                  checked={subOpcaoEmEdicao.direcionarAtendente ?? true}
+                  onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, direcionarAtendente: e.target.checked })}
+                  className="rounded border-brand-dark-5 bg-brand-dark-4 text-brand-blue focus:ring-0"
+                />
+                <label htmlFor="chkDirecionarAtendente" className="text-xs text-gray-300 cursor-pointer">
+                  Gerar Ficha de Triagem para a equipe após cliente selecionar esta opção
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-brand-dark-5">
+              <button
+                type="button"
+                onClick={() => setModalSubOpcaoAberta(false)}
+                className="btn-ghost py-1.5 px-3 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSalvarSubOpcao}
+                className="btn-primary py-1.5 px-4 text-xs font-bold"
+              >
+                Salvar Sub-opção
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── MODAL NOVO/EDITAR ATENDENTE ───────────────────────────────── */}
+      {modalAtendenteAberta && atendenteEmEdicao && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="relative max-w-lg w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Users size={16} className="text-brand-blue" />
+                {listaAtendentes.some(a => a.id === atendenteEmEdicao.id) ? 'Editar Atendente' : 'Novo Atendente'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalAtendenteAberta(false)}
+                className="text-gray-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="label">Nome Completo do Atendente</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Guilherme Gomes"
+                  className="input font-bold"
+                  value={atendenteEmEdicao.nome || ''}
+                  onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, nome: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="label">Setor / Especialidade</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Polícia Federal, Legislação Bélica & Processos de CR"
+                  className="input"
+                  value={atendenteEmEdicao.setor || ''}
+                  onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, setor: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="label">Telefone WhatsApp (com DDD)</label>
+                <input
+                  type="text"
+                  placeholder="Ex: 556499959865"
+                  className="input font-mono"
+                  value={atendenteEmEdicao.telefone || ''}
+                  onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, telefone: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="label">Mensagem Curta de Apresentação</label>
+                <input
+                  type="text"
+                  placeholder="Ex: Olá! Sou o Guilherme Gomes, despachante responsável pelo G CAC..."
+                  className="input"
+                  value={atendenteEmEdicao.mensagemApresentacao || ''}
+                  onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, mensagemApresentacao: e.target.value })}
+                />
+              </div>
+
+              <div className="flex items-center gap-4 pt-1">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={atendenteEmEdicao.ativo ?? true}
+                    onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, ativo: e.target.checked })}
+                    className="rounded border-brand-dark-5 bg-brand-dark-4 text-emerald-500 focus:ring-0"
+                  />
+                  <span className="text-gray-200">Atendente Ativo</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={atendenteEmEdicao.padrao ?? false}
+                    onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, padrao: e.target.checked })}
+                    className="rounded border-brand-dark-5 bg-brand-dark-4 text-amber-500 focus:ring-0"
+                  />
+                  <span className="text-gray-200">Atendente Padrão (Principal)</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-brand-dark-5">
+              <button
+                type="button"
+                onClick={() => setModalAtendenteAberta(false)}
+                className="btn-ghost py-1.5 px-3 text-xs"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSalvarAtendente}
+                className="btn-primary py-1.5 px-4 text-xs font-bold"
+              >
+                Salvar Atendente
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {padraoEditando && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="relative max-w-xl w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">

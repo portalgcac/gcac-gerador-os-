@@ -2,12 +2,115 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../db/supabase';
 import { useAuth } from './AuthContext';
-import { ConfiguracaoIA, PadraoTreinamentoIA, ConversaHistoricoIA } from '../types';
+import { ConfiguracaoIA, PadraoTreinamentoIA, ConversaHistoricoIA, OpcaoMenuIA, AtendenteIA } from '../types';
+
+export const ATENDENTES_PADRAO: AtendenteIA[] = [
+  {
+    id: 'atendente-1',
+    nome: 'Guilherme Gomes',
+    telefone: '556499959865',
+    setor: 'Polícia Federal, Legislação Bélica & Processos de CAC',
+    ativo: true,
+    padrao: true,
+    mensagemApresentacao: 'Olá! Sou o Guilherme Gomes, despachante bélico e coordenador do G CAC.'
+  },
+  {
+    id: 'atendente-2',
+    nome: 'Dierlis Pereira',
+    telefone: '5564984110507',
+    setor: 'IBAMA, SIMAF & Suporte Operacional',
+    ativo: true,
+    padrao: false,
+    mensagemApresentacao: 'Olá! Sou o Dierlis, especialista em regularizações ambientais e suporte do G CAC.'
+  }
+];
+
+export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
+  {
+    id: 'menu-1',
+    numero: '1',
+    titulo: 'Processos na Polícia Federal',
+    tipo: 'sub_menu',
+    ativo: true,
+    subOpcoes: [
+      {
+        id: 'sub-1-1',
+        numero: '1.1',
+        titulo: 'Processo de concessão de CR',
+        resposta: 'Excelente! Para a Concessão de novo CR (Atirador Desportivo ou Caçador), cuidamos de todo o processo do zero até a expedição do certificado na Polícia Federal.\n\nPara iniciarmos, por favor informe o seu CPF e seu Nome Completo!',
+        direcionarAtendente: true
+      },
+      {
+        id: 'sub-1-2',
+        numero: '1.2',
+        titulo: 'Processo de transferência CAC x CAC',
+        resposta: 'Perfeito! Para a transferência de arma de fogo entre acervos ou entre atiradores/caçadores, realizamos toda a documentação, autorização de compra e emissão do novo CRAF.\n\nMe informe por favor o calibre e modelo da arma, e o seu CPF!',
+        direcionarAtendente: true
+      },
+      {
+        id: 'sub-1-3',
+        numero: '1.3',
+        titulo: 'Progressão de nível',
+        resposta: 'Ótimo! Cuidamos de toda a comprovação de habitualidades e declarações do clube de tiro para sua progressão de nível junto à Polícia Federal.\n\nPor favor, informe seu CPF e quantas habitualidades você já possui registradas no clube!',
+        direcionarAtendente: true
+      }
+    ]
+  },
+  {
+    id: 'menu-2',
+    numero: '2',
+    titulo: 'IBAMA & SIMAF',
+    tipo: 'sub_menu',
+    ativo: true,
+    subOpcoes: [
+      {
+        id: 'sub-2-1',
+        numero: '2.1',
+        titulo: 'Atualizar CTF IBAMA (Certificado de Regularidade)',
+        resposta: 'Com certeza! Nós fazemos toda a emissão, regularização e emissão do Certificado de Regularidade do CTF/IBAMA.\n\nPor favor, me envie seu CPF (ou número do CTF) e sua senha do GOV.BR/IBAMA para consultarmos sua situação agora!',
+        direcionarAtendente: true
+      },
+      {
+        id: 'sub-2-2',
+        numero: '2.2',
+        titulo: 'Renovar autorizações de manejo (SIMAF / Javali)',
+        resposta: 'Perfeito! Cuidamos do seu cadastro de controlador, emissão da declaração de manejo e inclusão das propriedades rurais com CAR e anuência no SIMAF.\n\nPor favor, me envie o seu CPF e o município das fazendas onde você realiza o controle!',
+        direcionarAtendente: true
+      }
+    ]
+  },
+  {
+    id: 'menu-3',
+    numero: '3',
+    titulo: 'Consultar o andamento de minha ordem de serviço',
+    tipo: 'consulta_os',
+    ativo: true,
+    resposta: 'Para consultar o status atualizado da sua Ordem de Serviço em nosso sistema, por favor digite o seu CPF (somente números):'
+  },
+  {
+    id: 'menu-4',
+    numero: '4',
+    titulo: 'Agendar laudos',
+    tipo: 'agendamento_laudos',
+    ativo: true,
+    resposta: 'Com certeza! Agendamos seus laudos com profissionais credenciados junto à Polícia Federal.\n\nPor favor, informe qual laudo você precisa:\n• 4.1: Laudo de Aptidão Psicológica\n• 4.2: Laudo de Tiro (Pistola, Revólver, Carabina/Fuzil ou Espingarda)\n\nE digite seu Nome Completo e CPF:'
+  },
+  {
+    id: 'menu-5',
+    numero: '5',
+    titulo: 'Falar com atendente',
+    tipo: 'falar_atendente',
+    ativo: true,
+    resposta: 'Com qual de nossos atendentes você gostaria de falar?'
+  }
+];
 
 interface IAContextType {
   configuracao: ConfiguracaoIA | null;
   carregandoConfig: boolean;
   salvarConfiguracao: (dados: Partial<ConfiguracaoIA>) => Promise<void>;
+  salvarMenuOpcoes: (opcoes: OpcaoMenuIA[]) => Promise<void>;
+  salvarAtendentes: (atendentes: AtendenteIA[]) => Promise<void>;
   padroes: PadraoTreinamentoIA[];
   carregandoPadroes: boolean;
   carregarPadroes: () => Promise<void>;
@@ -41,7 +144,9 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   horarioInicio: '08:00',
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
-  mensagemForaExpediente: 'Olá! Nosso horário de atendimento é de segunda a sexta, das 08h às 18h. Sua mensagem já está registrada e responderemos logo no início do próximo expediente!'
+  mensagemForaExpediente: 'Olá! Nosso horário de atendimento é de segunda a sexta, das 08h às 18h. Sua mensagem já está registrada e responderemos logo no início do próximo expediente!',
+  menuOpcoes: MENU_OPCOES_PADRAO,
+  atendentes: ATENDENTES_PADRAO
 };
 
 export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -114,6 +219,18 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           horarioFim: data.horario_fim || '18:00',
           diasAtendimento: data.dias_atendimento || CONFIG_PADRAO.diasAtendimento,
           mensagemForaExpediente: data.mensagem_fora_expediente || CONFIG_PADRAO.mensagemForaExpediente,
+          menuOpcoes: data.menu_opcoes || (() => {
+            try {
+              const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
+              return local ? JSON.parse(local).menuOpcoes : MENU_OPCOES_PADRAO;
+            } catch { return MENU_OPCOES_PADRAO; }
+          })() || MENU_OPCOES_PADRAO,
+          atendentes: data.atendentes || (() => {
+            try {
+              const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
+              return local ? JSON.parse(local).atendentes : ATENDENTES_PADRAO;
+            } catch { return ATENDENTES_PADRAO; }
+          })() || ATENDENTES_PADRAO,
           criadoEm: data.criado_em,
           atualizadoEm: data.atualizado_em
         };
@@ -121,9 +238,15 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         localStorage.setItem(`gcac_ia_config_${usuario.empresaId}`, JSON.stringify(config));
       } else {
         // Criar registro padrão se não existir
+        const salvoLocal = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
+        let localParsed: any = null;
+        try { if (salvoLocal) localParsed = JSON.parse(salvoLocal); } catch {}
+
         const novaConfig: ConfiguracaoIA = {
           ...CONFIG_PADRAO,
-          empresaId: usuario.empresaId
+          empresaId: usuario.empresaId,
+          menuOpcoes: localParsed?.menuOpcoes || MENU_OPCOES_PADRAO,
+          atendentes: localParsed?.atendentes || ATENDENTES_PADRAO
         };
         setConfiguracao(novaConfig);
       }
@@ -157,6 +280,8 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (dados.horarioFim !== undefined) payloadDB.horario_fim = dados.horarioFim;
     if (dados.diasAtendimento !== undefined) payloadDB.dias_atendimento = dados.diasAtendimento;
     if (dados.mensagemForaExpediente !== undefined) payloadDB.mensagem_fora_expediente = dados.mensagemForaExpediente;
+    if (dados.menuOpcoes !== undefined) payloadDB.menu_opcoes = dados.menuOpcoes;
+    if (dados.atendentes !== undefined) payloadDB.atendentes = dados.atendentes;
 
     const empId = usuario.empresaId;
     setConfiguracao(prev => {
@@ -174,6 +299,8 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
         diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
         mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
+        menuOpcoes: dados.menuOpcoes || prev?.menuOpcoes || MENU_OPCOES_PADRAO,
+        atendentes: dados.atendentes || prev?.atendentes || ATENDENTES_PADRAO,
         id: prev?.id
       };
       localStorage.setItem(`gcac_ia_config_${empId}`, JSON.stringify(updated));
@@ -192,6 +319,14 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       console.warn('Persistência no Supabase em segundo plano ou pendente de migration:', err);
     }
   }, [usuario?.empresaId]);
+
+  const salvarMenuOpcoes = useCallback(async (opcoes: OpcaoMenuIA[]) => {
+    await salvarConfiguracao({ menuOpcoes: opcoes });
+  }, [salvarConfiguracao]);
+
+  const salvarAtendentes = useCallback(async (atendentes: AtendenteIA[]) => {
+    await salvarConfiguracao({ atendentes });
+  }, [salvarConfiguracao]);
 
   // Carregar Padrões de Treinamento
   const carregarPadroes = useCallback(async () => {
@@ -520,6 +655,8 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         configuracao,
         carregandoConfig,
         salvarConfiguracao,
+        salvarMenuOpcoes,
+        salvarAtendentes,
         padroes,
         carregandoPadroes,
         carregarPadroes,
