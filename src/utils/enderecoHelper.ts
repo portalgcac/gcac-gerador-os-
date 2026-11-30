@@ -307,7 +307,7 @@ export function obterJurisdicaoPorUf(uf: string): JurisdicaoJudicial {
 
   // TJ Estadual
   const tjUrls: Record<string, string> = {
-    'GO': 'https://www.tjgo.jus.br/index.php/certidao-negativa',
+    'GO': 'https://projudi.tjgo.jus.br/CertidaoNegativaPositivaPublica?PaginaAtual=1&TipoArea=2&InteressePessoal=S',
     'DF': 'https://cnc.tjdft.jus.br/',
     'MG': 'https://rupe.tjmg.jus.br/rupe/justica/publico/certidoes/guiaAcompanhamentoCertidao.rupe',
     'SP': 'https://esaj.tjsp.jus.br/sco/abrirCadastro.do',
@@ -356,7 +356,7 @@ export function obterJurisdicaoPorUf(uf: string): JurisdicaoJudicial {
     tj: {
       sigla: `TJ${u}`,
       nome: `Tribunal de Justiça do Estado de ${estInfo.nome}`,
-      url: tjUrls[u] || 'https://www.tjgo.jus.br/index.php/certidao-negativa'
+      url: tjUrls[u] || 'https://projudi.tjgo.jus.br/CertidaoNegativaPositivaPublica?PaginaAtual=1&TipoArea=2&InteressePessoal=S'
     },
     pc: {
       sigla: `PC${u}`,

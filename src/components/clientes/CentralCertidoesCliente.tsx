@@ -17,6 +17,7 @@ interface CertidaoConfig {
   obrigatóriaPara: string;
   validadeDias: number;
   obterUrl: (uf: string) => string;
+  ativo?: boolean;
 }
 
 // Mapeamento oficial de URLs por Tribunal e Órgão
@@ -67,7 +68,7 @@ const CERTIDOES_CATALOGO: CertidaoConfig[] = [
         case 'CE': return 'https://sirece.tjce.jus.br/sirece-web/';
         case 'DF': return 'https://cnc.tjdft.jus.br/';
         case 'ES': return 'https://sistemas.tjes.jus.br/certidaonegativa/';
-        case 'GO': return 'https://www.tjgo.jus.br/index.php/certidao-negativa';
+        case 'GO': return 'https://projudi.tjgo.jus.br/CertidaoNegativaPositivaPublica?PaginaAtual=1&TipoArea=2&InteressePessoal=S';
         case 'MA': return 'https://jurisconsult.tjma.jus.br/#/certidao-solicitacao';
         case 'MT': return 'https://cidadao.tjmt.jus.br/certidaonegativa/';
         case 'MS': return 'https://esaj.tjms.jus.br/sco/abrirCadastro.do';
@@ -86,7 +87,7 @@ const CERTIDOES_CATALOGO: CertidaoConfig[] = [
         case 'SP': return 'https://esaj.tjsp.jus.br/sco/abrirCadastro.do';
         case 'SE': return 'https://www.tjse.jus.br/portal/consultas/certidoes';
         case 'TO': return 'https://certidoes.tjto.jus.br/';
-        default: return 'https://www.tjgo.jus.br/index.php/certidao-negativa';
+        default: return 'https://projudi.tjgo.jus.br/CertidaoNegativaPositivaPublica?PaginaAtual=1&TipoArea=2&InteressePessoal=S';
       }
     }
   },
@@ -111,16 +112,6 @@ const CERTIDOES_CATALOGO: CertidaoConfig[] = [
     obterUrl: () => 'https://www.tse.jus.br/servicos-eleitorais/autoatendimento-eleitoral#/certidoes-eleitor/certidao-quitacao-eleitoral'
   },
   {
-    id: 'tse_crimes',
-    orgao: 'Justiça Eleitoral (TSE)',
-    esfera: 'Eleitoral',
-    titulo: 'Certidão de Crimes Eleitorais (TSE)',
-    descricao: 'Certidão negativa de condenações por ilícitos ou crimes eleitorais.',
-    obrigatóriaPara: 'Exigência de idoneidade em processos SisGCorp e Sinarm',
-    validadeDias: 90,
-    obterUrl: () => 'https://www.tse.jus.br/servicos-eleitorais/autoatendimento-eleitoral#/certidoes-eleitor/certidao-crimes-eleitorais'
-  },
-  {
     id: 'dpf',
     orgao: 'Polícia Federal',
     esfera: 'Policial',
@@ -128,7 +119,8 @@ const CERTIDOES_CATALOGO: CertidaoConfig[] = [
     descricao: 'Certidão de antecedentes criminais emitida pelo Departamento de Polícia Federal.',
     obrigatóriaPara: 'Exigido p/ Aquisição de Armas, Transferência e Concessão de CR',
     validadeDias: 90,
-    obterUrl: () => 'https://servicos.dpf.gov.br/antecedentes-criminais/certidao'
+    obterUrl: () => 'https://servicos.dpf.gov.br/antecedentes-criminais/certidao',
+    ativo: false
   },
   {
     id: 'pc',
@@ -354,7 +346,7 @@ Estado (UF): ${ufSelecionada}`;
                 </span>
               </div>
               <p className="text-xs text-gray-400 mt-1 max-w-2xl leading-relaxed">
-                Emita e organize as 6 certidões oficiais obrigatórias para os processos de CR, Aquisição e Renovação de Armas.
+                Emita e organize as certidões oficiais para os processos de CR, Aquisição e Renovação de Armas.
                 Utilize o preenchimento automático com a <strong className="text-brand-blue">Extensão Oficial do Portal G CAC</strong> ou os atalhos de cópia rápida.
               </p>
             </div>
@@ -463,10 +455,10 @@ Estado (UF): ${ufSelecionada}`;
         </div>
       </div>
 
-      {/* Grade com as 6 Certidões Oficiais */}
+      {/* Grade com as Certidões Oficiais */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {CERTIDOES_CATALOGO.map((cert) => {
-          const salva = certidoesSalvas[cert.id];
+        {CERTIDOES_CATALOGO.filter(cert => cert.ativo !== false).map((cert) => {
+          const salva = certidoesSalvas[cert.id] || (cert.id === 'tse_quitacao' ? certidoesSalvas['tse'] : undefined);
           const urlOrgao = cert.obterUrl(ufSelecionada);
 
           return (
