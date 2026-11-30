@@ -1,5 +1,6 @@
 // src/components/ia/CentralInteligenciaArtificial.tsx
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { 
   Bot, Sparkles, MessageSquare, Settings2, ShieldCheck, Check, 
   Trash2, Edit3, Plus, Key, RefreshCw, Send, CheckCircle2, 
@@ -25,7 +26,12 @@ import { listarTodosConhecimentos, ConhecimentoItem } from '../../services/knowl
 import { PadraoTreinamentoIA, ModoOperacaoIA, OpcaoMenuIA, SubOpcaoMenuIA, AtendenteIA, TriagemCliente } from '../../types';
 import { supabase } from '../../db/supabase';
 
-export function CentralInteligenciaArtificial() {
+export interface CentralInteligenciaArtificialProps {
+  abaInicial?: 'whatsapp_live' | 'menu_ura' | 'atendentes' | 'base_conhecimento' | 'simulador' | 'padroes' | 'regras' | 'conexoes';
+}
+
+export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenciaArtificialProps = {}) {
+  const location = useLocation();
   const { usuario } = useAuth();
   const { clientes } = useClientes();
   const { ordens } = useOrdens();
@@ -40,9 +46,26 @@ export function CentralInteligenciaArtificial() {
     alternarAprovacaoPadrao 
   } = useIA();
 
+  const calcularAbaPadrao = () => {
+    if (abaInicial) return abaInicial;
+    if (location.pathname.includes('/chat-whatsapp')) return 'whatsapp_live';
+    if (location.pathname.includes('/ia-copiloto')) return 'menu_ura';
+    return 'whatsapp_live';
+  };
+
   const [abaAtiva, setAbaAtiva] = useState<
     'whatsapp_live' | 'menu_ura' | 'atendentes' | 'base_conhecimento' | 'simulador' | 'padroes' | 'regras' | 'conexoes'
-  >('whatsapp_live');
+  >(calcularAbaPadrao);
+
+  useEffect(() => {
+    if (abaInicial) {
+      setAbaAtiva(abaInicial);
+    } else if (location.pathname.includes('/chat-whatsapp')) {
+      setAbaAtiva('whatsapp_live');
+    } else if (location.pathname.includes('/ia-copiloto')) {
+      setAbaAtiva('menu_ura');
+    }
+  }, [abaInicial, location.pathname]);
   const [listaConhecimentos, setListaConhecimentos] = useState<ConhecimentoItem[]>(listarTodosConhecimentos());
 
   // WhatsApp Evolution Live
@@ -1204,11 +1227,22 @@ export function CentralInteligenciaArtificial() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-brand-dark-5 pb-5">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2.5">
-            <Bot className="text-brand-blue" size={28} />
-            Central de Inteligência Artificial & Copiloto WhatsApp
+            {location.pathname.includes('/chat-whatsapp') || abaAtiva === 'whatsapp_live' ? (
+              <>
+                <MessageSquare className="text-emerald-400" size={28} />
+                Chat WhatsApp & Multiatendimento
+              </>
+            ) : (
+              <>
+                <Bot className="text-brand-blue" size={28} />
+                Central de Inteligência Artificial & URA
+              </>
+            )}
           </h1>
           <p className="text-sm text-gray-400 mt-1">
-            Treine a IA Gemini com o estilo e as regras do seu escritório para atender clientes no WhatsApp como você.
+            {location.pathname.includes('/chat-whatsapp') || abaAtiva === 'whatsapp_live'
+              ? 'Painel unificado para atendimento com múltiplos atendentes, triagem em cascata e Copiloto IA.'
+              : 'Configure o menu em cascata, equipe de atendentes, regras e base de conhecimento da IA.'}
           </p>
         </div>
 

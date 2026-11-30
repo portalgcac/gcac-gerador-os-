@@ -15,6 +15,7 @@ import { isServicoPendenteProtocolar } from '../../utils/formatters';
 
 export const LINKS_MENU_BASE = [
   { to: '/dashboard',     label: 'Painel',                icon: LayoutDashboard, slug: 'painel' },
+  { to: '/chat-whatsapp', label: 'Chat WhatsApp',         icon: MessageSquare,   slug: 'chat-whatsapp' },
   { to: '/rotina',        label: 'Rotina Diária',         icon: ListTodo,        slug: 'rotina' },
   { to: '/ordens',        label: 'Ordens de Serviço',     icon: FileText,        slug: 'ordens' },
   { to: '/orcamentos',    label: 'Orçamentos',            icon: Receipt,         slug: 'orcamentos' },
@@ -23,7 +24,7 @@ export const LINKS_MENU_BASE = [
   { to: '/agenda',        label: 'Agenda / Lembretes',    icon: ListTodo,        slug: 'agenda' },
   { to: '/agendamentos',  label: 'Agendamentos de Laudos', icon: Calendar,        slug: 'agendamentos' },
   { to: '/declaracoes',   label: 'Declarações',           icon: FileText,        slug: 'declaracoes' },
-  { to: '/ia-copiloto',   label: 'IA Copiloto WhatsApp',  icon: Bot,             slug: 'ia-copiloto' },
+  { to: '/ia-copiloto',   label: 'Configuração IA & URA', icon: Bot,             slug: 'ia-copiloto' },
   { to: '/recibos',       label: 'Recibos',               icon: Receipt,         slug: 'recibos' },
   { to: '/ponto',         label: 'Registro de Ponto',     icon: Clock,           slug: 'ponto' },
   { to: '/financeiro',    label: 'Financeiro',            icon: BarChart3,       slug: 'financeiro' },
@@ -50,7 +51,15 @@ export function obterOrdemMenuSalva(empresaId?: string): string[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        const existentes = parsed.filter(slug => LINKS_MENU_BASE.some(l => l.slug === slug));
+        let existentes = parsed.filter(slug => LINKS_MENU_BASE.some(l => l.slug === slug));
+        if (!existentes.includes('chat-whatsapp')) {
+          const idxPainel = existentes.indexOf('painel');
+          if (idxPainel !== -1) {
+            existentes.splice(idxPainel + 1, 0, 'chat-whatsapp');
+          } else {
+            existentes.unshift('chat-whatsapp');
+          }
+        }
         const faltantes = ORDEM_MENU_OPERACIONAL_PADRAO.filter(slug => !existentes.includes(slug));
         return [...existentes, ...faltantes];
       }
@@ -117,7 +126,7 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
     return usuario?.tipoConta !== 'cac_individual';
   }
 
-  if (link.slug === 'ia-copiloto') {
+  if (link.slug === 'ia-copiloto' || link.slug === 'chat-whatsapp') {
     return usuario?.tipoConta !== 'cac_individual';
   }
 

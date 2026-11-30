@@ -376,7 +376,8 @@ export default function App() {
                               } />
                               <Route path="configuracoes" element={<RotaProtegida modulo="config"><Configuracoes /></RotaProtegida>} />
                               <Route path="declaracoes" element={<RotaProtegida modulo="declaracoes"><GerenciadorDeclaracoes /></RotaProtegida>} />
-                              <Route path="ia-copiloto" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial /></RotaProtegida>} />
+                              <Route path="ia-copiloto" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial abaInicial="menu_ura" /></RotaProtegida>} />
+                              <Route path="chat-whatsapp" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial abaInicial="whatsapp_live" /></RotaProtegida>} />
                               
                               {/* Orçamentos */}
                               <Route path="orcamentos" element={<RotaProtegida modulo="orcamentos"><ListaOrcamentos /></RotaProtegida>} />
