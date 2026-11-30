@@ -23,6 +23,7 @@ import {
 } from '../../services/evolutionService';
 import { listarTodosConhecimentos, ConhecimentoItem } from '../../services/knowledgeService';
 import { PadraoTreinamentoIA, ModoOperacaoIA, OpcaoMenuIA, SubOpcaoMenuIA, AtendenteIA, TriagemCliente } from '../../types';
+import { supabase } from '../../db/supabase';
 
 export function CentralInteligenciaArtificial() {
   const { usuario } = useAuth();
@@ -111,6 +112,35 @@ export function CentralInteligenciaArtificial() {
   const [modalAtendenteAberta, setModalAtendenteAberta] = useState(false);
   const [atendenteEmEdicao, setAtendenteEmEdicao] = useState<Partial<AtendenteIA> | null>(null);
   const [salvandoAtendentes, setSalvandoAtendentes] = useState(false);
+  const [colaboradoresDisponiveis, setColaboradoresDisponiveis] = useState<Array<{ id: string; nome: string; email: string }>>([]);
+
+  // Carregar colaboradores do sistema para seleção no cadastro de atendentes
+  useEffect(() => {
+    async function carregarColaboradores() {
+      try {
+        const { data } = await supabase
+          .from('usuarios_autorizados')
+          .select('id, nome, email, ativo')
+          .order('nome');
+
+        const lista: Array<{ id: string; nome: string; email: string }> = [];
+        if (usuario?.nome) {
+          lista.push({ id: usuario.id || 'admin', nome: usuario.nome, email: usuario.email });
+        }
+        if (data && data.length > 0) {
+          data.forEach((u: any) => {
+            if (u.nome && !lista.some(item => item.nome.toLowerCase() === u.nome.toLowerCase())) {
+              lista.push({ id: u.id, nome: u.nome, email: u.email });
+            }
+          });
+        }
+        setColaboradoresDisponiveis(lista);
+      } catch (e) {
+        console.warn('Erro ao carregar colaboradores do sistema:', e);
+      }
+    }
+    carregarColaboradores();
+  }, [usuario]);
 
   // Triagens e Demandas de Clientes por Chat
   const [triagensPorChat, setTriagensPorChat] = useState<Record<string, TriagemCliente>>(() => {
@@ -2175,12 +2205,10 @@ export function CentralInteligenciaArtificial() {
 
                   {/* Informações de contato e apresentação */}
                   <div className="space-y-2 pt-1 border-t border-brand-dark-5/60 text-xs">
-                    {atendente.telefone && (
-                      <div className="flex items-center gap-2 text-gray-300">
-                        <Phone size={13} className="text-gray-500" />
-                        <span className="font-mono">{atendente.telefone}</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5 text-emerald-400 text-[11px] font-semibold">
+                      <Smartphone size={13} />
+                      <span>WhatsApp Central do Escritório</span>
+                    </div>
                     {atendente.mensagemApresentacao && (
                       <p className="text-[11px] text-gray-400 italic bg-brand-dark-5/40 p-2.5 rounded-lg border border-brand-dark-5">
                         "{atendente.mensagemApresentacao}"
@@ -2943,8 +2971,42 @@ export function CentralInteligenciaArtificial() {
             </div>
 
             <div className="space-y-3 text-xs">
+              {/* Seleção de Colaborador Existente da Equipe */}
+              {colaboradoresDisponiveis.length > 0 && (
+                <div className="p-3 bg-brand-dark-4 rounded-xl border border-brand-dark-5 space-y-1.5">
+                  <label className="label flex items-center justify-between font-bold text-white mb-0">
+                    <span className="flex items-center gap-1.5">
+                      <UserCheck size={14} className="text-brand-blue" />
+                      Vincular Colaborador do Sistema
+                    </span>
+                    <span className="text-[10px] text-brand-blue">Puxa da sua equipe cadastrada</span>
+                  </label>
+                  <select
+                    className="input cursor-pointer font-bold text-white bg-brand-dark-3 border-brand-dark-5"
+                    value={colaboradoresDisponiveis.find(c => c.nome.toLowerCase() === (atendenteEmEdicao.nome || '').toLowerCase())?.id || ''}
+                    onChange={e => {
+                      const colab = colaboradoresDisponiveis.find(c => c.id === e.target.value);
+                      if (colab) {
+                        setAtendenteEmEdicao(prev => ({
+                          ...prev,
+                          nome: colab.nome,
+                          setor: prev?.setor || 'Processos na Polícia Federal & Atendimento'
+                        }));
+                      }
+                    }}
+                  >
+                    <option value="">-- Escolha um colaborador da lista ou preencha abaixo --</option>
+                    {colaboradoresDisponiveis.map(c => (
+                      <option key={c.id} value={c.id}>
+                        👤 {c.nome} ({c.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
               <div>
-                <label className="label">Nome Completo do Atendente</label>
+                <label className="label">Nome Completo do Atendente no Chat</label>
                 <input
                   type="text"
                   placeholder="Ex: Guilherme Gomes"
@@ -2963,21 +3025,38 @@ export function CentralInteligenciaArtificial() {
                   value={atendenteEmEdicao.setor || ''}
                   onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, setor: e.target.value })}
                 />
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {[
+                    'Polícia Federal & Processos de CAC',
+                    'IBAMA, SIMAF & Manejo de Javali',
+                    'Agendamento de Laudos & Estande de Tiro',
+                    'Atendimento Geral & Suporte'
+                  ].map(sugestao => (
+                    <button
+                      key={sugestao}
+                      type="button"
+                      onClick={() => setAtendenteEmEdicao({ ...atendenteEmEdicao, setor: sugestao })}
+                      className="text-[10px] px-2 py-0.5 rounded-md bg-brand-dark-4 hover:bg-brand-blue/20 hover:text-brand-blue text-gray-400 border border-brand-dark-5 transition-colors"
+                    >
+                      + {sugestao}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Informação sobre WhatsApp Unificado do Escritório (Sem necessidade de telefone pessoal) */}
+              <div className="p-3 rounded-xl bg-brand-blue/10 border border-brand-blue/25 text-brand-blue text-[11px] flex items-start gap-2.5">
+                <Smartphone size={16} className="shrink-0 mt-0.5 text-brand-blue" />
+                <div>
+                  <span className="font-bold block text-white">Número de WhatsApp Central do Escritório</span>
+                  <p className="text-gray-300 mt-0.5 leading-relaxed">
+                    Não é necessário cadastrar número de telefone pessoal. Este atendente atenderá os clientes diretamente através do WhatsApp central do escritório conectado ao Portal G CAC.
+                  </p>
+                </div>
               </div>
 
               <div>
-                <label className="label">Telefone WhatsApp (com DDD)</label>
-                <input
-                  type="text"
-                  placeholder="Ex: 556499959865"
-                  className="input font-mono"
-                  value={atendenteEmEdicao.telefone || ''}
-                  onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, telefone: e.target.value })}
-                />
-              </div>
-
-              <div>
-                <label className="label">Mensagem Curta de Apresentação</label>
+                <label className="label">Mensagem Curta de Apresentação (Opcional)</label>
                 <input
                   type="text"
                   placeholder="Ex: Olá! Sou o Guilherme Gomes, despachante responsável pelo G CAC..."
