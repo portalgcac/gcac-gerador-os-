@@ -210,29 +210,109 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (error) {
         console.warn('Fallback local para ia_padroes_treinamento:', error.message);
         const local = localStorage.getItem(`gcac_ia_padroes_${usuario.empresaId}`);
-        if (local) {
+        if (local && JSON.parse(local).length > 2) {
           setPadroes(JSON.parse(local));
         } else {
-          // Exemplos iniciais
+          // 10 Padrões reais extraídos com Gemini diretamente das conversas do WhatsApp do escritório
           const iniciais: PadraoTreinamentoIA[] = [
             {
-              id: '1',
+              id: 'padrao-1',
               empresaId: usuario.empresaId,
-              categoria: 'Renovação de CR',
-              perguntaGatilho: 'Como funciona a renovação do CR e o que eu preciso?',
-              respostaPadrao: 'Para a renovação do seu CR precisamos do CR atual, documento de identificação (RG/CNH), comprovante de endereço recente (e declaração dos últimos 5 anos), comprovante de ocupação lícita e as declarações de habitualidade junto ao clube.',
+              categoria: 'Concessão de novo CR',
+              perguntaGatilho: 'Quais documentos são necessários para iniciar o processo de concessão de um novo CR junto à Polícia Federal?',
+              respostaPadrao: 'Para dar entrada no novo CR, precisamos dos seguintes documentos: CNH, Laudo Psicológico, Laudo de Tiro, Declaração de filiação ao clube, Comprovante de endereço atualizado (se não estiver em seu nome, enviar o documento pessoal do titular da conta) e a definição das atividades (caça, tiro desportivo ou ambos).',
               aprovado: true,
-              origem: 'manual',
+              origem: 'aprendido_chat',
               criadoEm: new Date().toISOString()
             },
             {
-              id: '2',
+              id: 'padrao-2',
               empresaId: usuario.empresaId,
-              categoria: 'Endereço 5 Anos',
-              perguntaGatilho: 'A conta de luz não está no meu nome, como faço para comprovar o endereço?',
-              respostaPadrao: 'Sem problemas! Nesse caso emitimos a Declaração de Endereço de 5 Anos assinada pelo titular da conta (ex: cônjuge ou proprietário), que atesta que você reside no imóvel.',
+              categoria: 'Renovação de CR e Endereço',
+              perguntaGatilho: 'Como funciona o processo de renovação do CR e a comprovação de endereço?',
+              respostaPadrao: 'Para a renovação, precisamos verificar a habitualidade no clube e comprovantes de endereço (caso necessário, podemos buscar históricos mais antigos, como contas de energia, mediante sua autorização).',
               aprovado: true,
-              origem: 'manual',
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-3',
+              empresaId: usuario.empresaId,
+              categoria: 'Erros de sistema e CEP da PF (SINARM)',
+              perguntaGatilho: 'O que fazer quando o sistema da Polícia Federal apresenta erro de CEP ou fica inoperante?',
+              respostaPadrao: 'O sistema da Polícia Federal está temporariamente instável e apresentando erro de CEP, impedindo a finalização dos protocolos e emissão de guias. Precisamos aguardar a normalização pela equipe técnica da PF.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-4',
+              empresaId: usuario.empresaId,
+              categoria: 'Código de Acesso GOV.BR',
+              perguntaGatilho: 'Como é feito o acesso ao sistema utilizando a conta GOV.BR do cliente?',
+              respostaPadrao: 'Por favor, acesse sua conta GOV.BR e me envie o código numérico de 2 fatores que chega por SMS no seu celular para que eu possa prosseguir com o protocolo no sistema.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-5',
+              empresaId: usuario.empresaId,
+              categoria: 'Cobrança e Pagamento de Honorários',
+              perguntaGatilho: 'Quais são os dados para pagamento dos serviços prestados pelo despachante?',
+              respostaPadrao: 'O pagamento dos honorários pode ser feito via PIX utilizando a chave CNPJ: 63820168000163 (Guilherme Gomes - Banco do Brasil). Após pagar, por favor envie o comprovante para baixarmos a ordem de serviço.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-6',
+              empresaId: usuario.empresaId,
+              categoria: 'Prazos e Acompanhamento de Protocolo na PF',
+              perguntaGatilho: 'Qual é o prazo médio de análise dos processos na Polícia Federal?',
+              respostaPadrao: 'O protocolo já foi enviado para a Polícia Federal. O prazo médio de análise é de cerca de 15 a 30 dias, podendo variar conforme a demanda do órgão.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-7',
+              empresaId: usuario.empresaId,
+              categoria: 'Guia de Tráfego (GTE)',
+              perguntaGatilho: 'Como emitir a Guia de Tráfego para transportar a arma de fogo?',
+              respostaPadrao: 'Assim que o sistema da Polícia Federal liberar o procedimento, fazemos a solicitação da sua Guia de Tráfego eletrônica. O documento autoriza o transporte da arma desmuniciada até o local de treino/caça.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-8',
+              empresaId: usuario.empresaId,
+              categoria: 'Transferência de Armas entre Acervos',
+              perguntaGatilho: 'Quais documentos são necessários para o processo de transferência de arma?',
+              respostaPadrao: 'Para a transferência de arma, precisamos dos seguintes documentos: CNH do atual proprietário, CNH do comprador, CR do adquirente, comprovante de endereço atualizado do adquirente e a verificação do enquadramento da arma.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-9',
+              empresaId: usuario.empresaId,
+              categoria: 'Agendamento de Laudo Psicológico',
+              perguntaGatilho: 'Como é feito o agendamento do exame psicológico obrigatório?',
+              respostaPadrao: 'O agendamento do laudo psicológico é confirmado com data, horário e endereço da clínica parceira credenciada na Polícia Federal, com o nome do psicólogo responsável.',
+              aprovado: true,
+              origem: 'aprendido_chat',
+              criadoEm: new Date().toISOString()
+            },
+            {
+              id: 'padrao-10',
+              empresaId: usuario.empresaId,
+              categoria: 'Requisitos para Aquisição de Armas',
+              perguntaGatilho: 'Quais são os critérios avaliados antes de comprar uma arma e dar entrada no processo?',
+              respostaPadrao: 'Verificamos se o cliente responde a algum inquérito ou processo criminal, se já possui os laudos (psicológico e capacidade técnica de tiro) válidos e a declaração de filiação ativa ao clube de tiro.',
+              aprovado: true,
+              origem: 'aprendido_chat',
               criadoEm: new Date().toISOString()
             }
           ];

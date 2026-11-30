@@ -124,6 +124,92 @@ export function CentralInteligenciaArtificial() {
     }
   };
 
+  const [extraindoPadroesAutomatico, setExtraindoPadroesAutomatico] = useState(false);
+
+  const handleExtrairPadroesDoWhatsAppConectado = async () => {
+    const apiKey = chaveGemini.trim() || configuracao?.geminiApiKey;
+    if (!apiKey) {
+      alert('Chave da API Gemini não configurada.');
+      return;
+    }
+
+    setExtraindoPadroesAutomatico(true);
+    try {
+      const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+      const evoKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+      const instancia = configuracao?.whatsappInstancia || 'gcac';
+
+      let todasMsgs: any[] = [];
+      for (let page = 1; page <= 5; page++) {
+        const res = await fetch(`${apiUrl}/chat/findMessages/${instancia}`, {
+          method: 'POST',
+          headers: { apikey: evoKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ page, limit: 100 })
+        });
+        const data = await res.json();
+        const records = data?.messages?.records || [];
+        if (records.length === 0) break;
+        todasMsgs.push(...records);
+      }
+
+      const msgsFiltradas = todasMsgs.filter(m => {
+        const jid = m.key?.remoteJid || '';
+        if (jid.includes('@g.us')) return false;
+        const txt = m.message?.conversation || m.message?.extendedTextMessage?.text || '';
+        return txt && txt.length >= 5 && !txt.startsWith('https://');
+      });
+
+      const conversasPorContato: Record<string, any[]> = {};
+      for (const m of msgsFiltradas) {
+        const jid = m.key?.remoteJid;
+        if (!conversasPorContato[jid]) conversasPorContato[jid] = [];
+        const fromMe = m.key?.fromMe;
+        const txt = m.message?.conversation || m.message?.extendedTextMessage?.text || '';
+        conversasPorContato[jid].push({ autor: fromMe ? 'Guilherme' : 'Cliente', texto: txt });
+      }
+
+      let textoParaAnalise = '';
+      let contador = 0;
+      for (const msgs of Object.values(conversasPorContato)) {
+        if (msgs.length >= 2) {
+          contador++;
+          textoParaAnalise += `\n--- DIÁLOGO ${contador} ---\n`;
+          msgs.reverse();
+          for (const m of msgs.slice(-8)) {
+            textoParaAnalise += `${m.autor}: ${m.texto}\n`;
+          }
+        }
+      }
+
+      if (!textoParaAnalise.trim()) {
+        alert('Nenhuma conversa com texto suficiente encontrada.');
+        return;
+      }
+
+      const detectados = await analisarConversaParaPadroes(apiKey, textoParaAnalise, configuracao?.regrasNegocio);
+      if (detectados.length === 0) {
+        alert('A IA analisou as conversas mas não encontrou novos padrões.');
+        return;
+      }
+
+      for (const p of detectados) {
+        await salvarPadrao({
+          categoria: p.categoria,
+          perguntaGatilho: p.perguntaGatilho,
+          respostaPadrao: p.respostaSugerida,
+          aprovado: true,
+          origem: 'aprendido_chat'
+        });
+      }
+
+      alert(`Sucesso! ${detectados.length} padrões foram extraídos das suas conversas reais do WhatsApp e adicionados à lista.`);
+    } catch (err: any) {
+      alert(`Erro ao extrair padrões: ${err.message}`);
+    } finally {
+      setExtraindoPadroesAutomatico(false);
+    }
+  };
+
   const handleSalvarConfiguracaoCompleta = async (novosDados: any) => {
     setSalvandoConfig(true);
     try {
@@ -913,20 +999,31 @@ export function CentralInteligenciaArtificial() {
               </p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={extraindoPadroesAutomatico}
+                onClick={handleExtrairPadroesDoWhatsAppConectado}
+                className="btn-primary py-2 px-3 text-xs flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-brand-blue hover:from-emerald-500 hover:to-blue-500 shadow-md"
+                title="Lê as conversas do seu WhatsApp na Railway e adiciona novos padrões automaticamente"
+              >
+                {extraindoPadroesAutomatico ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                <span>Extrair do WhatsApp Conectado</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setModalExtratorAberto(true)}
-                className="btn-primary py-2 px-3 text-xs flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-brand-blue hover:from-purple-500 hover:to-blue-500 shadow-md"
+                className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
               >
-                <Sparkles size={14} />
-                <span>Analisar Conversas do WhatsApp com IA</span>
+                <Copy size={14} />
+                <span>Colar Texto de Chat</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setPadraoEditando({ categoria: 'Geral', perguntaGatilho: '', respostaPadrao: '', aprovado: true })}
-                className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5"
+                className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
               >
                 <Plus size={14} />
                 <span>Novo Padrão Manual</span>
