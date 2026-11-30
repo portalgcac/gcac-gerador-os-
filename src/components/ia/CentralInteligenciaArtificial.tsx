@@ -3051,11 +3051,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               </div>
 
               <div>
-                <label className="label">Setor / Especialidade</label>
+                <label className="label flex items-center justify-between">
+                  <span>Setor / Especialidade</span>
+                  <span className="text-[10px] text-gray-400 font-normal">Selecione uma ou mais opções abaixo</span>
+                </label>
                 <input
                   type="text"
-                  placeholder="Ex: Polícia Federal, Legislação Bélica & Processos de CR"
-                  className="input"
+                  placeholder="Ex: Polícia Federal • Agendamento de Laudos"
+                  className="input text-xs"
                   value={atendenteEmEdicao.setor || ''}
                   onChange={e => setAtendenteEmEdicao({ ...atendenteEmEdicao, setor: e.target.value })}
                 />
@@ -3064,17 +3067,51 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                     'Polícia Federal & Processos de CAC',
                     'IBAMA, SIMAF & Manejo de Javali',
                     'Agendamento de Laudos & Estande de Tiro',
+                    'Transferência de Armas & CRAF',
                     'Atendimento Geral & Suporte'
-                  ].map(sugestao => (
-                    <button
-                      key={sugestao}
-                      type="button"
-                      onClick={() => setAtendenteEmEdicao({ ...atendenteEmEdicao, setor: sugestao })}
-                      className="text-[10px] px-2 py-0.5 rounded-md bg-brand-dark-4 hover:bg-brand-blue/20 hover:text-brand-blue text-gray-400 border border-brand-dark-5 transition-colors"
-                    >
-                      + {sugestao}
-                    </button>
-                  ))}
+                  ].map(sugestao => {
+                    const setorAtual = atendenteEmEdicao.setor || '';
+                    const itens = setorAtual
+                      .split(/\s*•\s*|\s*,\s*/)
+                      .map(s => s.trim().toLowerCase())
+                      .filter(Boolean);
+                    const selecionado = itens.includes(sugestao.toLowerCase());
+
+                    return (
+                      <button
+                        key={sugestao}
+                        type="button"
+                        onClick={() => {
+                          const itensAtuais = setorAtual
+                            .split(/\s*•\s*|\s*,\s*/)
+                            .map(s => s.trim())
+                            .filter(Boolean);
+                          let novos: string[];
+                          if (selecionado) {
+                            novos = itensAtuais.filter(it => it.toLowerCase() !== sugestao.toLowerCase());
+                          } else {
+                            novos = [...itensAtuais, sugestao];
+                          }
+                          setAtendenteEmEdicao({
+                            ...atendenteEmEdicao,
+                            setor: novos.join(' • ')
+                          });
+                        }}
+                        className={`text-[10px] px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1.5 cursor-pointer ${
+                          selecionado
+                            ? 'bg-brand-blue/20 text-brand-blue-light border-brand-blue/50 font-bold shadow-sm'
+                            : 'bg-brand-dark-4 hover:bg-brand-dark-5 hover:text-gray-200 text-gray-400 border-brand-dark-5'
+                        }`}
+                      >
+                        {selecionado ? (
+                          <Check size={11} className="text-brand-blue" />
+                        ) : (
+                          <Plus size={11} className="opacity-70" />
+                        )}
+                        {sugestao}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
