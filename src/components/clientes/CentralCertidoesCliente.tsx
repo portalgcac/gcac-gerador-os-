@@ -121,30 +121,6 @@ const CERTIDOES_CATALOGO: CertidaoConfig[] = [
     validadeDias: 90,
     obterUrl: () => 'https://servicos.dpf.gov.br/antecedentes-criminais/certidao',
     ativo: false
-  },
-  {
-    id: 'pc',
-    orgao: 'Polícia Civil / SSP Estadual',
-    esfera: 'Policial',
-    titulo: 'Atestado de Antecedentes Criminais Estadual',
-    descricao: 'Emitido pela Secretaria de Segurança Pública ou Instituto de Identificação da UF.',
-    obrigatóriaPara: 'Exigido em algumas RM e delegacias especializadas',
-    validadeDias: 90,
-    obterUrl: (uf: string) => {
-      const u = uf.toUpperCase().trim();
-      switch (u) {
-        case 'GO': return 'https://www.go.gov.br/servicos-digitais/dgpc/obter-atestado-de-antecedentes-criminais/app-obter-antecedente-criminal;brasileiro=S';
-        case 'DF': return 'https://www.pcdf.df.gov.br/servicos/antecedentes-criminais';
-        case 'MG': return 'https://www.policiacivil.mg.gov.br/site/servico/antecedente-criminal';
-        case 'SP': return 'https://www.institutodeidentificacao.sp.gov.br/';
-        case 'RJ': return 'https://atestado.detran.rj.gov.br/';
-        case 'PR': return 'https://www.policiacivil.pr.gov.br/Servicos/Seguranca-Publica/Solicitar-Atestado-de-Antecedentes-Criminais-8V5g4zvr';
-        case 'SC': return 'https://sistemas.pc.sc.gov.br/atestado/';
-        case 'RS': return 'https://www.pc.rs.gov.br/emitir-certidao-de-antecedentes-policiais';
-        case 'BA': return 'https://www.ba.gov.br/servico/103/emitir-atestado-de-antecedentes-criminais';
-        default: return 'https://www.go.gov.br/servicos-digitais/dgpc/obter-atestado-de-antecedentes-criminais/app-obter-antecedente-criminal;brasileiro=S';
-      }
-    }
   }
 ];
 
