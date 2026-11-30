@@ -14,13 +14,14 @@ async function blobParaBase64(blob: Blob): Promise<string> {
 async function obterLogoOficialBase64(): Promise<string> {
   // 1. Prioridade máxima em declarações: Logo oficial para documentos impressos com a frase "DESPACHANTE BÉLICO" em PRETO nítido
   const baseUrl = typeof window !== 'undefined' && window.location.origin ? window.location.origin : '';
+  const cacheBuster = `?v=${Date.now()}`;
   const logosPretasDocumento = [
-    `${baseUrl}/logo_oficial_documentos.png`,
-    '/logo_oficial_documentos.png',
-    'logo_oficial_documentos.png',
-    `${baseUrl}/LOGO CORRETA.png`,
-    '/LOGO CORRETA.png',
-    'LOGO CORRETA.png'
+    `${baseUrl}/logo_oficial_documentos.png${cacheBuster}`,
+    `/logo_oficial_documentos.png${cacheBuster}`,
+    `logo_oficial_documentos.png${cacheBuster}`,
+    `${baseUrl}/LOGO CORRETA.png${cacheBuster}`,
+    `/LOGO CORRETA.png${cacheBuster}`,
+    `LOGO CORRETA.png${cacheBuster}`
   ];
 
   for (const path of logosPretasDocumento) {
