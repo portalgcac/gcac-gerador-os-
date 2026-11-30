@@ -48,6 +48,7 @@ export function CentralInteligenciaArtificial() {
   const [chatsWhatsApp, setChatsWhatsApp] = useState<WhatsAppChat[]>([]);
   const [carregandoChats, setCarregandoChats] = useState(false);
   const [filtroChats, setFiltroChats] = useState('');
+  const [filtroAtendenteChat, setFiltroAtendenteChat] = useState<string>('todos');
   const [chatSelecionado, setChatSelecionado] = useState<WhatsAppChat | null>(null);
   const [mensagensChatLive, setMensagensChatLive] = useState<Array<{ id: string; fromMe: boolean; texto: string; timestamp: number }>>([]);
   const [carregandoMensagensLive, setCarregandoMensagensLive] = useState(false);
@@ -177,6 +178,27 @@ export function CentralInteligenciaArtificial() {
     } finally {
       setSalvandoAtendentes(false);
     }
+  };
+
+  const handleAtribuirAtendente = (remoteJid: string, atendenteNome: string) => {
+    setTriagensPorChat(prev => {
+      const atual = prev[remoteJid] || {
+        remoteJid,
+        clienteNome: 'Cliente',
+        demandaResumo: 'Atendimento Aberto',
+        atualizadoEm: new Date().toISOString()
+      };
+      const novo = {
+        ...prev,
+        [remoteJid]: {
+          ...atual,
+          atendenteDesignado: atendenteNome,
+          atualizadoEm: new Date().toISOString()
+        }
+      };
+      try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+      return novo;
+    });
   };
 
   const alternarOpcaoCascade = (id: string) => {
@@ -1197,17 +1219,14 @@ export function CentralInteligenciaArtificial() {
         </div>
       </div>
 
-      {/* Navegação por Abas */}
+      {/* Navegação por Abas Enxutas e Produtivas */}
       <div className="flex gap-2 border-b border-brand-dark-5 pb-px overflow-x-auto">
         {[
-          { id: 'whatsapp_live', label: `WhatsApp Live & Copiloto (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
-          { id: 'menu_ura', label: `Menu & URA WhatsApp (${opcoesMenu.length} Opções)`, icon: ListOrdered },
-          { id: 'atendentes', label: `Equipe de Atendentes (${listaAtendentes.length})`, icon: Users },
-          { id: 'base_conhecimento', label: `Base de Conhecimento RAG (${listaConhecimentos.length})`, icon: BookOpen },
-          { id: 'simulador', label: 'Simulador de Atendimento (Chat)', icon: MessageSquare },
-          { id: 'padroes', label: `Padrões de Respostas (${padroes.length})`, icon: Wand2 },
-          { id: 'regras', label: 'Regras de Ouro & Tom de Voz', icon: ShieldCheck },
-          { id: 'conexoes', label: 'Conexões (Gemini & WhatsApp)', icon: Settings2 },
+          { id: 'whatsapp_live', label: `💬 Chat WhatsApp (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
+          { id: 'menu_ura', label: `📋 Menu & URA em Cascata (${opcoesMenu.length} Opções)`, icon: ListOrdered },
+          { id: 'atendentes', label: `👥 Equipe de Atendentes (${listaAtendentes.length})`, icon: Users },
+          { id: 'base_conhecimento', label: `🧠 Conhecimento & Regras IA (${listaConhecimentos.length})`, icon: BookOpen },
+          { id: 'conexoes', label: '⚙️ Conexões & Status', icon: Settings2 },
         ].map(tab => {
           const Icon = tab.icon;
           const ativo = abaAtiva === tab.id;
@@ -1351,6 +1370,53 @@ export function CentralInteligenciaArtificial() {
                   className="w-full bg-brand-dark-5/80 border border-brand-dark-5 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-brand-blue"
                 />
               </div>
+
+              {/* Filtro Rápido por Atendente (Messenger de Equipe) */}
+              <div className="flex items-center gap-1 overflow-x-auto pb-1 pt-0.5 scrollbar-thin">
+                <button
+                  type="button"
+                  onClick={() => setFiltroAtendenteChat('todos')}
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors ${
+                    filtroAtendenteChat === 'todos'
+                      ? 'bg-brand-blue text-white shadow-sm'
+                      : 'bg-brand-dark-5/80 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Todos ({chatsWhatsApp.length})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setFiltroAtendenteChat('sem_atendente')}
+                  className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors ${
+                    filtroAtendenteChat === 'sem_atendente'
+                      ? 'bg-amber-500/25 text-amber-300 border border-amber-500/40'
+                      : 'bg-brand-dark-5/80 text-gray-400 hover:text-amber-300'
+                  }`}
+                  title="Contatos que ainda não foram assumidos por nenhum atendente específico"
+                >
+                  ⏳ Fila / Geral
+                </button>
+
+                {listaAtendentes.map(at => {
+                  const qtd = chatsWhatsApp.filter(c => triagensPorChat[c.remoteJid]?.atendenteDesignado === at.nome).length;
+                  return (
+                    <button
+                      key={at.id}
+                      type="button"
+                      onClick={() => setFiltroAtendenteChat(at.nome)}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold whitespace-nowrap transition-colors flex items-center gap-1 ${
+                        filtroAtendenteChat === at.nome
+                          ? 'bg-emerald-600 text-white shadow-sm'
+                          : 'bg-brand-dark-5/80 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      <span>👤 {at.nome.split(' ')[0]}</span>
+                      {qtd > 0 && <span className="bg-brand-dark-3/80 px-1 rounded text-[9px]">{qtd}</span>}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Lista com scroll */}
@@ -1367,11 +1433,20 @@ export function CentralInteligenciaArtificial() {
               ) : (
                 chatsWhatsApp
                   .filter(c => {
-                    if (!filtroChats) return true;
-                    const termo = filtroChats.toLowerCase();
-                    const nome = (c.pushName || '').toLowerCase();
-                    const jid = c.remoteJid.toLowerCase();
-                    return nome.includes(termo) || jid.includes(termo);
+                    // Filtro de texto
+                    if (filtroChats) {
+                      const termo = filtroChats.toLowerCase();
+                      const nome = (c.pushName || '').toLowerCase();
+                      const jid = c.remoteJid.toLowerCase();
+                      if (!nome.includes(termo) && !jid.includes(termo)) return false;
+                    }
+                    // Filtro de Atendente
+                    if (filtroAtendenteChat === 'todos') return true;
+                    const designou = triagensPorChat[c.remoteJid]?.atendenteDesignado;
+                    if (filtroAtendenteChat === 'sem_atendente') {
+                      return !designou || designou === 'Fila' || designou === 'Aguardando';
+                    }
+                    return designou === filtroAtendenteChat;
                   })
                   .slice(0, 50)
                   .map(chat => {
@@ -1379,6 +1454,7 @@ export function CentralInteligenciaArtificial() {
                     const ctx = identificarClienteEOS(chat.remoteJid, clientes, ordens);
                     const temOS = ctx.ordensAtivas.length > 0;
                     const numeroLimpo = chat.remoteJid.replace(/@.*$/, '');
+                    const atendenteNome = triagensPorChat[chat.remoteJid]?.atendenteDesignado;
 
                     return (
                       <button
@@ -1411,7 +1487,16 @@ export function CentralInteligenciaArtificial() {
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1.5 mt-0.5">
+                          <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            {atendenteNome ? (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-brand-blue/20 text-brand-blue border border-brand-blue/30 shrink-0">
+                                👤 {atendenteNome.split(' ')[0]}
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-400 shrink-0">
+                                ⏳ Fila
+                              </span>
+                            )}
                             {chatsPausados.has(chat.remoteJid) && (
                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-400 shrink-0">
                                 ⏸️ Humano
@@ -1433,7 +1518,7 @@ export function CentralInteligenciaArtificial() {
                                 Cadastrado
                               </span>
                             )}
-                            <p className="text-[11px] text-gray-400 truncate">
+                            <p className="text-[11px] text-gray-400 truncate w-full">
                               {chat.lastMessage?.texto || 'Nenhuma mensagem recente'}
                             </p>
                           </div>
@@ -1486,6 +1571,24 @@ export function CentralInteligenciaArtificial() {
                       </div>
 
                       <div className="flex items-center gap-2">
+                        {/* Seletor e Transferência de Atendente */}
+                        <div className="flex items-center gap-1.5 bg-brand-dark-3 px-2.5 py-1 rounded-lg border border-brand-dark-5">
+                          <UserCheck size={13} className="text-brand-blue shrink-0" />
+                          <span className="text-[10px] text-gray-400 font-bold uppercase hidden sm:inline">Atendente:</span>
+                          <select
+                            value={triagensPorChat[chatSelecionado.remoteJid]?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'}
+                            onChange={e => handleAtribuirAtendente(chatSelecionado.remoteJid, e.target.value)}
+                            className="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer"
+                            title="Selecione para transferir este cliente para outro atendente"
+                          >
+                            {listaAtendentes.map(at => (
+                              <option key={at.id} value={at.nome} className="bg-brand-dark-3 text-white">
+                                👤 {at.nome} ({at.setor})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
                         {chatsPausados.has(chatSelecionado.remoteJid) ? (
                           <button
                             type="button"
