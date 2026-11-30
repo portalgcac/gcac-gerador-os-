@@ -227,6 +227,87 @@ export function CentralInteligenciaArtificial() {
     }
   };
 
+  const [mensagensJaRespondidas, setMensagensJaRespondidas] = useState<Set<string>>(new Set());
+
+  // Auto-Responder Engine em background quando o modo é automático ou fora de expediente
+  useEffect(() => {
+    const modo = configuracao?.modoOperacao;
+    if (modo !== 'automatico' && modo !== 'fora_expediente') return;
+
+    const interval = setInterval(async () => {
+      const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
+      const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
+      const instancia = configuracao?.whatsappInstancia || 'gcac';
+      const geminiKey = chaveGemini.trim() || configuracao?.geminiApiKey;
+
+      if (!geminiKey) return;
+
+      // Verificar se é fora de expediente caso modo seja fora_expediente
+      if (modo === 'fora_expediente') {
+        const agora = new Date();
+        const hora = agora.getHours();
+        const diaSemana = agora.getDay(); // 0 = domingo, 6 = sabado
+        const ehFimDeSemana = diaSemana === 0 || diaSemana === 6;
+        const ehForaHorario = hora < 8 || hora >= 18;
+        if (!ehFimDeSemana && !ehForaHorario) {
+          // Dentro do expediente: permanece em Copiloto supervisionado
+          return;
+        }
+      }
+
+      try {
+        const chats = await buscarConversasEvolution(apiUrl, apiKey, instancia);
+        for (const chat of chats.slice(0, 10)) {
+          if (chat.remoteJid.includes('@g.us')) continue; // ignora grupos
+          if (!chat.lastMessage || chat.lastMessage.fromMe) continue;
+          const texto = chat.lastMessage.texto;
+          if (!texto || texto.length < 2 || texto.startsWith('📷') || texto.startsWith('🎤') || texto.startsWith('📄')) continue;
+
+          // Chave única para evitar responder 2x a mesma mensagem
+          const msgHash = `${chat.remoteJid}_${chat.lastMessage.timestamp || texto}`;
+          if (mensagensJaRespondidas.has(msgHash)) continue;
+
+          setMensagensJaRespondidas(prev => new Set(prev).add(msgHash));
+
+          const contexto = identificarClienteEOS(chat.remoteJid, clientes, ordens);
+          const padroesFormatados = padroes
+            .filter(p => p.aprovado)
+            .map(p => ({ perguntaGatilho: p.perguntaGatilho, respostaPadrao: p.respostaPadrao }));
+
+          const resposta = await gerarRespostaAtendimento(
+            geminiKey,
+            {
+              mensagemCliente: texto,
+              clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Amigo Atirador',
+              regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
+              tomDeVoz: configuracao?.tomDeVoz,
+              padroesAprovados: padroesFormatados
+            },
+            modeloSelecionado,
+            0.5
+          );
+
+          if (resposta && resposta.trim()) {
+            await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, resposta.trim());
+            console.log(`[Auto-Responder] Resposta automática enviada para ${chat.remoteJid}`);
+          }
+        }
+      } catch (err) {
+        console.error('Erro no Auto-Responder:', err);
+      }
+    }, 12000); // Checa a cada 12 segundos
+
+    return () => clearInterval(interval);
+  }, [configuracao?.modoOperacao, configuracao?.whatsappApiKey, chaveGemini, clientes, ordens, padroes, mensagensJaRespondidas]);
+
+  const handleSalvarModoOperacao = async (novoModo: ModoOperacaoIA) => {
+    try {
+      await salvarConfiguracao({ modoOperacao: novoModo });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const carregarChatsWhatsApp = async () => {
     const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
     const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
@@ -511,9 +592,25 @@ export function CentralInteligenciaArtificial() {
             WhatsApp Conectado (Railway)
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl border border-brand-dark-5 bg-brand-dark-3 flex items-center gap-2 text-xs font-bold text-gray-300">
-            <Smartphone size={14} className="text-emerald-400" />
-            Modo: <span className="text-brand-blue uppercase">{configuracao?.modoOperacao || 'Copiloto'}</span>
+          <div className="flex items-center gap-1.5 bg-brand-dark-3 border border-brand-dark-5 rounded-xl px-2.5 py-1.5 text-xs shadow-sm">
+            <Smartphone size={14} className={
+              configuracao?.modoOperacao === 'automatico' 
+                ? 'text-emerald-400 animate-pulse' 
+                : configuracao?.modoOperacao === 'fora_expediente' 
+                ? 'text-purple-400' 
+                : 'text-brand-blue'
+            } />
+            <span className="text-[10px] text-gray-400 font-bold uppercase">Modo:</span>
+            <select
+              value={configuracao?.modoOperacao || 'copiloto'}
+              onChange={e => handleSalvarModoOperacao(e.target.value as ModoOperacaoIA)}
+              className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer"
+            >
+              <option value="copiloto" className="bg-brand-dark-3 text-brand-blue">Copiloto (Supervisionado)</option>
+              <option value="automatico" className="bg-brand-dark-3 text-emerald-400">⚡ 100% Automático (Responde Sozinho)</option>
+              <option value="fora_expediente" className="bg-brand-dark-3 text-purple-400">🌙 Auto Fora de Expediente</option>
+              <option value="desativado" className="bg-brand-dark-3 text-red-400">Desativado</option>
+            </select>
           </div>
         </div>
       </div>
