@@ -4,7 +4,8 @@ import {
   Bot, Sparkles, MessageSquare, Settings2, ShieldCheck, Check, 
   Trash2, Edit3, Plus, Key, RefreshCw, Send, CheckCircle2, 
   AlertCircle, Wand2, Copy, Sliders, Smartphone, Clock, ArrowRight, User,
-  Search, Phone, FileText, CheckCircle, ExternalLink, SendHorizonal, MessageCircle
+  Search, Phone, FileText, CheckCircle, ExternalLink, SendHorizonal, MessageCircle,
+  BookOpen, Database
 } from 'lucide-react';
 import { useIA } from '../../context/IAContext';
 import { useAuth } from '../../context/AuthContext';
@@ -19,6 +20,7 @@ import {
   identificarClienteEOS, 
   WhatsAppChat 
 } from '../../services/evolutionService';
+import { listarTodosConhecimentos, ConhecimentoItem } from '../../services/knowledgeService';
 import { PadraoTreinamentoIA, ModoOperacaoIA } from '../../types';
 
 export function CentralInteligenciaArtificial() {
@@ -34,7 +36,8 @@ export function CentralInteligenciaArtificial() {
     alternarAprovacaoPadrao 
   } = useIA();
 
-  const [abaAtiva, setAbaAtiva] = useState<'whatsapp_live' | 'simulador' | 'padroes' | 'regras' | 'conexoes'>('whatsapp_live');
+  const [abaAtiva, setAbaAtiva] = useState<'whatsapp_live' | 'base_conhecimento' | 'simulador' | 'padroes' | 'regras' | 'conexoes'>('whatsapp_live');
+  const [listaConhecimentos, setListaConhecimentos] = useState<ConhecimentoItem[]>(listarTodosConhecimentos());
 
   // WhatsApp Evolution Live
   const [chatsWhatsApp, setChatsWhatsApp] = useState<WhatsAppChat[]>([]);
@@ -619,6 +622,7 @@ export function CentralInteligenciaArtificial() {
       <div className="flex gap-2 border-b border-brand-dark-5 pb-px overflow-x-auto">
         {[
           { id: 'whatsapp_live', label: `Copiloto WhatsApp Ao Vivo (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
+          { id: 'base_conhecimento', label: `Base de Conhecimento RAG (${listaConhecimentos.length})`, icon: BookOpen },
           { id: 'simulador', label: 'Simulador de Atendimento (Chat)', icon: MessageSquare },
           { id: 'padroes', label: `Padrões de Respostas (${padroes.length})`, icon: Wand2 },
           { id: 'regras', label: 'Regras de Ouro & Tom de Voz', icon: ShieldCheck },
@@ -644,6 +648,91 @@ export function CentralInteligenciaArtificial() {
       </div>
 
       {/* Conteúdo das Abas */}
+
+      {/* ── ABA 0.5: BASE DE CONHECIMENTO RAG ──────────────────────────── */}
+      {abaAtiva === 'base_conhecimento' && (
+        <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-dark-4 p-4 rounded-xl border border-brand-dark-5">
+            <div>
+              <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                <Database size={16} className="text-brand-blue" />
+                Base de Conhecimento Estruturada & Regras RAG ({listaConhecimentos.length} Módulos)
+              </h3>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Esta base é consultada dinamicamente pelo Gemini antes de responder qualquer mensagem no WhatsApp.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                <CheckCircle2 size={12} />
+                IBAMA & SIMAF 100% Integrados
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {listaConhecimentos.map((item, idx) => (
+              <div
+                key={idx}
+                className="card p-4 space-y-3 border border-brand-dark-5 bg-brand-dark-3 hover:border-brand-blue/40 transition-all flex flex-col justify-between"
+              >
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">{item.topico}</span>
+                    <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-brand-blue/20 text-brand-blue border border-brand-blue/30 font-mono shrink-0">
+                      {item.categoria}
+                    </span>
+                  </div>
+
+                  <div className="bg-brand-dark-4 p-2.5 rounded-lg border border-brand-dark-5 text-xs text-gray-300 leading-relaxed">
+                    <label className="text-[10px] font-bold text-brand-blue uppercase tracking-wider block mb-1">
+                      Orientação Oficial do Escritório:
+                    </label>
+                    <p>{item.respostaPadrao}</p>
+                  </div>
+
+                  {item.documentosExigidos && item.documentosExigidos.length > 0 && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
+                        Documentos Exigidos:
+                      </label>
+                      <div className="flex flex-wrap gap-1">
+                        {item.documentosExigidos.map((doc, dIdx) => (
+                          <span
+                            key={dIdx}
+                            className="text-[10px] bg-brand-dark-5 px-2 py-0.5 rounded-md text-gray-300 border border-brand-dark-5"
+                          >
+                            ✓ {doc}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {item.regrasNegocio && item.regrasNegocio.length > 0 && (
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold text-amber-400/90 uppercase tracking-wider block">
+                        Regras de Ouro:
+                      </label>
+                      <ul className="text-[11px] text-gray-400 space-y-0.5 list-disc list-inside">
+                        {item.regrasNegocio.map((regra, rIdx) => (
+                          <li key={rIdx}>{regra}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-brand-dark-5/60 flex items-center justify-between text-[10px] text-gray-500">
+                  <span>Dúvidas comuns: {item.perguntasFrequentes?.length || 0} variações</span>
+                  <span className="text-emerald-400 font-bold">Ativo no RAG ✓</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ── ABA 0: COPILOTO WHATSAPP AO VIVO ───────────────────────────── */}
       {abaAtiva === 'whatsapp_live' && (

@@ -32,11 +32,12 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   whatsappApiKey: '312C406D7B56-4393-95DA-594FC837D723',
   modoOperacao: 'copiloto',
   tomDeVoz: 'Profissional, prestativo e especializado em legislação CAC e despachante bélico',
-  regrasNegocio: `1. Toda a responsabilidade e competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL (SINARM). NUNCA mencione o Exército Brasileiro ou SisGCorp.
-2. Nunca garantir prazos finais de deferimento da Polícia Federal; informar sempre prazo médio estimado de análise do órgão.
-3. Nunca conceder descontos em taxas GRU do governo ou repasses obrigatórios.
-4. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.
-5. Ao falar sobre renovação de CR ou aquisição, lembrar da habitualidade e comprovação de endereço dos últimos 5 anos.`,
+  regrasNegocio: `1. O escritório G CAC realiza com total maestria TODOS os serviços de CAC na POLÍCIA FEDERAL (SINARM) e também toda a regularização do IBAMA (CTF, Certificado de Regularidade) e SIMAF (Declaração de Manejo de Javali e inclusão de fazendas com CAR). NUNCA recuse atendimento de IBAMA ou SIMAF!
+2. Toda a competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL (SINARM). NUNCA mencione o Exército Brasileiro ou SisGCorp.
+3. Nunca garantir prazos finais de deferimento da Polícia Federal ou IBAMA; informar sempre prazo médio estimado de análise do órgão.
+4. Nunca conceder descontos em taxas GRU/taxas oficiais do governo.
+5. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.
+6. Ao falar sobre renovação de CR ou aquisição, lembrar da habitualidade e comprovação de endereço dos últimos 5 anos.`,
   horarioInicio: '08:00',
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],

@@ -1,0 +1,183 @@
+{
+  "conhecimentos": [
+    {
+      "categoria": "ibama_ctf_regularidade",
+      "topico": "Inscrição, Renovação e Certificado de Regularidade CTF/IBAMA",
+      "perguntasFrequentes": [
+        "Como verificar meus documentos do Ibama?",
+        "Como emitir ou atualizar o Certificado de Regularidade do CTF/IBAMA?"
+      ],
+      "respostaPadrao": "O escritório G CAC Despachante Bélico realiza com maestria os processos relativos ao IBAMA (Cadastramento Técnico Federal e Certificado de Regularidade). Para iniciar, certifique-se de fornecer os dados necessários para consulta e regularização da sua situação.",
+      "documentosExigidos": [
+        "Documentos pessoais (CPF/CNPJ e CNH)",
+        "Comprovante de endereço atualizado",
+        "Número do CAR (Cadastro Ambiental Rural) quando aplicável"
+      ],
+      "regrasNegocio": [
+        "O escritório atua plenamente nas demandas de IBAMA e SIMAF, prestando todo o suporte necessário aos clientes.",
+        "A regularidade do CTF/IBAMA é essencial para atividades vinculadas ao manejo e uso de armas para caça."
+      ]
+    },
+    {
+      "categoria": "simaf_manejo_javali",
+      "topico": "Autorização de Manejo de Javali e Inclusão de Propriedades no SIMAF",
+      "perguntasFrequentes": [
+        "Ainda necessita do número do CAR para o SIMAF?",
+        "Como funciona a autorização de manejo de javali?"
+      ],
+      "respostaPadrao": "Para emitir a autorização de manejo de javali e cadastrar propriedades rurais no SIMAF, é obrigatório o uso do número do CAR e o termo de anuência dos proprietários.",
+      "documentosExigidos": [
+        "Número do CAR (Cadastro Ambiental Rural) da propriedade",
+        "Termo de anuência dos proprietários",
+        "Documentos do controlador"
+      ],
+      "regrasNegocio": [
+        "O CAR é obrigatório para emitir a autorização de manejo do Ibama/SIMAF.",
+        "O escritório realiza todo o trâmite de inclusão de propriedades rurais no sistema."
+      ]
+    },
+    {
+      "categoria": "concessao_cr_pf",
+      "topico": "Concessão de CR (Certificado de Registro) na Polícia Federal",
+      "perguntasFrequentes": [
+        "Como faço para tirar meu CR do zero para atirador ou caçador?",
+        "Qual o prazo de análise da Polícia Federal para o processo de CR?"
+      ],
+      "respostaPadrao": "O processo de concessão de CR é protocolado junto à Polícia Federal (SINARM-CAC). O prazo médio de análise da Polícia Federal gira em torno de 15 dias, podendo variar conforme a demanda do órgão.",
+      "documentosExigidos": [
+        "Documentos pessoais (CNH/RG e CPF)",
+        "Comprovante de endereço atualizado",
+        "Laudo psicológico emitido por credenciado da PF",
+        "Laudo de capacidade técnica de tiro emitido por instrutor credenciado",
+        "Acesso à conta GOV.BR"
+      ],
+      "regrasNegocio": [
+        "Utilização exclusiva do SINARM / Polícia Federal para controle de CACs.",
+        "Necessidade de envio de código de verificação via SMS do GOV.BR durante o protocolo."
+      ]
+    },
+    {
+      "categoria": "renovacao_cr_habitualidade",
+      "topico": "Renovação de CR e Comprovação de Habitualidade",
+      "perguntasFrequentes": [
+        "Como funciona a comprovação de habitualidade?",
+        "Quais documentos são exigidos para renovar o CR e o CRAF?"
+      ],
+      "respostaPadrao": "Para a renovação do CR e CRAF, realizamos o protocolo digitalmente mediante acesso ao GOV.BR e checagem de habitualidades e declarações exigidas.",
+      "documentosExigidos": [
+        "Comprovante de endereço atualizado",
+        "Declarações exigidas pela normativa",
+        "Registros de habitualidade no clube de tiro"
+      ],
+      "regrasNegocio": [
+        "Em caso de alteração de endereço nos últimos 5 anos, podem ser exigidos comprovantes adicionais ou consulta a concessionárias de energia.",
+        "O processo exige validação por código SMS do GOV.BR fornecido pelo cliente em tempo real."
+      ]
+    },
+    {
+      "categoria": "transferencia_aquisicao_armas",
+      "topico": "Aquisição de Arma Nova e Transferência entre Acervos / Pessoas",
+      "perguntasFrequentes": [
+        "Quais documentos são necessários para a transferência de acervo ou arma?",
+        "Qual o valor do serviço de transferência de arma?"
+      ],
+      "respostaPadrao": "O processo de transferência de acervo (ex: tiro desportivo para caça) ou aquisição de nova arma é protocolado diretamente na Polícia Federal. O valor padrão do serviço de transferência é de R$ 600,00.",
+      "documentosExigidos": [
+        "CNH do atual proprietário da arma",
+        "CNH do adquirente da arma",
+        "CR do adquirente da arma",
+        "Comprovante de endereço atualizado do adquirente",
+        "CRAF da arma objeto da transferência"
+      ],
+      "regrasNegocio": [
+        "Para mudança de acervo (ex: pistola de tiro para caça), protocola-se a transferência e, após o deferimento, procede-se à renovação do CRAF e exclusão da atividade anterior do CR.",
+        "Pagamento via PIX em favor de Guilherme Gomes."
+      ]
+    },
+    {
+      "categoria": "guia_trafego_transporte",
+      "topico": "Emissão de Guia de Tráfego (GT) para Transporte de Armas",
+      "perguntasFrequentes": [
+        "Como emitir a Guia de Tráfego para transportar a arma para casa ou treino?",
+        "Qual a validade da Guia de Tráfego?"
+      ],
+      "respostaPadrao": "A Guia de Tráfego para o transporte de armas desmuniciadas é emitida conforme as regras vigentes na Polícia Federal. A guia possui validade padrão de 1 (um) mês.",
+      "documentosExigidos": [
+        "CRAF da arma",
+        "CR válido",
+        "Acesso ao sistema via GOV.BR"
+      ],
+      "regrasNegocio": [
+        "Emissão vinculada ao município de destino/origem conforme as normas aplicáveis.",
+        "Sujeito a instabilidades temporárias do sistema da Polícia Federal."
+      ]
+    },
+    {
+      "categoria": "laudos_psicologico_tiro",
+      "topico": "Agendamento de Laudos Psicológicos e de Tiro com Profissionais Credenciados",
+      "perguntasFrequentes": [
+        "Como agendar o laudo psicológico ou de tiro?",
+        "Quais os valores e locais dos laudos?"
+      ],
+      "respostaPadrao": "Realizamos o agendamento dos laudos obrigatórios com profissionais e clínicas credenciadas junto à Polícia Federal, especificando data, horário, arma e local exato.",
+      "documentosExigidos": [
+        "Documentos pessoais (CPF e CNH)",
+        "Definição do tipo de arma pretendida para o laudo de tiro"
+      ],
+      "regrasNegocio": [
+        "O laudo de tiro varia conforme o tipo de arma que o cliente pretende adquirir.",
+        "Agendamentos confirmados com antecedência junto às clínicas credenciadas (ex: Clínica Metra, Psicóloga Millena Brito)."
+      ]
+    },
+    {
+      "categoria": "erros_sistema_sinarm_cep",
+      "topico": "Instabilidades do Sistema SINARM e Erro de CEP na Polícia Federal",
+      "perguntasFrequentes": [
+        "Por que o sistema da Polícia Federal está dando erro de CEP?",
+        "O que fazer quando o sistema da PF está fora do ar ou inoperante?"
+      ],
+      "respostaPadrao": "O sistema da Polícia Federal (SINARM) frequentemente apresenta instabilidades técnicas, como o erro de CEP não encontrado ou falhas ao finalizar protocolos. Nesses casos, orientamos o cliente a aguardar a normalização pelo órgão para darmos continuidade imediata.",
+      "documentosExigidos": [
+        "Código de acesso GOV.BR quando solicitado para novas tentativas"
+      ],
+      "regrasNegocio": [
+        "Sempre monitorar o retorno do sistema da Polícia Federal e avisar o cliente assim que estiver operante.",
+        "Não é falha do despachante, mas sim instabilidade do servidor federal do SINARM."
+      ]
+    },
+    {
+      "categoria": "procedimento_govbr_2fatores",
+      "topico": "Validação de Acesso GOV.BR via Código SMS (2 Fatores)",
+      "perguntasFrequentes": [
+        "Para que serve o código que chega no meu celular?",
+        "Como funciona o envio do código SMS do GOV.BR?"
+      ],
+      "respostaPadrao": "Para acessar o sistema da Polícia Federal e protocolar documentos em seu nome, precisamos realizar a autenticação de dois fatores no GOV.BR. Solicitaremos o envio de um código numérico via SMS que chega no seu celular em tempo real.",
+      "documentosExigidos": [
+        "Código numérico de SMS enviado pelo GOV.BR"
+      ],
+      "regrasNegocio": [
+        "O cliente deve ficar atento ao celular e informar o código imediatamente quando solicitado pelo despachante.",
+        "Caso o código expire ou dê erro, um novo envio será solicitado."
+      ]
+    },
+    {
+      "categoria": "honorarios_cobranca_pix",
+      "topico": "Formas de Pagamento, Honorários e Chave PIX do Escritório",
+      "perguntasFrequentes": [
+        "Qual a chave PIX para pagamento dos serviços?",
+        "Quais os dados bancários do escritório G CAC Despachante Bélico?"
+      ],
+      "respostaPadrao": "Os pagamentos dos serviços prestados pelo G CAC Despachante Bélico devem ser realizados via PIX utilizando o CNPJ do escritório em nome de Guilherme Gomes.",
+      "documentosExigidos": [
+        "Comprovante de pagamento/transferência PIX"
+      ],
+      "regrasNegocio": [
+        "Chave PIX (CNPJ): 63.820.168/0001-63",
+        "Favorecido: Guilherme Gomes",
+        "Banco: Banco do Brasil",
+        "A baixa na ordem de serviço no sistema só ocorre após o envio do comprovante pelo cliente."
+      ]
+    }
+  ]
+}
