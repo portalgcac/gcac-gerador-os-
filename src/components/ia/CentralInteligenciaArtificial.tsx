@@ -8,7 +8,7 @@ import {
   BookOpen, Database, Users, UserCheck, ListOrdered, GitBranch, ChevronRight, 
   ChevronDown, Tag, Star, Layers, MessageSquareCode, CheckSquare
 } from 'lucide-react';
-import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO } from '../../context/IAContext';
+import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO, MENSAGEM_BOAS_VINDAS_PADRAO } from '../../context/IAContext';
 import { useAuth } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
@@ -96,11 +96,12 @@ export function CentralInteligenciaArtificial() {
 
   // Estado do Menu e URA WhatsApp em Cascata
   const [opcoesMenu, setOpcoesMenu] = useState<OpcaoMenuIA[]>(() => configuracao?.menuOpcoes || MENU_OPCOES_PADRAO);
-  const [opcaoAbertaCascade, setOpcaoAbertaCascade] = useState<Record<string, boolean>>({ 'menu-1': true, 'menu-2': true });
-  const [modalOpcaoAberta, setModalOpcaoAberta] = useState(false);
-  const [opcaoEmEdicao, setOpcaoEmEdicao] = useState<Partial<OpcaoMenuIA> | null>(null);
+  const [mensagemBoasVindas, setMensagemBoasVindas] = useState<string>(() => configuracao?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO);
+  const [salvandoBoasVindas, setSalvandoBoasVindas] = useState(false);
+  const [etapaSimulador, setEtapaSimulador] = useState<1 | 2 | 3 | 4>(1);
+  const [opcaoAbertaCascade, setOpcaoAbertaCascade] = useState<Record<string, boolean>>({ 'menu-1': true, 'menu-2': true, 'sub-1-1': true, 'sub-4-2': true });
   const [modalSubOpcaoAberta, setModalSubOpcaoAberta] = useState(false);
-  const [subOpcaoEmEdicao, setSubOpcaoEmEdicao] = useState<Partial<SubOpcaoMenuIA> | null>(null);
+  const [subOpcaoEmEdicao, setSubOpcaoEmEdicao] = useState<Partial<OpcaoMenuIA> | null>(null);
   const [opcaoPaiId, setOpcaoPaiId] = useState<string | null>(null);
   const [salvandoMenu, setSalvandoMenu] = useState(false);
 
@@ -128,7 +129,22 @@ export function CentralInteligenciaArtificial() {
     if (configuracao?.atendentes && configuracao.atendentes.length > 0) {
       setListaAtendentes(configuracao.atendentes);
     }
-  }, [configuracao?.menuOpcoes, configuracao?.atendentes]);
+    if (configuracao?.mensagemBoasVindas) {
+      setMensagemBoasVindas(configuracao.mensagemBoasVindas);
+    }
+  }, [configuracao?.menuOpcoes, configuracao?.atendentes, configuracao?.mensagemBoasVindas]);
+
+  const handleSalvarBoasVindas = async () => {
+    try {
+      setSalvandoBoasVindas(true);
+      await salvarConfiguracao({ mensagemBoasVindas });
+      alert('Mensagem de boas-vindas salva com sucesso!');
+    } catch (err: any) {
+      alert('Erro ao salvar boas-vindas: ' + err.message);
+    } finally {
+      setSalvandoBoasVindas(false);
+    }
+  };
 
   const handleSalvarMenu = async () => {
     try {
@@ -145,8 +161,10 @@ export function CentralInteligenciaArtificial() {
   const handleRestaurarMenuPadrao = async () => {
     if (!confirm('Deseja restaurar as opções e sub-opções para o padrão oficial do escritório?')) return;
     setOpcoesMenu(MENU_OPCOES_PADRAO);
+    setMensagemBoasVindas(MENSAGEM_BOAS_VINDAS_PADRAO);
     await salvarMenuOpcoes(MENU_OPCOES_PADRAO);
-    alert('Menu restaurado para o padrão com sucesso!');
+    await salvarConfiguracao({ mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO });
+    alert('Menu e boas-vindas restaurados para o padrão com sucesso!');
   };
 
   const handleSalvarAtendentes = async () => {
@@ -165,47 +183,85 @@ export function CentralInteligenciaArtificial() {
     setOpcaoAbertaCascade(prev => ({ ...prev, [id]: !prev[id] }));
   };
 
+  // Helper para buscar qualquer nó na árvore
+  const buscarNoNaArvore = (nos: OpcaoMenuIA[], id: string): OpcaoMenuIA | null => {
+    for (const no of nos) {
+      if (no.id === id) return no;
+      if (no.subOpcoes && no.subOpcoes.length > 0) {
+        const achou = buscarNoNaArvore(no.subOpcoes, id);
+        if (achou) return achou;
+      }
+    }
+    return null;
+  };
+
+  // Helper para adicionar sub-opção a qualquer nó pai na árvore
+  const adicionarSubOpcaoRecursivo = (nos: OpcaoMenuIA[], paiId: string, novoItem: OpcaoMenuIA): OpcaoMenuIA[] => {
+    return nos.map(no => {
+      if (no.id === paiId) {
+        const subs = no.subOpcoes ? [...no.subOpcoes] : [];
+        const idx = subs.findIndex(s => s.id === novoItem.id);
+        if (idx >= 0) {
+          subs[idx] = novoItem;
+        } else {
+          subs.push(novoItem);
+        }
+        return { ...no, tipo: 'sub_menu', subOpcoes: subs };
+      }
+      if (no.subOpcoes && no.subOpcoes.length > 0) {
+        return {
+          ...no,
+          subOpcoes: adicionarSubOpcaoRecursivo(no.subOpcoes, paiId, novoItem)
+        };
+      }
+      return no;
+    });
+  };
+
+  // Helper para editar qualquer nó existente na árvore
+  const atualizarNoNaArvore = (nos: OpcaoMenuIA[], itemModificado: OpcaoMenuIA): OpcaoMenuIA[] => {
+    return nos.map(no => {
+      if (no.id === itemModificado.id) {
+        return { ...no, ...itemModificado };
+      }
+      if (no.subOpcoes && no.subOpcoes.length > 0) {
+        return {
+          ...no,
+          subOpcoes: atualizarNoNaArvore(no.subOpcoes, itemModificado)
+        };
+      }
+      return no;
+    });
+  };
+
+  // Helper para remover qualquer nó e sua ramificação na árvore
+  const removerNoNaArvore = (nos: OpcaoMenuIA[], idParaRemover: string): OpcaoMenuIA[] => {
+    return nos
+      .filter(no => no.id !== idParaRemover)
+      .map(no => {
+        if (no.subOpcoes && no.subOpcoes.length > 0) {
+          return {
+            ...no,
+            subOpcoes: removerNoNaArvore(no.subOpcoes, idParaRemover)
+          };
+        }
+        return no;
+      });
+  };
+
   const handleAdicionarOpcao = () => {
     const proximoNumero = String(opcoesMenu.length + 1);
-    setOpcaoEmEdicao({
+    setOpcaoPaiId(null);
+    setSubOpcaoEmEdicao({
       id: `menu-${Date.now()}`,
       numero: proximoNumero,
       titulo: '',
       tipo: 'sub_menu',
-      ativo: true,
-      subOpcoes: []
+      resposta: '',
+      subOpcoes: [],
+      direcionarAtendente: false
     });
-    setModalOpcaoAberta(true);
-  };
-
-  const handleSalvarOpcao = () => {
-    if (!opcaoEmEdicao?.titulo?.trim() || !opcaoEmEdicao?.numero?.trim()) {
-      alert('Preencha o número e o título da opção.');
-      return;
-    }
-    setOpcoesMenu(prev => {
-      const idx = prev.findIndex(o => o.id === opcaoEmEdicao.id);
-      let novo: OpcaoMenuIA[];
-      if (idx >= 0) {
-        novo = [...prev];
-        novo[idx] = { ...prev[idx], ...opcaoEmEdicao } as OpcaoMenuIA;
-      } else {
-        novo = [...prev, opcaoEmEdicao as OpcaoMenuIA];
-      }
-      salvarMenuOpcoes(novo);
-      return novo;
-    });
-    setModalOpcaoAberta(false);
-    setOpcaoEmEdicao(null);
-  };
-
-  const handleRemoverOpcao = (id: string) => {
-    if (!confirm('Deseja excluir esta opção do menu?')) return;
-    setOpcoesMenu(prev => {
-      const novo = prev.filter(o => o.id !== id);
-      salvarMenuOpcoes(novo);
-      return novo;
-    });
+    setModalSubOpcaoAberta(true);
   };
 
   const handleAdicionarSubOpcao = (opcaoPai: OpcaoMenuIA) => {
@@ -213,48 +269,69 @@ export function CentralInteligenciaArtificial() {
     setOpcaoPaiId(opcaoPai.id);
     setSubOpcaoEmEdicao({
       id: `sub-${Date.now()}`,
-      numero: `${opcaoPai.numero}.${count}`,
+      numero: String(count),
       titulo: '',
+      tipo: 'resposta_direta',
       resposta: '',
-      direcionarAtendente: true
+      direcionarAtendente: true,
+      subOpcoes: []
     });
     setModalSubOpcaoAberta(true);
   };
 
+  const handleEditarQualquerNo = (item: OpcaoMenuIA, paiId?: string) => {
+    setOpcaoPaiId(paiId || null);
+    setSubOpcaoEmEdicao({ ...item });
+    setModalSubOpcaoAberta(true);
+  };
+
   const handleSalvarSubOpcao = () => {
-    if (!opcaoPaiId || !subOpcaoEmEdicao?.titulo?.trim() || !subOpcaoEmEdicao?.numero?.trim()) {
-      alert('Preencha o número e o título da sub-opção.');
+    if (!subOpcaoEmEdicao?.titulo?.trim() || !subOpcaoEmEdicao?.numero?.trim()) {
+      alert('Preencha o número e o título da opção.');
       return;
     }
+
+    const itemFinal: OpcaoMenuIA = {
+      id: subOpcaoEmEdicao.id || `op-${Date.now()}`,
+      numero: subOpcaoEmEdicao.numero.trim(),
+      titulo: subOpcaoEmEdicao.titulo.trim(),
+      tipo: subOpcaoEmEdicao.tipo || 'resposta_direta',
+      resposta: subOpcaoEmEdicao.resposta?.trim() || '',
+      direcionarAtendente: subOpcaoEmEdicao.direcionarAtendente ?? true,
+      subOpcoes: subOpcaoEmEdicao.subOpcoes || []
+    };
+
     setOpcoesMenu(prev => {
-      const novo = prev.map(op => {
-        if (op.id !== opcaoPaiId) return op;
-        const subs = op.subOpcoes ? [...op.subOpcoes] : [];
-        const idx = subs.findIndex(s => s.id === subOpcaoEmEdicao.id);
-        if (idx >= 0) {
-          subs[idx] = { ...subs[idx], ...subOpcaoEmEdicao } as SubOpcaoMenuIA;
+      let novo: OpcaoMenuIA[];
+      if (opcaoPaiId) {
+        const existe = buscarNoNaArvore(prev, itemFinal.id);
+        if (existe) {
+          novo = atualizarNoNaArvore(prev, itemFinal);
         } else {
-          subs.push(subOpcaoEmEdicao as SubOpcaoMenuIA);
+          novo = adicionarSubOpcaoRecursivo(prev, opcaoPaiId, itemFinal);
         }
-        return { ...op, subOpcoes: subs };
-      });
+      } else {
+        const idx = prev.findIndex(o => o.id === itemFinal.id);
+        if (idx >= 0) {
+          novo = [...prev];
+          novo[idx] = itemFinal;
+        } else {
+          novo = [...prev, itemFinal];
+        }
+      }
       salvarMenuOpcoes(novo);
       return novo;
     });
+
     setModalSubOpcaoAberta(false);
     setSubOpcaoEmEdicao(null);
     setOpcaoPaiId(null);
   };
 
-  const handleRemoverSubOpcao = (opcaoPaiIdAlvo: string, subId: string) => {
+  const handleRemoverSubOpcao = (idAlvo: string) => {
+    if (!confirm('Deseja excluir esta opção/sub-opção e todas as suas ramificações em cascata?')) return;
     setOpcoesMenu(prev => {
-      const novo = prev.map(op => {
-        if (op.id !== opcaoPaiIdAlvo) return op;
-        return {
-          ...op,
-          subOpcoes: (op.subOpcoes || []).filter(s => s.id !== subId)
-        };
-      });
+      const novo = removerNoNaArvore(prev, idAlvo);
       salvarMenuOpcoes(novo);
       return novo;
     });
@@ -645,6 +722,7 @@ export function CentralInteligenciaArtificial() {
               clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || '',
               regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${resumoOSDinamico}`,
               tomDeVoz: configuracao?.tomDeVoz,
+              mensagemBoasVindas: configuracao?.mensagemBoasVindas || mensagemBoasVindas,
               padroesAprovados: padroesFormatados,
               historicoRecente,
               menuOpcoes: opcoesMenu,
@@ -655,8 +733,32 @@ export function CentralInteligenciaArtificial() {
           );
 
           if (resposta && resposta.trim()) {
-            await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, resposta.trim());
-            console.log(`[Auto-Responder] Resposta automática enviada para ${chat.remoteJid}`);
+            // Se gerou ficha de triagem, salvar no estado para a equipe ver imediatamente
+            if (resposta.includes('[FICHA DE TRIAGEM]')) {
+              const matchDemanda = resposta.match(/Demanda:\s*(.+)/i);
+              const demanda = matchDemanda ? matchDemanda[1].trim() : 'Demanda Identificada';
+              setTriagensPorChat(prev => {
+                const novo = {
+                  ...prev,
+                  [chat.remoteJid]: {
+                    remoteJid: chat.remoteJid,
+                    clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Cliente',
+                    demandaResumo: demanda,
+                    atualizadoEm: new Date().toISOString(),
+                    atendenteDesignado: listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                  }
+                };
+                try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+                return novo;
+              });
+            }
+
+            // Envia ao cliente o texto limpo (removendo a tag interna de triagem)
+            const textoParaEnviar = resposta.replace(/\[FICHA DE TRIAGEM\].*$/i, '').trim();
+            if (textoParaEnviar) {
+              await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, textoParaEnviar);
+              console.log(`[Auto-Responder] Resposta automática enviada para ${chat.remoteJid}`);
+            }
           }
         }
       } catch (err) {
@@ -768,6 +870,7 @@ export function CentralInteligenciaArtificial() {
           clienteNome: contexto.clienteEncontrado?.nome || chatSelecionado.pushName || 'Amigo Atirador',
           regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
           tomDeVoz: configuracao?.tomDeVoz,
+          mensagemBoasVindas: configuracao?.mensagemBoasVindas || mensagemBoasVindas,
           padroesAprovados: padroesFormatados,
           historicoRecente: historicoFormatado,
           menuOpcoes: opcoesMenu,
@@ -931,6 +1034,116 @@ export function CentralInteligenciaArtificial() {
       origem: 'aprendido_chat'
     });
     setPadroesDetectados(prev => prev.filter(p => p !== item));
+  };
+
+  // Renderizador recursivo para Árvore de N-Camadas em Cascata
+  const renderItemCascata = (item: OpcaoMenuIA, nivel: number, paiId?: string) => {
+    const aberta = opcaoAbertaCascade[item.id] ?? true;
+    const temSub = Boolean(item.subOpcoes && item.subOpcoes.length > 0);
+    const marginIndent = nivel === 1 ? '' : nivel === 2 ? 'ml-4' : nivel === 3 ? 'ml-8' : 'ml-12';
+
+    return (
+      <div key={item.id} className={`space-y-2 ${marginIndent}`}>
+        <div className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition-colors ${
+          nivel === 1
+            ? 'bg-brand-dark-4 border-brand-dark-5'
+            : nivel === 2
+              ? 'bg-brand-dark-3/90 border-brand-dark-5/80'
+              : 'bg-brand-dark-3/60 border-brand-blue/20'
+        }`}>
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            {temSub ? (
+              <button
+                type="button"
+                onClick={() => alternarOpcaoCascade(item.id)}
+                className="p-1 text-gray-400 hover:text-white rounded shrink-0"
+              >
+                {aberta ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+              </button>
+            ) : (
+              <span className="w-5 shrink-0" />
+            )}
+
+            <div className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
+              nivel === 1
+                ? 'bg-brand-blue/15 text-brand-blue border border-brand-blue/30'
+                : nivel === 2
+                  ? 'bg-purple-500/15 text-purple-400 border border-purple-500/30'
+                  : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+            }`}>
+              {item.numero}
+            </div>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs font-bold text-white truncate">{item.titulo}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono border ${
+                  nivel === 1 ? 'bg-brand-blue/10 text-brand-blue border-brand-blue/20' :
+                  nivel === 2 ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' :
+                  'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                }`}>
+                  Camada {nivel}
+                </span>
+                {item.tipo && (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded font-mono bg-brand-dark-5 text-gray-300 border border-brand-dark-5">
+                    {item.tipo === 'sub_menu' && 'Menu em Cascata'}
+                    {item.tipo === 'consulta_os' && 'Consulta O.S. (Sem GRU)'}
+                    {item.tipo === 'agendamento_laudos' && 'Agendamento Laudos'}
+                    {item.tipo === 'falar_atendente' && 'Transbordo Humano'}
+                    {item.tipo === 'resposta_direta' && 'Resposta Direta'}
+                  </span>
+                )}
+              </div>
+              {item.resposta && (
+                <p className="text-[11px] text-gray-400 mt-0.5 line-clamp-1">{item.resposta}</p>
+              )}
+              {temSub && (
+                <span className="text-[10px] text-gray-500 mt-0.5 block">
+                  {item.subOpcoes!.length} sub-opção(ões) na Camada {nivel + 1}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleAdicionarSubOpcao(item)}
+              className="p-1.5 rounded-lg text-xs text-brand-blue hover:bg-brand-blue/10 border border-brand-blue/30 flex items-center gap-1"
+              title={`Adicionar sub-opção filha na Camada ${nivel + 1}`}
+            >
+              <Plus size={12} />
+              <span className="text-[11px] font-bold">+ Sub-opção</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleEditarQualquerNo(item, paiId)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-brand-dark-5"
+              title="Editar esta opção"
+            >
+              <Edit3 size={13} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleRemoverSubOpcao(item.id)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10"
+              title="Excluir"
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        </div>
+
+        {/* Renderização recursiva das sub-opções filhas */}
+        {aberta && temSub && (
+          <div className="space-y-2 border-l-2 border-brand-dark-5/80 pl-2">
+            {item.subOpcoes!.map(sub => renderItemCascata(sub, nivel + 1, item.id))}
+          </div>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -1520,161 +1733,50 @@ export function CentralInteligenciaArtificial() {
             </div>
           </div>
 
+          {/* Card Mensagem de Boas-Vindas Editável */}
+          <div className="bg-brand-dark-4 p-5 rounded-2xl border border-brand-dark-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                  <MessageSquare size={16} className="text-brand-blue" />
+                  Mensagem de Boas-Vindas e Acolhimento Inicial (WhatsApp)
+                </h4>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  Esta mensagem é disparada pela IA na primeira interação do cliente, antes da seleção das opções. A tag <code className="text-brand-blue font-bold">[Nome]</code> é substituída pelo nome do contato.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSalvarBoasVindas}
+                disabled={salvandoBoasVindas}
+                className="btn-primary py-1.5 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto bg-brand-blue hover:bg-brand-blue/90"
+              >
+                {salvandoBoasVindas ? <RefreshCw size={13} className="animate-spin" /> : <Check size={13} />}
+                Salvar Boas-Vindas
+              </button>
+            </div>
+            <textarea
+              value={mensagemBoasVindas}
+              onChange={e => setMensagemBoasVindas(e.target.value)}
+              rows={4}
+              className="input text-xs font-mono leading-relaxed p-3.5 bg-brand-dark-3/80 border-brand-dark-5 rounded-xl w-full"
+              placeholder="Digite a mensagem de boas-vindas do escritório..."
+            />
+          </div>
+
           {/* Grid Principal: 7 colunas Árvore de Opções + 5 colunas Simulador WhatsApp */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Coluna 1: Lista e Cascata de Opções */}
-            <div className="lg:col-span-7 space-y-4">
-              {opcoesMenu.map((opcao) => {
-                const aberta = opcaoAbertaCascade[opcao.id] ?? true;
-                const temSub = opcao.subOpcoes && opcao.subOpcoes.length > 0;
+            {/* Coluna 1: Árvore Recursiva de Opções em Cascata */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="flex items-center justify-between text-xs text-gray-400 px-1 pb-1">
+                <span className="font-semibold text-white">Hierarquia de Serviços (N-Camadas):</span>
+                <span>Clique em <strong className="text-brand-blue">+ Sub-opção</strong> para descer mais um nível</span>
+              </div>
 
-                return (
-                  <div
-                    key={opcao.id}
-                    className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl overflow-hidden transition-all shadow-sm"
-                  >
-                    {/* Cabeçalho da Opção Principal */}
-                    <div className="p-4 flex items-center justify-between gap-3 bg-brand-dark-3/60 border-b border-brand-dark-5">
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => alternarOpcaoCascade(opcao.id)}
-                          className="p-1 text-gray-400 hover:text-white rounded"
-                        >
-                          {aberta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                        </button>
-
-                        <div className="w-8 h-8 rounded-lg bg-brand-blue/15 text-brand-blue border border-brand-blue/30 flex items-center justify-center font-bold text-sm">
-                          {opcao.numero}
-                        </div>
-
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-white">{opcao.titulo}</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full font-mono bg-brand-dark-5 text-gray-300 border border-brand-dark-5">
-                              {opcao.tipo === 'sub_menu' && 'Menu Cascata'}
-                              {opcao.tipo === 'consulta_os' && 'Consulta O.S. (Sem GRU)'}
-                              {opcao.tipo === 'agendamento_laudos' && 'Agendamento Laudos'}
-                              {opcao.tipo === 'falar_atendente' && 'Transbordo Humano'}
-                              {opcao.tipo === 'resposta_direta' && 'Resposta Direta'}
-                            </span>
-                          </div>
-                          <span className="text-xs text-gray-400">
-                            {temSub ? `${opcao.subOpcoes!.length} sub-opções cadastradas` : 'Ação automatizada direta'}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        {opcao.tipo === 'sub_menu' && (
-                          <button
-                            type="button"
-                            onClick={() => handleAdicionarSubOpcao(opcao)}
-                            className="p-1.5 rounded-lg text-xs text-brand-blue hover:bg-brand-blue/10 border border-brand-blue/30 flex items-center gap-1"
-                            title="Adicionar sub-opção em cascata (ex: 1.1, 1.2)"
-                          >
-                            <Plus size={13} />
-                            <span className="text-[11px] font-bold">Sub-opção</span>
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOpcaoEmEdicao(opcao);
-                            setModalOpcaoAberta(true);
-                          }}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-brand-dark-5"
-                          title="Editar opção"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleRemoverOpcao(opcao.id)}
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-400 hover:bg-red-500/10"
-                          title="Excluir opção"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Sub-opções em Cascata */}
-                    {aberta && (
-                      <div className="p-4 space-y-3 bg-brand-dark-4/40">
-                        {temSub ? (
-                          <div className="space-y-2.5">
-                            {opcao.subOpcoes!.map((sub) => (
-                              <div
-                                key={sub.id}
-                                className="p-3 bg-brand-dark-3/80 border border-brand-dark-5 rounded-lg flex items-start justify-between gap-3 hover:border-brand-dark-5/80 transition-colors"
-                              >
-                                <div className="flex items-start gap-2.5">
-                                  <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-brand-blue/10 text-brand-blue border border-brand-blue/20 shrink-0">
-                                    {sub.numero}
-                                  </span>
-                                  <div>
-                                    <h5 className="text-xs font-bold text-white">{sub.titulo}</h5>
-                                    {sub.resposta && (
-                                      <p className="text-[11px] text-gray-400 mt-1 line-clamp-2">
-                                        {sub.resposta}
-                                      </p>
-                                    )}
-                                  </div>
-                                </div>
-
-                                <div className="flex items-center gap-1 shrink-0">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setOpcaoPaiId(opcao.id);
-                                      setSubOpcaoEmEdicao(sub);
-                                      setModalSubOpcaoAberta(true);
-                                    }}
-                                    className="p-1.5 text-gray-400 hover:text-white rounded hover:bg-brand-dark-5"
-                                    title="Editar sub-opção"
-                                  >
-                                    <Edit3 size={13} />
-                                  </button>
-
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRemoverSubOpcao(opcao.id, sub.id)}
-                                    className="p-1.5 text-gray-400 hover:text-red-400 rounded hover:bg-red-500/10"
-                                    title="Excluir sub-opção"
-                                  >
-                                    <Trash2 size={13} />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ) : (
-                          <div className="p-3 bg-brand-dark-3/40 border border-dashed border-brand-dark-5 rounded-lg text-center text-xs text-gray-500">
-                            {opcao.tipo === 'consulta_os' && (
-                              <span>Nessa opção a IA solicita o CPF, localiza as Ordens de Serviço do cliente e apresenta os serviços e status de execução <strong>sem mencionar valores ou GRU paga</strong>.</span>
-                            )}
-                            {opcao.tipo === 'agendamento_laudos' && (
-                              <span>Nessa opção a IA coleta Nome e CPF e pergunta se é Laudo Psicológico ou de Tiro (Pistola, Revólver, Carabina, Espingarda).</span>
-                            )}
-                            {opcao.tipo === 'falar_atendente' && (
-                              <span>Nessa opção a IA apresenta a lista de atendentes cadastrados para o cliente escolher nominalmente.</span>
-                            )}
-                            {opcao.tipo === 'resposta_direta' && (
-                              <span>{opcao.resposta || 'Resposta direta configurada.'}</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {opcoesMenu.map((opcao) => renderItemCascata(opcao, 1))}
             </div>
 
-            {/* Coluna 2: Preview Simulador WhatsApp */}
+            {/* Coluna 2: Preview Simulador Interativo WhatsApp */}
             <div className="lg:col-span-5">
               <div className="card p-0 border border-brand-dark-5 rounded-2xl overflow-hidden sticky top-6 shadow-xl">
                 {/* Header do Telefone WhatsApp */}
@@ -1687,79 +1789,200 @@ export function CentralInteligenciaArtificial() {
                       <h4 className="text-xs font-bold text-white">G CAC Despachante Bélico</h4>
                       <p className="text-[10px] text-emerald-400 flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        online (URA Ativa)
+                        online (URA em Cascata Ativa)
                       </p>
                     </div>
                   </div>
                   <span className="text-[10px] text-gray-400 bg-brand-dark-5 px-2 py-0.5 rounded font-mono">
-                    Prévia do Cliente
+                    Simulador URA
                   </span>
                 </div>
 
-                {/* Corpo do WhatsApp */}
-                <div className="p-4 bg-[#0b141a] min-h-[480px] space-y-3 font-sans text-xs">
-                  {/* Mensagem do Cliente */}
-                  <div className="flex justify-end">
-                    <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
-                      <p>Bom dia!</p>
-                      <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:02 ✓✓</span>
-                    </div>
-                  </div>
+                {/* Seletor de Etapas da Simulação */}
+                <div className="bg-brand-dark-4 border-b border-brand-dark-5 p-2 grid grid-cols-4 gap-1 text-[10px] font-semibold text-center">
+                  <button
+                    type="button"
+                    onClick={() => setEtapaSimulador(1)}
+                    className={`py-1.5 px-1 rounded transition-colors ${
+                      etapaSimulador === 1 ? 'bg-brand-blue text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    1. Início
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEtapaSimulador(2)}
+                    className={`py-1.5 px-1 rounded transition-colors ${
+                      etapaSimulador === 2 ? 'bg-brand-blue text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    2. Nível 2 (PF)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEtapaSimulador(3)}
+                    className={`py-1.5 px-1 rounded transition-colors ${
+                      etapaSimulador === 3 ? 'bg-brand-blue text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    3. Nível 3 (CR)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEtapaSimulador(4)}
+                    className={`py-1.5 px-1 rounded transition-colors ${
+                      etapaSimulador === 4 ? 'bg-emerald-600 text-white' : 'text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    4. Triagem
+                  </button>
+                </div>
 
-                  {/* Resposta de Boas-Vindas da IA com o Menu Dinâmico */}
-                  <div className="flex justify-start">
-                    <div className="bg-[#202c33] text-gray-100 p-3.5 rounded-xl rounded-tl-none max-w-[92%] shadow space-y-2 border border-brand-dark-5/50">
-                      <p className="font-semibold text-white">
-                        Olá, João! Tudo bem? Seja muito bem-vindo ao *G CAC Despachante Bélico* por intermédio de Guilherme Gomes! 🎯
-                      </p>
-                      <p className="text-gray-300">
-                        Digite o número das opções a seguir para continuar o atendimento:
-                      </p>
-
-                      <div className="space-y-1.5 pt-1 text-[11px] leading-relaxed">
-                        {opcoesMenu.map((op) => (
-                          <div key={op.id}>
-                            <p className="font-bold text-emerald-300">
-                              {op.numero}️⃣ *{op.titulo}*
-                            </p>
-                            {op.subOpcoes && op.subOpcoes.length > 0 && (
-                              <div className="pl-4 text-gray-300 space-y-0.5">
-                                {op.subOpcoes.map(sub => (
-                                  <p key={sub.id}>• {sub.numero}: {sub.titulo}</p>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
+                {/* Corpo do WhatsApp de acordo com a Etapa */}
+                <div className="p-4 bg-[#0b141a] min-h-[460px] space-y-3 font-sans text-xs flex flex-col justify-between">
+                  <div className="space-y-3">
+                    {/* ETAPA 1: Boas-Vindas + APENAS Opções de Nível 1 */}
+                    <div className="flex justify-end">
+                      <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                        <p>Bom dia</p>
+                        <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:00 ✓✓</span>
                       </div>
-
-                      <p className="text-gray-400 text-[10px] pt-1">
-                        Digite o número da opção desejada ou escreva sua dúvida! 📋✅
-                      </p>
-                      <span className="text-[9px] text-gray-400 block text-right mt-1">10:02</span>
                     </div>
+
+                    <div className="flex justify-start">
+                      <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                        <p className="whitespace-pre-line text-[11px] leading-relaxed">
+                          {mensagemBoasVindas.replace(/\[Nome\]/gi, 'João')}
+                        </p>
+
+                        <div className="space-y-1 pt-1 text-[11px] leading-snug">
+                          {opcoesMenu.map(op => (
+                            <div key={op.id} className="font-bold text-emerald-300">
+                              {op.numero}️⃣ {op.titulo}
+                            </div>
+                          ))}
+                        </div>
+
+                        <p className="text-gray-400 text-[10px] pt-1">
+                          Como posso te ajudar agora? 📋✅
+                        </p>
+                        <span className="text-[9px] text-gray-400 block text-right mt-0.5">10:00</span>
+                      </div>
+                    </div>
+
+                    {/* ETAPA 2: João digita 1 (Polícia Federal) -> IA abre Nível 2 */}
+                    {etapaSimulador >= 2 && (
+                      <>
+                        <div className="flex justify-end">
+                          <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                            <p>1</p>
+                            <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:01 ✓✓</span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-start">
+                          <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                            <p className="text-[11px] text-white font-semibold">
+                              Para entender melhor a sua demanda na Polícia Federal, selecione o serviço que procura:
+                            </p>
+                            <div className="space-y-1 text-[11px] text-emerald-300">
+                              <p>1 Processo de concessão de CR</p>
+                              <p>2 Processo de transferência CAC x CAC</p>
+                              <p>3 Progressão de nível</p>
+                            </div>
+                            <span className="text-[9px] text-gray-400 block text-right mt-0.5">10:01</span>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* ETAPA 3: João digita 1 (Concessão de CR) -> IA abre Nível 3 */}
+                    {etapaSimulador >= 3 && (
+                      <>
+                        <div className="flex justify-end">
+                          <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                            <p>1</p>
+                            <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:02 ✓✓</span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-start">
+                          <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                            <p className="text-[11px] text-white font-semibold">
+                              Para entender melhor a sua demanda selecione o serviço que procura:
+                            </p>
+                            <div className="space-y-1 text-[11px] text-emerald-300">
+                              <p>1 Processo de Concessão do CR apenas para CAÇA</p>
+                              <p>2 Processo de Concessão do CR apenas para TIRO DESPORTIVO</p>
+                              <p>3 Processo de Concessão do CR para CAÇA E TIRO DESPORTIVO</p>
+                            </div>
+                            <span className="text-[9px] text-gray-400 block text-right mt-0.5">10:02</span>
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* ETAPA 4: João digita 3 (Caça e Tiro) -> Resposta Final + Ficha de Triagem */}
+                    {etapaSimulador >= 4 && (
+                      <>
+                        <div className="flex justify-end">
+                          <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
+                            <p>3</p>
+                            <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:03 ✓✓</span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-start">
+                          <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                            <p className="text-[11px] text-white leading-relaxed">
+                              Perfeito! Cuidamos de todo o processo completo de Concessão de CR conjunto para Caça e Tiro Desportivo. Já irei direcionar o atendimento para nosso atendente e já iremos seguir com seu cadastro e dar andamento em seu processo! 🎯🤝
+                            </p>
+                            <span className="text-[9px] text-gray-400 block text-right mt-0.5">10:03</span>
+                          </div>
+                        </div>
+
+                        {/* Ficha de Triagem Gerada para o Escritório */}
+                        <div className="p-3 rounded-xl bg-indigo-500/15 border border-indigo-500/40 text-indigo-200 text-[11px] space-y-1.5 shadow-lg">
+                          <div className="flex items-center gap-1.5 font-bold text-white">
+                            <Tag size={13} className="text-indigo-400" />
+                            <span>Ficha de Triagem Gerada para a Equipe:</span>
+                          </div>
+                          <p className="text-gray-200">
+                            Cliente: <strong className="text-white">João</strong>
+                          </p>
+                          <p className="text-gray-200">
+                            Demanda: <strong className="text-emerald-400">Processos na Polícia Federal &gt; Concessão de CR &gt; Caça e Tiro Desportivo (Opção 1.1.3)</strong>
+                          </p>
+                          <p className="text-gray-300">
+                            Atendente Notificado: <strong className="text-white">Guilherme Gomes</strong>
+                          </p>
+                          <div className="pt-1 text-[10px] text-emerald-300 font-semibold flex items-center gap-1">
+                            <CheckCircle2 size={12} />
+                            <span>Triagem concluída: demanda mastigada sem perda de tempo!</span>
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
 
-                  {/* Simulação de Escolha de Sub-opção */}
-                  <div className="flex justify-end">
-                    <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
-                      <p>1.3</p>
-                      <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:03 ✓✓</span>
-                    </div>
-                  </div>
+                  {/* Botões de Avanço / Reset */}
+                  <div className="pt-3 border-t border-brand-dark-5 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setEtapaSimulador(1)}
+                      className="text-[11px] text-gray-400 hover:text-white flex items-center gap-1"
+                    >
+                      <RefreshCw size={11} /> Reiniciar
+                    </button>
 
-                  {/* Notificação que Aparece para a Equipe */}
-                  <div className="p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-[11px] space-y-1">
-                    <div className="flex items-center gap-1.5 font-bold text-white">
-                      <Tag size={12} className="text-indigo-400" />
-                      <span>Ficha de Triagem Gerada para sua Equipe:</span>
-                    </div>
-                    <p className="text-gray-300">
-                      Cliente: <strong>João</strong> | Demanda: <strong className="text-emerald-400">Progressão de Nível (1.3)</strong>
-                    </p>
-                    <p className="text-[10px] text-gray-400">
-                      Você já recebe o contato com a demanda mastigada, sem perder tempo!
-                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEtapaSimulador(prev => (prev < 4 ? ((prev + 1) as any) : 1))}
+                      className="btn-primary py-1 px-3 text-[11px] font-bold flex items-center gap-1 bg-brand-blue hover:bg-brand-blue/90"
+                    >
+                      <span>{etapaSimulador < 4 ? `Ver Passo ${etapaSimulador + 1}` : 'Ver Início'}</span>
+                      <ArrowRight size={12} />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2497,104 +2720,14 @@ export function CentralInteligenciaArtificial() {
         </div>
       )}
 
-      {/* ── MODAL NOVA/EDITAR OPÇÃO PRINCIPAL ────────────────────────── */}
-      {modalOpcaoAberta && opcaoEmEdicao && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="relative max-w-lg w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <ListOrdered size={16} className="text-brand-blue" />
-                {opcoesMenu.some(o => o.id === opcaoEmEdicao.id) ? 'Editar Opção do Menu' : 'Nova Opção do Menu'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpcaoAberta(false)}
-                className="text-gray-400 hover:text-white"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="col-span-1">
-                  <label className="label">Número / Dígito</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: 1"
-                    className="input font-mono font-bold text-center"
-                    value={opcaoEmEdicao.numero || ''}
-                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, numero: e.target.value })}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="label">Título do Serviço</label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Processos na Polícia Federal"
-                    className="input font-bold"
-                    value={opcaoEmEdicao.titulo || ''}
-                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, titulo: e.target.value })}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="label">Tipo de Comportamento da Opção</label>
-                <select
-                  className="input cursor-pointer"
-                  value={opcaoEmEdicao.tipo || 'sub_menu'}
-                  onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, tipo: e.target.value as any })}
-                >
-                  <option value="sub_menu">Menu em Cascata (Apresenta sub-opções como 1.1, 1.2, 1.3)</option>
-                  <option value="consulta_os">Consulta de O.S. por CPF (Verifica status sem GRU)</option>
-                  <option value="agendamento_laudos">Agendamento de Laudos (Psicológico ou Tiro)</option>
-                  <option value="falar_atendente">Falar com Atendente (Lista a equipe para escolha)</option>
-                  <option value="resposta_direta">Resposta Direta / Orientação Imediata</option>
-                </select>
-              </div>
-
-              {opcaoEmEdicao.tipo === 'resposta_direta' && (
-                <div>
-                  <label className="label">Resposta Padrão</label>
-                  <textarea
-                    placeholder="Texto que a IA enviará quando esta opção for escolhida..."
-                    className="input h-24 p-2.5 text-xs"
-                    value={opcaoEmEdicao.resposta || ''}
-                    onChange={e => setOpcaoEmEdicao({ ...opcaoEmEdicao, resposta: e.target.value })}
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="flex justify-end gap-2 pt-3 border-t border-brand-dark-5">
-              <button
-                type="button"
-                onClick={() => setModalOpcaoAberta(false)}
-                className="btn-ghost py-1.5 px-3 text-xs"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleSalvarOpcao}
-                className="btn-primary py-1.5 px-4 text-xs font-bold"
-              >
-                Salvar Opção
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── MODAL NOVA/EDITAR SUB-OPÇÃO EM CASCATA ────────────────────── */}
+      {/* ── MODAL NOVA/EDITAR OPÇÃO OU SUB-OPÇÃO EM CASCATA ────────────────────── */}
       {modalSubOpcaoAberta && subOpcaoEmEdicao && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
           <div className="relative max-w-lg w-full bg-brand-dark-3 border border-brand-dark-5 rounded-2xl overflow-hidden flex flex-col shadow-2xl p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <GitBranch size={16} className="text-brand-blue" />
-                Sub-opção em Cascata ({subOpcaoEmEdicao.numero})
+                {opcaoPaiId ? `Sub-opção em Cascata (${subOpcaoEmEdicao.numero})` : `Opção Principal do Menu (${subOpcaoEmEdicao.numero})`}
               </h3>
               <button
                 type="button"
@@ -2611,14 +2744,14 @@ export function CentralInteligenciaArtificial() {
                   <label className="label">Dígito</label>
                   <input
                     type="text"
-                    placeholder="Ex: 1.1"
+                    placeholder="Ex: 1"
                     className="input font-mono font-bold text-center"
                     value={subOpcaoEmEdicao.numero || ''}
                     onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, numero: e.target.value })}
                   />
                 </div>
                 <div className="col-span-2">
-                  <label className="label">Título da Sub-opção</label>
+                  <label className="label">Título do Serviço</label>
                   <input
                     type="text"
                     placeholder="Ex: Processo de concessão de CR"
@@ -2630,10 +2763,25 @@ export function CentralInteligenciaArtificial() {
               </div>
 
               <div>
+                <label className="label">Tipo de Comportamento</label>
+                <select
+                  className="input cursor-pointer"
+                  value={subOpcaoEmEdicao.tipo || 'resposta_direta'}
+                  onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, tipo: e.target.value as any })}
+                >
+                  <option value="sub_menu">Menu em Cascata (Permite adicionar sub-opções na próxima camada)</option>
+                  <option value="resposta_direta">Resposta Direta / Orientação Conclusiva da IA</option>
+                  <option value="consulta_os">Consulta de O.S. por CPF (Verifica status sem GRU)</option>
+                  <option value="agendamento_laudos">Agendamento de Laudos (Psicológico ou Tiro)</option>
+                  <option value="falar_atendente">Falar com Atendente Humano</option>
+                </select>
+              </div>
+
+              <div>
                 <label className="label">Instrução / Documentos / Resposta da IA</label>
                 <textarea
-                  placeholder="Instrução detalhada que a IA deve fornecer ao cliente após escolher esta sub-opção..."
-                  className="input h-32 p-2.5 text-xs leading-relaxed"
+                  placeholder="Texto conclusivo que a IA enviará ou instrução de atendimento ao selecionar este item..."
+                  className="input h-28 p-2.5 text-xs leading-relaxed"
                   value={subOpcaoEmEdicao.resposta || ''}
                   onChange={e => setSubOpcaoEmEdicao({ ...subOpcaoEmEdicao, resposta: e.target.value })}
                 />
@@ -2666,7 +2814,7 @@ export function CentralInteligenciaArtificial() {
                 onClick={handleSalvarSubOpcao}
                 className="btn-primary py-1.5 px-4 text-xs font-bold"
               >
-                Salvar Sub-opção
+                Salvar Opção
               </button>
             </div>
           </div>

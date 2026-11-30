@@ -739,24 +739,20 @@ export type StatusWhatsApp = 'desconectado' | 'conectando' | 'conectado' | 'erro
 export type RemetenteMensagemIA = 'cliente' | 'atendente' | 'ia_sugestao';
 export type StatusMensagemIA = 'enviado' | 'pendente_aprovacao' | 'aprovado' | 'descartado';
 
-export interface SubOpcaoMenuIA {
-  id: string;
-  numero: string; // Ex: "1.1", "1.2", "2.1"
-  titulo: string; // Ex: "Processo de concessão de CR"
-  resposta?: string; // Instrução/resposta padrão da IA ou checklist
-  direcionarAtendente?: boolean;
-  atendenteIdDestino?: string;
-}
-
 export interface OpcaoMenuIA {
   id: string;
-  numero: string; // Ex: "1", "2", "3", "4", "5"
-  titulo: string; // Ex: "Processos na Polícia Federal"
+  numero: string; // Ex: "1", "2", "3" (no seu respectivo nível)
+  titulo: string; // Ex: "Processos na Polícia Federal", "Processo de concessão de CR"
   tipo: 'sub_menu' | 'consulta_os' | 'agendamento_laudos' | 'falar_atendente' | 'resposta_direta';
-  resposta?: string;
-  subOpcoes?: SubOpcaoMenuIA[];
-  ativo: boolean;
+  resposta?: string; // Texto que a IA manda quando este item for folha ou mensagem de orientação
+  subOpcoes?: OpcaoMenuIA[]; // Camadas filhas recursivas (Camada 2, Camada 3, Camada 4, Camada N...)!
+  direcionarAtendente?: boolean;
+  atendenteIdDestino?: string;
+  ativo?: boolean;
 }
+
+// Mantido para compatibilidade retroativa
+export type SubOpcaoMenuIA = OpcaoMenuIA;
 
 export interface AtendenteIA {
   id: string;
@@ -774,9 +770,21 @@ export interface TriagemCliente {
   cpf?: string;
   opcaoEscolhida?: string;
   subOpcaoEscolhida?: string;
+  caminhoCompleto?: string[]; // Histórico do caminho da árvore: ["1. Processos na Polícia Federal", "1. Concessão de CR", "3. Concessão para Caça e Tiro"]
   demandaResumo: string;
   atendenteDesignado?: string;
   atualizadoEm: string;
+}
+
+export interface SessaoMenuCliente {
+  remoteJid: string;
+  clienteNome?: string;
+  cpf?: string;
+  caminhoIds: string[]; // IDs dos nós selecionados: [id_nv1, id_nv2, id_nv3]
+  caminhoTitulos: string[]; // Títulos acumulados
+  etapa: 'menu' | 'aguardando_cpf' | 'concluido';
+  atualizadoEm: string;
+  atendenteDesignado?: string;
 }
 
 export interface ConfiguracaoIA {
@@ -795,6 +803,7 @@ export interface ConfiguracaoIA {
   horarioInicio: string;
   horarioFim: string;
   diasAtendimento: string[];
+  mensagemBoasVindas?: string;
   mensagemForaExpediente: string;
   menuOpcoes?: OpcaoMenuIA[];
   atendentes?: AtendenteIA[];

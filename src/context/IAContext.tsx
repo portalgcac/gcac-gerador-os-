@@ -25,33 +25,66 @@ export const ATENDENTES_PADRAO: AtendenteIA[] = [
   }
 ];
 
+export const MENSAGEM_BOAS_VINDAS_PADRAO = `Boa noite, [Nome]! Tudo bem? Prazer falar com você! 🎯
+Aqui é o atendimento do *G CAC Despachante Bélico*.
+Para agilizarmos o seu atendimento, me manda o seu nome.
+
+Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`;
+
 export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
   {
     id: 'menu-1',
     numero: '1',
-    titulo: 'Processos na Polícia Federal',
+    titulo: 'Processos na Polícia Federal (Concessão/Renovação de CR, CRAF, Compra, Transferência de Armas e Guia de Tráfego GTE)',
     tipo: 'sub_menu',
     ativo: true,
     subOpcoes: [
       {
         id: 'sub-1-1',
-        numero: '1.1',
+        numero: '1',
         titulo: 'Processo de concessão de CR',
-        resposta: 'Excelente! Para a Concessão de novo CR (Atirador Desportivo ou Caçador), cuidamos de todo o processo do zero até a expedição do certificado na Polícia Federal.\n\nPara iniciarmos, por favor informe o seu CPF e seu Nome Completo!',
-        direcionarAtendente: true
+        tipo: 'sub_menu',
+        subOpcoes: [
+          {
+            id: 'sub-1-1-1',
+            numero: '1',
+            titulo: 'Processo de Concessão do CR apenas para CAÇA',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Cuidamos de todo o processo de Concessão do CR exclusivo para Caça (Controlador de Javali). Já irei direcionar o atendimento para nosso atendente e seguiremos com seu cadastro!',
+            direcionarAtendente: true
+          },
+          {
+            id: 'sub-1-1-2',
+            numero: '2',
+            titulo: 'Processo de Concessão do CR apenas para TIRO DESPORTIVO',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Cuidamos de todo o processo de Concessão do CR para Atirador Desportivo junto à Polícia Federal. Já irei direcionar o atendimento para nosso atendente e seguiremos com seu cadastro!',
+            direcionarAtendente: true
+          },
+          {
+            id: 'sub-1-1-3',
+            numero: '3',
+            titulo: 'Processo de Concessão do CR para CAÇA E TIRO DESPORTIVO',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Cuidamos de todo o processo completo de Concessão de CR conjunto para Caça e Tiro Desportivo. Já irei direcionar o atendimento para nosso atendente e seguiremos com seu cadastro e andamento do processo!',
+            direcionarAtendente: true
+          }
+        ]
       },
       {
         id: 'sub-1-2',
-        numero: '1.2',
+        numero: '2',
         titulo: 'Processo de transferência CAC x CAC',
-        resposta: 'Perfeito! Para a transferência de arma de fogo entre acervos ou entre atiradores/caçadores, realizamos toda a documentação, autorização de compra e emissão do novo CRAF.\n\nMe informe por favor o calibre e modelo da arma, e o seu CPF!',
+        tipo: 'resposta_direta',
+        resposta: 'Perfeito! Para a transferência de arma de fogo entre acervos ou entre atiradores/caçadores, realizamos toda a documentação, autorização e emissão do novo CRAF. Já estou direcionando para o atendente responsável dar seguimento!',
         direcionarAtendente: true
       },
       {
         id: 'sub-1-3',
-        numero: '1.3',
+        numero: '3',
         titulo: 'Progressão de nível',
-        resposta: 'Ótimo! Cuidamos de toda a comprovação de habitualidades e declarações do clube de tiro para sua progressão de nível junto à Polícia Federal.\n\nPor favor, informe seu CPF e quantas habitualidades você já possui registradas no clube!',
+        tipo: 'resposta_direta',
+        resposta: 'Ótimo! Cuidamos de toda a comprovação de habitualidades e declarações do clube de tiro para sua progressão de nível junto à Polícia Federal. Já estou direcionando para o atendente responsável dar seguimento!',
         direcionarAtendente: true
       }
     ]
@@ -59,22 +92,24 @@ export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
   {
     id: 'menu-2',
     numero: '2',
-    titulo: 'IBAMA & SIMAF',
+    titulo: 'IBAMA e SIMAF (CTF, Certificado de Regularidade e Autorização de Manejo de Javali)',
     tipo: 'sub_menu',
     ativo: true,
     subOpcoes: [
       {
         id: 'sub-2-1',
-        numero: '2.1',
+        numero: '1',
         titulo: 'Atualizar CTF IBAMA (Certificado de Regularidade)',
-        resposta: 'Com certeza! Nós fazemos toda a emissão, regularização e emissão do Certificado de Regularidade do CTF/IBAMA.\n\nPor favor, me envie seu CPF (ou número do CTF) e sua senha do GOV.BR/IBAMA para consultarmos sua situação agora!',
+        tipo: 'resposta_direta',
+        resposta: 'Com certeza! Nós fazemos toda a emissão, regularização e emissão do Certificado de Regularidade do CTF/IBAMA. Já estou direcionando seu atendimento para o nosso especialista!',
         direcionarAtendente: true
       },
       {
         id: 'sub-2-2',
-        numero: '2.2',
+        numero: '2',
         titulo: 'Renovar autorizações de manejo (SIMAF / Javali)',
-        resposta: 'Perfeito! Cuidamos do seu cadastro de controlador, emissão da declaração de manejo e inclusão das propriedades rurais com CAR e anuência no SIMAF.\n\nPor favor, me envie o seu CPF e o município das fazendas onde você realiza o controle!',
+        tipo: 'resposta_direta',
+        resposta: 'Perfeito! Cuidamos do seu cadastro de controlador, emissão da declaração de manejo e inclusão das propriedades rurais com CAR e anuência no SIMAF. Já estou direcionando para o nosso atendente dar seguimento!',
         direcionarAtendente: true
       }
     ]
@@ -82,7 +117,7 @@ export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
   {
     id: 'menu-3',
     numero: '3',
-    titulo: 'Consultar o andamento de minha ordem de serviço',
+    titulo: 'Consultar andamento da minha Ordem de Serviço (O.S.)',
     tipo: 'consulta_os',
     ativo: true,
     resposta: 'Para consultar o status atualizado da sua Ordem de Serviço em nosso sistema, por favor digite o seu CPF (somente números):'
@@ -90,18 +125,67 @@ export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
   {
     id: 'menu-4',
     numero: '4',
-    titulo: 'Agendar laudos',
-    tipo: 'agendamento_laudos',
+    titulo: 'Agendamento de Laudos (Tiro e Psicológico) & Clubes Parceiros',
+    tipo: 'sub_menu',
     ativo: true,
-    resposta: 'Com certeza! Agendamos seus laudos com profissionais credenciados junto à Polícia Federal.\n\nPor favor, informe qual laudo você precisa:\n• 4.1: Laudo de Aptidão Psicológica\n• 4.2: Laudo de Tiro (Pistola, Revólver, Carabina/Fuzil ou Espingarda)\n\nE digite seu Nome Completo e CPF:'
+    subOpcoes: [
+      {
+        id: 'sub-4-1',
+        numero: '1',
+        titulo: 'Laudo de Aptidão Psicológica (Psicólogo credenciado na PF)',
+        tipo: 'resposta_direta',
+        resposta: 'Perfeito! Agendamos sua avaliação psicológica com psicólogo credenciado na Polícia Federal. Já estou direcionando para o atendente responsável reservar sua data!',
+        direcionarAtendente: true
+      },
+      {
+        id: 'sub-4-2',
+        numero: '2',
+        titulo: 'Laudo de Aptidão Técnica de Tiro (IAT credenciado na PF)',
+        tipo: 'sub_menu',
+        subOpcoes: [
+          {
+            id: 'sub-4-2-1',
+            numero: '1',
+            titulo: 'Pistola',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Agendamento de prova de tiro para Pistola. Já estou direcionando para nosso atendente agendar sua pista no estande parceiro!',
+            direcionarAtendente: true
+          },
+          {
+            id: 'sub-4-2-2',
+            numero: '2',
+            titulo: 'Revólver',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Agendamento de prova de tiro para Revólver. Já estou direcionando para nosso atendente agendar sua pista no estande parceiro!',
+            direcionarAtendente: true
+          },
+          {
+            id: 'sub-4-2-3',
+            numero: '3',
+            titulo: 'Carabina / Rifle / Fuzil',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Agendamento de prova de tiro para Carabina/Fuzil. Já estou direcionando para nosso atendente agendar sua pista no estande parceiro!',
+            direcionarAtendente: true
+          },
+          {
+            id: 'sub-4-2-4',
+            numero: '4',
+            titulo: 'Espingarda',
+            tipo: 'resposta_direta',
+            resposta: 'Perfeito! Agendamento de prova de tiro para Espingarda. Já estou direcionando para nosso atendente agendar sua pista no estande parceiro!',
+            direcionarAtendente: true
+          }
+        ]
+      }
+    ]
   },
   {
     id: 'menu-5',
     numero: '5',
-    titulo: 'Falar com atendente',
+    titulo: 'Falar diretamente com o Guilherme (Atendente Humano)',
     tipo: 'falar_atendente',
     ativo: true,
-    resposta: 'Com qual de nossos atendentes você gostaria de falar?'
+    resposta: 'Perfeito! Estou transferindo o seu atendimento agora mesmo para o Guilherme. Ele já foi notificado e responderá aqui em instantes! 🤝'
   }
 ];
 
@@ -144,6 +228,7 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   horarioInicio: '08:00',
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
+  mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO,
   mensagemForaExpediente: 'Olá! Nosso horário de atendimento é de segunda a sexta, das 08h às 18h. Sua mensagem já está registrada e responderemos logo no início do próximo expediente!',
   menuOpcoes: MENU_OPCOES_PADRAO,
   atendentes: ATENDENTES_PADRAO
@@ -218,6 +303,12 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
           horarioInicio: data.horario_inicio || '08:00',
           horarioFim: data.horario_fim || '18:00',
           diasAtendimento: data.dias_atendimento || CONFIG_PADRAO.diasAtendimento,
+          mensagemBoasVindas: data.mensagem_boas_vindas || (() => {
+            try {
+              const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
+              return local ? JSON.parse(local).mensagemBoasVindas : MENSAGEM_BOAS_VINDAS_PADRAO;
+            } catch { return MENSAGEM_BOAS_VINDAS_PADRAO; }
+          })() || MENSAGEM_BOAS_VINDAS_PADRAO,
           mensagemForaExpediente: data.mensagem_fora_expediente || CONFIG_PADRAO.mensagemForaExpediente,
           menuOpcoes: data.menu_opcoes || (() => {
             try {
@@ -280,6 +371,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (dados.horarioFim !== undefined) payloadDB.horario_fim = dados.horarioFim;
     if (dados.diasAtendimento !== undefined) payloadDB.dias_atendimento = dados.diasAtendimento;
     if (dados.mensagemForaExpediente !== undefined) payloadDB.mensagem_fora_expediente = dados.mensagemForaExpediente;
+    if (dados.mensagemBoasVindas !== undefined) payloadDB.mensagem_boas_vindas = dados.mensagemBoasVindas;
     if (dados.menuOpcoes !== undefined) payloadDB.menu_opcoes = dados.menuOpcoes;
     if (dados.atendentes !== undefined) payloadDB.atendentes = dados.atendentes;
 
@@ -298,6 +390,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         horarioInicio: dados.horarioInicio || prev?.horarioInicio || CONFIG_PADRAO.horarioInicio,
         horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
         diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
+        mensagemBoasVindas: dados.mensagemBoasVindas || prev?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO,
         mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
         menuOpcoes: dados.menuOpcoes || prev?.menuOpcoes || MENU_OPCOES_PADRAO,
         atendentes: dados.atendentes || prev?.atendentes || ATENDENTES_PADRAO,
