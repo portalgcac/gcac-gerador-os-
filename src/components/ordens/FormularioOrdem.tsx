@@ -24,6 +24,7 @@ import {
   removerAcentos,
   gerarItensComboServico,
   buscarServicoNoCatalogo,
+  buscarServicoAutorizacaoCompraArma,
   ehServicoTransferenciaAcervo,
   extrairDataYMD,
   formatarParaISO
@@ -754,7 +755,7 @@ export function FormularioOrdem({ ordemExistente }: FormularioOrdemProps) {
   };
 
   const adicionarComboAquisicaoArma = () => {
-    const servAut = buscarServicoNoCatalogo(servicos, ['autorizacao de compra', 'aquisicao de arma']) || {
+    const servAut = buscarServicoAutorizacaoCompraArma(servicos) || {
       id: 'combo-aquisicao',
       nome: 'SOLICITAÇÃO DE AUTORIZAÇÃO DE COMPRA',
       valorPadrao: 200,

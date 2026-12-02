@@ -508,10 +508,62 @@ export function fabricantesEquivalentes(fab1?: string | null, fab2?: string | nu
 
 // ─── Inteligência Operacional: Combos e Etapas Sequenciais ──────────────────
 
+const TERMOS_COMPRA_NAO_ARMA = [
+  'prensa',
+  'prensas',
+  'recarga',
+  'insumo',
+  'insumos',
+  'municao',
+  'municoes',
+  'polvora',
+  'espoleta',
+  'espoletas',
+  'projetil',
+  'projeteis',
+  'estojo',
+  'estojos',
+  'acessorio',
+  'acessorios',
+  'equipamento',
+  'equipamentos',
+  'luneta',
+  'lunetas',
+  'mira',
+  'miras',
+  'colete',
+  'coletes',
+  'carregador',
+  'carregadores',
+  'supressor',
+  'supressores',
+  'matriz',
+  'matrizes',
+  'maquina',
+  'maquinas',
+  'peca',
+  'pecas',
+  'cano',
+  'canos',
+  'die',
+  'dies',
+];
+
 export function ehServicoAquisicaoArma(nome: string): boolean {
-  const n = removerAcentos((nome || '').toLowerCase());
+  const n = removerAcentos((nome || '').toLowerCase()).trim();
+  if (!n) return false;
+
+  // Exclui autorizações de compra de itens que não são armas de fogo (ex: prensa de recarga, insumos, munição, acessórios)
+  const tokens = normalizarChaveServico(n).split(' ');
+  const mencionaArma = tokens.includes('arma') || tokens.includes('armas');
+  const mencionaNaoArma = TERMOS_COMPRA_NAO_ARMA.some(t => tokens.includes(t));
+  if (mencionaNaoArma && !mencionaArma) {
+    return false;
+  }
+
   return (
     n.includes('aquisicao de arma') ||
+    n.includes('compra de arma') ||
     n.includes('autorizacao de compra') ||
     n.includes('autorizacao de aquisicao') ||
     n.includes('pedido de compra')
@@ -613,13 +665,60 @@ export function buscarServicoNoCatalogo(
   termosOuPredicado: string[] | ((nomeNormalizado: string, serv: ServicoConfig) => boolean)
 ): ServicoConfig | undefined {
   if (Array.isArray(termosOuPredicado)) {
-    const termosNorm = termosOuPredicado.map(t => removerAcentos(t.toLowerCase()));
-    return catalogo.find(s => {
-      const n = removerAcentos(s.nome.toLowerCase());
-      return termosNorm.some(t => n === t || n.includes(t));
-    });
+    const termosNorm = termosOuPredicado.map(t => removerAcentos(t.toLowerCase()).trim());
+    for (const termo of termosNorm) {
+      const exato = catalogo.find(s => removerAcentos(s.nome.toLowerCase()).trim() === termo);
+      if (exato) return exato;
+    }
+    for (const termo of termosNorm) {
+      const parcial = catalogo.find(s => removerAcentos(s.nome.toLowerCase()).includes(termo));
+      if (parcial) return parcial;
+    }
+    return undefined;
   }
   return catalogo.find(s => termosOuPredicado(removerAcentos(s.nome.toLowerCase()), s));
+}
+
+export function buscarServicoAutorizacaoCompraArma(
+  catalogo: ServicoConfig[]
+): ServicoConfig | undefined {
+  const candidatos = catalogo.filter(s => {
+    const n = removerAcentos((s.nome || '').toLowerCase()).trim();
+    return ehServicoAquisicaoArma(s.nome) && !n.includes('pacote');
+  });
+
+  if (candidatos.length === 0) return undefined;
+
+  const exatos = [
+    'autorizacao de compra de arma de fogo',
+    'autorizacao de compra de arma',
+    'autorizacao de aquisicao de arma de fogo',
+    'autorizacao de aquisicao de arma',
+    'autorizacao de aquisicao de arma de fogo (pedido de compra)',
+    'solicitacao de autorizacao de compra de arma de fogo',
+    'solicitacao de autorizacao de compra de arma',
+    'solicitacao de autorizacao de compra',
+    'autorizacao de compra',
+    'aquisicao de arma de fogo',
+    'aquisicao de arma',
+    'pedido de compra de arma de fogo',
+    'pedido de compra de arma',
+    'pedido de compra',
+  ];
+  for (const termo of exatos) {
+    const match = candidatos.find(
+      s => removerAcentos(s.nome.toLowerCase()).trim() === termo
+    );
+    if (match) return match;
+  }
+
+  const comArma = candidatos.find(s => {
+    const tokens = normalizarChaveServico(s.nome).split(' ');
+    return tokens.includes('arma') || tokens.includes('armas');
+  });
+  if (comArma) return comArma;
+
+  return candidatos[0];
 }
 
 export interface ItemComboGerado {
@@ -680,11 +779,13 @@ export function gerarItensComboServico(
 
   // 2. Regra Inteligente Nativa: Aquisição de Arma de Fogo / Autorização de Compra
   if (ehServicoAquisicaoArma(servicoSelecionado.nome)) {
-    const servAutCompra = buscarServicoNoCatalogo(catalogo, ['autorizacao de compra', 'autorizacao de aquisicao', 'pedido de compra']);
-    const servCraf = buscarServicoNoCatalogo(
-      catalogo,
-      n => (n.includes('solicitacao de craf') || n.includes('emissao de craf') || n.includes('apostilamento') || (n.includes('craf') && !n.includes('renovacao')))
-    );
+    const servAutCompra = buscarServicoAutorizacaoCompraArma(catalogo);
+    const servCraf =
+      buscarServicoNoCatalogo(catalogo, ['solicitacao de craf', 'emissao de craf', 'apostilamento de arma']) ||
+      buscarServicoNoCatalogo(
+        catalogo,
+        n => n.includes('craf') && !n.includes('renovacao') && !n.includes('segunda via') && !n.includes('2a via') && !n.includes('2 via')
+      );
     const servGt = buscarServicoNoCatalogo(catalogo, ['guia de trafego']);
 
     const nome1 = ehServicoAquisicaoArma(servicoSelecionado.nome) && !removerAcentos(servicoSelecionado.nome.toLowerCase()).includes('pacote')
