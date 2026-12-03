@@ -9,17 +9,20 @@ import {
   BookOpen, Database, Users, UserCheck, ListOrdered, GitBranch, ChevronRight, 
   ChevronDown, Tag, Star, Layers, MessageSquareCode, CheckSquare
 } from 'lucide-react';
-import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO, MENSAGEM_BOAS_VINDAS_PADRAO } from '../../context/IAContext';
+import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO, MENSAGEM_BOAS_VINDAS_PADRAO, MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO } from '../../context/IAContext';
 import { useAuth } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
-import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA } from '../../services/geminiService';
+import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA, formatarMensagemBoasVindas, obterSaudacaoPorHorario } from '../../services/geminiService';
 import { 
   verificarConexaoEvolution, 
   buscarConversasEvolution, 
   buscarMensagensChatEvolution, 
   enviarMensagemEvolution, 
   identificarClienteEOS, 
+  extrairCpfDeTexto,
+  formatarCpf,
+  validarCpf,
   WhatsAppChat 
 } from '../../services/evolutionService';
 import { listarTodosConhecimentos, ConhecimentoItem } from '../../services/knowledgeService';
@@ -122,8 +125,12 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   // Estado do Menu e URA WhatsApp em Cascata
   const [opcoesMenu, setOpcoesMenu] = useState<OpcaoMenuIA[]>(() => configuracao?.menuOpcoes || MENU_OPCOES_PADRAO);
   const [mensagemBoasVindas, setMensagemBoasVindas] = useState<string>(() => configuracao?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO);
+  const [mensagemBoasVindasNovoCliente, setMensagemBoasVindasNovoCliente] = useState<string>(
+    () => configuracao?.mensagemBoasVindasNovoCliente || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO
+  );
   const [salvandoBoasVindas, setSalvandoBoasVindas] = useState(false);
   const [etapaSimulador, setEtapaSimulador] = useState<1 | 2 | 3 | 4>(1);
+  const [tipoSimuladorURA, setTipoSimuladorURA] = useState<'cadastrado' | 'novo'>('cadastrado');
   const [opcaoAbertaCascade, setOpcaoAbertaCascade] = useState<Record<string, boolean>>({ 'menu-1': true, 'menu-2': true, 'sub-1-1': true, 'sub-4-2': true });
   const [modalSubOpcaoAberta, setModalSubOpcaoAberta] = useState(false);
   const [subOpcaoEmEdicao, setSubOpcaoEmEdicao] = useState<Partial<OpcaoMenuIA> | null>(null);
@@ -186,13 +193,16 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     if (configuracao?.mensagemBoasVindas) {
       setMensagemBoasVindas(configuracao.mensagemBoasVindas);
     }
-  }, [configuracao?.menuOpcoes, configuracao?.atendentes, configuracao?.mensagemBoasVindas]);
+    if (configuracao?.mensagemBoasVindasNovoCliente) {
+      setMensagemBoasVindasNovoCliente(configuracao.mensagemBoasVindasNovoCliente);
+    }
+  }, [configuracao?.menuOpcoes, configuracao?.atendentes, configuracao?.mensagemBoasVindas, configuracao?.mensagemBoasVindasNovoCliente]);
 
   const handleSalvarBoasVindas = async () => {
     try {
       setSalvandoBoasVindas(true);
-      await salvarConfiguracao({ mensagemBoasVindas });
-      alert('Mensagem de boas-vindas salva com sucesso!');
+      await salvarConfiguracao({ mensagemBoasVindas, mensagemBoasVindasNovoCliente });
+      alert('Mensagens de boas-vindas salvas com sucesso!');
     } catch (err: any) {
       alert('Erro ao salvar boas-vindas: ' + err.message);
     } finally {
@@ -216,8 +226,12 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     if (!confirm('Deseja restaurar as opções e sub-opções para o padrão oficial do escritório?')) return;
     setOpcoesMenu(MENU_OPCOES_PADRAO);
     setMensagemBoasVindas(MENSAGEM_BOAS_VINDAS_PADRAO);
+    setMensagemBoasVindasNovoCliente(MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO);
     await salvarMenuOpcoes(MENU_OPCOES_PADRAO);
-    await salvarConfiguracao({ mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO });
+    await salvarConfiguracao({
+      mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO,
+      mensagemBoasVindasNovoCliente: MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO
+    });
     alert('Menu e boas-vindas restaurados para o padrão com sucesso!');
   };
 
@@ -725,7 +739,64 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             // prossegue sem historico em caso de timeout
           }
 
-          const contexto = identificarClienteEOS(chat.remoteJid, clientes, ordens);
+          const triagemAtual = triagensPorChat[chat.remoteJid];
+          const textosCliente = [
+            ...historicoRecente.filter(h => h.remetente === 'cliente').map(h => h.texto),
+            texto
+          ];
+
+          const contexto = identificarClienteEOS(chat.remoteJid, clientes, ordens, {
+            textosConversa: textosCliente,
+            nomeInformado: triagemAtual?.clienteNome,
+            cpfInformado: triagemAtual?.cpf
+          });
+
+          // Se identificou cliente cadastrado por CPF/Nome (número diferente) ou extraiu CPF de novo contato, registra no card da conversa sem alterar banco de clientes
+          if (contexto.clienteEncontrado && contexto.numeroDiferenteDoCadastro) {
+            setTriagensPorChat(prev => {
+              const existente = prev[chat.remoteJid];
+              const novo = {
+                ...prev,
+                [chat.remoteJid]: {
+                  ...existente,
+                  remoteJid: chat.remoteJid,
+                  clienteNome: contexto.clienteEncontrado!.nome,
+                  cpf: contexto.clienteEncontrado!.cpf || contexto.cpfInformado || existente?.cpf,
+                  ehNovoCliente: false,
+                  numeroDiferenteDoCadastro: true,
+                  telefoneCadastrado: contexto.telefoneCadastrado,
+                  identificadoPor: contexto.identificadoPor,
+                  demandaResumo: existente?.demandaResumo || 'Atendimento em andamento',
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes',
+                  atualizadoEm: new Date().toISOString()
+                }
+              };
+              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              return novo;
+            });
+          } else if (!contexto.clienteEncontrado && contexto.cpfInformado) {
+            setTriagensPorChat(prev => {
+              const existente = prev[chat.remoteJid];
+              const novo = {
+                ...prev,
+                [chat.remoteJid]: {
+                  ...existente,
+                  remoteJid: chat.remoteJid,
+                  clienteNome: existente?.clienteNome || chat.pushName || 'Novo Cliente',
+                  cpf: contexto.cpfInformado,
+                  ehNovoCliente: true,
+                  numeroDiferenteDoCadastro: false,
+                  identificadoPor: null,
+                  demandaResumo: existente?.demandaResumo || 'Triagem de Novo Contato',
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes',
+                  atualizadoEm: new Date().toISOString()
+                }
+              };
+              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              return novo;
+            });
+          }
+
           const padroesFormatados = padroes
             .filter(p => p.aprovado)
             .map(p => ({ perguntaGatilho: p.perguntaGatilho, respostaPadrao: p.respostaPadrao }));
@@ -761,15 +832,22 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
           if (demandaDetectada) {
             setTriagensPorChat(prev => {
+              const existente = prev[chat.remoteJid];
               const novo = {
                 ...prev,
                 [chat.remoteJid]: {
+                  ...existente,
                   remoteJid: chat.remoteJid,
-                  clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Cliente',
+                  clienteNome: contexto.clienteEncontrado?.nome || existente?.clienteNome || chat.pushName || 'Cliente',
+                  cpf: contexto.clienteEncontrado?.cpf || contexto.cpfInformado || existente?.cpf,
+                  ehNovoCliente: !contexto.clienteEncontrado,
+                  numeroDiferenteDoCadastro: contexto.numeroDiferenteDoCadastro,
+                  telefoneCadastrado: contexto.telefoneCadastrado,
+                  identificadoPor: contexto.identificadoPor,
                   demandaResumo: demandaDetectada,
                   subOpcaoEscolhida: subDetectada,
                   atualizadoEm: new Date().toISOString(),
-                  atendenteDesignado: listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
                 }
               };
               try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
@@ -777,10 +855,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             });
           }
 
-          // Consulta dinâmica de O.S. por CPF caso cliente digite 11 dígitos (sem mencionar gru paga)
-          const cpfDigitos = texto.replace(/\D/g, '');
+          // Consulta dinâmica de O.S. por CPF caso cliente digite um CPF válido (sem mencionar GRU)
+          const cpfExtraidoMsg = extrairCpfDeTexto(texto);
+          const cpfDigitos = cpfExtraidoMsg ? cpfExtraidoMsg.replace(/\D/g, '') : texto.replace(/\D/g, '');
           let resumoOSDinamico = contexto.resumoOS;
-          if (cpfDigitos.length === 11) {
+          if (cpfDigitos.length === 11 && validarCpf(cpfDigitos)) {
             const ordensCpf = ordens.filter(o => o.cpf && o.cpf.replace(/\D/g, '') === cpfDigitos);
             if (ordensCpf.length > 0) {
               resumoOSDinamico = ordensCpf.map(os => {
@@ -790,14 +869,26 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             }
           }
 
+          const dadosLeadJaColetados = !contexto.clienteEncontrado
+            ? {
+                nome: triagemAtual?.ehNovoCliente ? triagemAtual?.clienteNome : undefined,
+                cpf: triagemAtual?.cpf || contexto.cpfInformado
+              }
+            : undefined;
+
           const resposta = await gerarRespostaAtendimento(
             geminiKey,
             {
               mensagemCliente: texto,
-              clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || '',
+              clienteNome: contexto.clienteEncontrado?.nome || dadosLeadJaColetados?.nome || chat.pushName || '',
+              clienteCadastrado: Boolean(contexto.clienteEncontrado),
+              identificadoPor: contexto.identificadoPor,
+              numeroDiferenteDoCadastro: contexto.numeroDiferenteDoCadastro,
+              dadosLeadJaColetados,
               regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${resumoOSDinamico}`,
               tomDeVoz: configuracao?.tomDeVoz,
               mensagemBoasVindas: configuracao?.mensagemBoasVindas || mensagemBoasVindas,
+              mensagemBoasVindasNovoCliente: configuracao?.mensagemBoasVindasNovoCliente || mensagemBoasVindasNovoCliente,
               padroesAprovados: padroesFormatados,
               historicoRecente,
               menuOpcoes: opcoesMenu,
@@ -808,19 +899,40 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           );
 
           if (resposta && resposta.trim()) {
-            // Se gerou ficha de triagem, salvar no estado para a equipe ver imediatamente
-            if (resposta.includes('[FICHA DE TRIAGEM]')) {
-              const matchDemanda = resposta.match(/Demanda:\s*(.+)/i);
-              const demanda = matchDemanda ? matchDemanda[1].trim() : 'Demanda Identificada';
+            const matchLead = resposta.match(/\[DADOS_NOVO_CLIENTE\]\s*Nome:\s*([^|\n]+)\|\s*CPF:\s*([^\n]+)/i);
+            const matchTriagem = resposta.includes('[FICHA DE TRIAGEM]');
+
+            if (matchLead || matchTriagem) {
+              const nomeLead = matchLead ? matchLead[1].trim() : undefined;
+              const cpfLeadRaw = matchLead ? matchLead[2].trim() : undefined;
+              const cpfLeadFormatado = cpfLeadRaw && validarCpf(cpfLeadRaw) ? formatarCpf(cpfLeadRaw) : (contexto.cpfInformado || undefined);
+
+              // Revalida com os dados recém-informados: se já for cliente cadastrado, apenas sinaliza número diferente (sem alterar banco)
+              const ctxPosResposta = identificarClienteEOS(chat.remoteJid, clientes, ordens, {
+                textosConversa: textosCliente,
+                nomeInformado: nomeLead || triagemAtual?.clienteNome,
+                cpfInformado: cpfLeadFormatado || triagemAtual?.cpf
+              });
+
+              const matchDemanda = resposta.match(/\[FICHA DE TRIAGEM\].*?Demanda:\s*(.+)/i);
+              const demanda = matchDemanda ? matchDemanda[1].trim() : undefined;
+
               setTriagensPorChat(prev => {
+                const existente = prev[chat.remoteJid];
                 const novo = {
                   ...prev,
                   [chat.remoteJid]: {
+                    ...existente,
                     remoteJid: chat.remoteJid,
-                    clienteNome: contexto.clienteEncontrado?.nome || chat.pushName || 'Cliente',
-                    demandaResumo: demanda,
+                    clienteNome: ctxPosResposta.clienteEncontrado?.nome || nomeLead || existente?.clienteNome || chat.pushName || 'Cliente',
+                    cpf: ctxPosResposta.clienteEncontrado?.cpf || cpfLeadFormatado || existente?.cpf,
+                    ehNovoCliente: !ctxPosResposta.clienteEncontrado,
+                    numeroDiferenteDoCadastro: ctxPosResposta.numeroDiferenteDoCadastro,
+                    telefoneCadastrado: ctxPosResposta.telefoneCadastrado,
+                    identificadoPor: ctxPosResposta.identificadoPor,
+                    demandaResumo: demanda || existente?.demandaResumo || (!ctxPosResposta.clienteEncontrado ? 'Novo Cliente — Dados Coletados' : 'Demanda Identificada'),
                     atualizadoEm: new Date().toISOString(),
-                    atendenteDesignado: listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                    atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
                   }
                 };
                 try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
@@ -828,8 +940,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               });
             }
 
-            // Envia ao cliente o texto limpo (removendo a tag interna de triagem)
-            const textoParaEnviar = resposta.replace(/\[FICHA DE TRIAGEM\].*$/i, '').trim();
+            // Envia ao cliente o texto limpo (removendo todas as tags internas da central)
+            const textoParaEnviar = resposta
+              .replace(/^\[(?:FICHA DE TRIAGEM|DADOS_NOVO_CLIENTE)\].*$/gim, '')
+              .replace(/\[(?:FICHA DE TRIAGEM|DADOS_NOVO_CLIENTE)\][^\n]*/gi, '')
+              .trim();
             if (textoParaEnviar) {
               await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, textoParaEnviar);
               console.log(`[Auto-Responder] Resposta automática enviada para ${chat.remoteJid}`);
@@ -842,7 +957,23 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     }, 12000); // Checa a cada 12 segundos
 
     return () => clearInterval(interval);
-  }, [configuracao?.modoOperacao, configuracao?.whatsappApiKey, chaveGemini, clientes, ordens, padroes, mensagensJaRespondidas, chatsPausados]);
+  }, [
+    configuracao?.modoOperacao,
+    configuracao?.whatsappApiKey,
+    configuracao?.mensagemBoasVindas,
+    configuracao?.mensagemBoasVindasNovoCliente,
+    chaveGemini,
+    clientes,
+    ordens,
+    padroes,
+    mensagensJaRespondidas,
+    chatsPausados,
+    triagensPorChat,
+    mensagemBoasVindas,
+    mensagemBoasVindasNovoCliente,
+    opcoesMenu,
+    listaAtendentes
+  ]);
 
   const handleSalvarModoOperacao = async (novoModo: ModoOperacaoIA) => {
     try {
@@ -926,8 +1057,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
     setGerandoSugestaoLive(true);
     try {
-      const contexto = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
-      const ultimaMensagemCliente = mensagensChatLive.filter(m => !m.fromMe).slice(-1)[0]?.texto || chatSelecionado.lastMessage?.texto || 'Olá, gostaria de informações sobre os serviços de CAC';
+      const triagemAtual = triagensPorChat[chatSelecionado.remoteJid];
+      const textosClienteLive = mensagensChatLive.filter(m => !m.fromMe).map(m => m.texto);
+      const contexto = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens, {
+        textosConversa: textosClienteLive,
+        nomeInformado: triagemAtual?.clienteNome,
+        cpfInformado: triagemAtual?.cpf
+      });
+      const ultimaMensagemCliente = textosClienteLive.slice(-1)[0] || chatSelecionado.lastMessage?.texto || 'Olá, gostaria de informações sobre os serviços de CAC';
 
       const padroesFormatados = padroes
         .filter(p => p.aprovado)
@@ -938,14 +1075,26 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         texto: m.texto
       }));
 
+      const dadosLeadJaColetados = !contexto.clienteEncontrado
+        ? {
+            nome: triagemAtual?.ehNovoCliente ? triagemAtual?.clienteNome : undefined,
+            cpf: triagemAtual?.cpf || contexto.cpfInformado
+          }
+        : undefined;
+
       const resposta = await gerarRespostaAtendimento(
         apiKey,
         {
           mensagemCliente: ultimaMensagemCliente,
-          clienteNome: contexto.clienteEncontrado?.nome || chatSelecionado.pushName || 'Amigo Atirador',
+          clienteNome: contexto.clienteEncontrado?.nome || dadosLeadJaColetados?.nome || chatSelecionado.pushName || '',
+          clienteCadastrado: Boolean(contexto.clienteEncontrado),
+          identificadoPor: contexto.identificadoPor,
+          numeroDiferenteDoCadastro: contexto.numeroDiferenteDoCadastro,
+          dadosLeadJaColetados,
           regrasNegocio: `${configuracao?.regrasNegocio || ''}\n\nINFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE:\n${contexto.resumoOS}`,
           tomDeVoz: configuracao?.tomDeVoz,
           mensagemBoasVindas: configuracao?.mensagemBoasVindas || mensagemBoasVindas,
+          mensagemBoasVindasNovoCliente: configuracao?.mensagemBoasVindasNovoCliente || mensagemBoasVindasNovoCliente,
           padroesAprovados: padroesFormatados,
           historicoRecente: historicoFormatado,
           menuOpcoes: opcoesMenu,
@@ -955,7 +1104,47 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         configuracao?.temperatura || 0.6
       );
 
-      setRespostaSugeridaLive(resposta);
+      // Processa tags internas (sem enviar ao cliente)
+      const matchLead = resposta.match(/\[DADOS_NOVO_CLIENTE\]\s*Nome:\s*([^|\n]+)\|\s*CPF:\s*([^\n]+)/i);
+      const matchDemanda = resposta.match(/\[FICHA DE TRIAGEM\].*?Demanda:\s*(.+)/i);
+      if (matchLead || matchDemanda) {
+        const nomeLead = matchLead ? matchLead[1].trim() : undefined;
+        const cpfLeadRaw = matchLead ? matchLead[2].trim() : undefined;
+        const cpfLeadFormatado = cpfLeadRaw && validarCpf(cpfLeadRaw) ? formatarCpf(cpfLeadRaw) : (contexto.cpfInformado || undefined);
+        const ctxPos = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens, {
+          textosConversa: textosClienteLive,
+          nomeInformado: nomeLead || triagemAtual?.clienteNome,
+          cpfInformado: cpfLeadFormatado || triagemAtual?.cpf
+        });
+        setTriagensPorChat(prev => {
+          const existente = prev[chatSelecionado.remoteJid];
+          const novo = {
+            ...prev,
+            [chatSelecionado.remoteJid]: {
+              ...existente,
+              remoteJid: chatSelecionado.remoteJid,
+              clienteNome: ctxPos.clienteEncontrado?.nome || nomeLead || existente?.clienteNome || chatSelecionado.pushName || 'Cliente',
+              cpf: ctxPos.clienteEncontrado?.cpf || cpfLeadFormatado || existente?.cpf,
+              ehNovoCliente: !ctxPos.clienteEncontrado,
+              numeroDiferenteDoCadastro: ctxPos.numeroDiferenteDoCadastro,
+              telefoneCadastrado: ctxPos.telefoneCadastrado,
+              identificadoPor: ctxPos.identificadoPor,
+              demandaResumo: matchDemanda?.[1]?.trim() || existente?.demandaResumo || (!ctxPos.clienteEncontrado ? 'Novo Cliente — Dados Coletados' : 'Demanda Identificada'),
+              atualizadoEm: new Date().toISOString(),
+              atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+            }
+          };
+          try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+          return novo;
+        });
+      }
+
+      const respostaLimpa = resposta
+        .replace(/^\[(?:FICHA DE TRIAGEM|DADOS_NOVO_CLIENTE)\].*$/gim, '')
+        .replace(/\[(?:FICHA DE TRIAGEM|DADOS_NOVO_CLIENTE)\][^\n]*/gi, '')
+        .trim();
+
+      setRespostaSugeridaLive(respostaLimpa);
     } catch (err: any) {
       alert(`Erro ao gerar resposta com a IA: ${err.message}`);
     } finally {
@@ -1036,15 +1225,24 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         texto: m.texto
       }));
 
+      const clienteSimuladoCadastrado = clientes.some(
+        c => c.nome.toLowerCase().trim() === clienteSimuladoNome.toLowerCase().trim()
+      );
+
       const respostaIA = await gerarRespostaAtendimento(
         apiKey,
         {
           mensagemCliente: textoUsuario,
           clienteNome: clienteSimuladoNome,
+          clienteCadastrado: clienteSimuladoCadastrado,
           regrasNegocio: configuracao?.regrasNegocio,
           tomDeVoz: configuracao?.tomDeVoz,
+          mensagemBoasVindas: configuracao?.mensagemBoasVindas || mensagemBoasVindas,
+          mensagemBoasVindasNovoCliente: configuracao?.mensagemBoasVindasNovoCliente || mensagemBoasVindasNovoCliente,
           padroesAprovados: padroesFormatados,
-          historicoRecente
+          historicoRecente,
+          menuOpcoes: opcoesMenu,
+          atendentes: listaAtendentes
         },
         modeloSelecionado,
         configuracao?.temperatura || 0.6
@@ -1515,10 +1713,15 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                   .slice(0, 50)
                   .map(chat => {
                     const selecionado = chatSelecionado?.remoteJid === chat.remoteJid;
-                    const ctx = identificarClienteEOS(chat.remoteJid, clientes, ordens);
+                    const triagemItem = triagensPorChat[chat.remoteJid];
+                    const ctx = identificarClienteEOS(chat.remoteJid, clientes, ordens, {
+                      nomeInformado: triagemItem?.clienteNome,
+                      cpfInformado: triagemItem?.cpf
+                    });
                     const temOS = ctx.ordensAtivas.length > 0;
                     const numeroLimpo = chat.remoteJid.replace(/@.*$/, '');
-                    const atendenteNome = triagensPorChat[chat.remoteJid]?.atendenteDesignado;
+                    const atendenteNome = triagemItem?.atendenteDesignado;
+                    const numeroDiferente = ctx.numeroDiferenteDoCadastro || Boolean(triagemItem?.numeroDiferenteDoCadastro);
 
                     return (
                       <button
@@ -1534,7 +1737,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                           {chat.profilePicUrl ? (
                             <img src={chat.profilePicUrl} alt="" className="w-full h-full object-cover" />
                           ) : (
-                            (chat.pushName || 'C').charAt(0).toUpperCase()
+                            (ctx.clienteEncontrado?.nome || triagemItem?.clienteNome || chat.pushName || 'C').charAt(0).toUpperCase()
                           )}
                         </div>
 
@@ -1542,7 +1745,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1">
                             <span className="text-xs font-bold text-white truncate">
-                              {ctx.clienteEncontrado?.nome || chat.pushName || numeroLimpo}
+                              {ctx.clienteEncontrado?.nome || (triagemItem?.ehNovoCliente ? triagemItem.clienteNome : '') || chat.pushName || numeroLimpo}
                             </span>
                             {chat.lastMessage?.timestamp && (
                               <span className="text-[10px] text-gray-500 shrink-0">
@@ -1566,10 +1769,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                                 ⏸️ Humano
                               </span>
                             )}
-                            {triagensPorChat[chat.remoteJid]?.demandaResumo && (
+                            {triagemItem?.demandaResumo && (
                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 shrink-0 flex items-center gap-1">
                                 <Tag size={8} />
-                                {triagensPorChat[chat.remoteJid].demandaResumo}
+                                {triagemItem.demandaResumo}
                               </span>
                             )}
                             {temOS && (
@@ -1577,9 +1780,19 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                                 OS #{ctx.ordensAtivas[0].numero || ctx.ordensAtivas[0].id.slice(0, 4)}
                               </span>
                             )}
-                            {ctx.clienteEncontrado && !temOS && (
+                            {ctx.clienteEncontrado && numeroDiferente && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                                ⚠️ Nº Diferente
+                              </span>
+                            )}
+                            {ctx.clienteEncontrado && !temOS && !numeroDiferente && (
                               <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 shrink-0">
                                 Cadastrado
+                              </span>
+                            )}
+                            {!ctx.clienteEncontrado && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-300 shrink-0">
+                                {triagemItem?.cpf ? 'Novo + CPF' : 'Novo Cliente'}
                               </span>
                             )}
                             <p className="text-[11px] text-gray-400 truncate w-full">
@@ -1598,89 +1811,150 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           <div className="lg:col-span-8 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
             {chatSelecionado ? (
               <>
-                {/* Header do Chat Selecionado */}
+                {/* Header do Chat Selecionado + Banners de Identificação */}
                 {(() => {
-                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
+                  const triagemSel = triagensPorChat[chatSelecionado.remoteJid];
+                  const textosClienteSel = mensagensChatLive.filter(m => !m.fromMe).map(m => m.texto);
+                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens, {
+                    textosConversa: textosClienteSel,
+                    nomeInformado: triagemSel?.clienteNome,
+                    cpfInformado: triagemSel?.cpf
+                  });
                   const numero = chatSelecionado.remoteJid.replace(/@.*$/, '');
+                  const numeroDiferente = ctx.numeroDiferenteDoCadastro || Boolean(triagemSel?.numeroDiferenteDoCadastro);
+                  const telefoneCadastrado = ctx.telefoneCadastrado || triagemSel?.telefoneCadastrado;
+                  const cpfNovoCliente = !ctx.clienteEncontrado ? (triagemSel?.cpf || ctx.cpfInformado) : undefined;
+                  const nomeNovoCliente = !ctx.clienteEncontrado ? (triagemSel?.ehNovoCliente ? triagemSel?.clienteNome : undefined) : undefined;
+
                   return (
-                    <div className="p-3.5 bg-brand-dark-4 border-b border-brand-dark-5 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/30">
-                          {chatSelecionado.profilePicUrl ? (
-                            <img src={chatSelecionado.profilePicUrl} alt="" className="w-full h-full rounded-full object-cover" />
-                          ) : (
-                            <User size={18} />
-                          )}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-white">
-                              {ctx.clienteEncontrado?.nome || chatSelecionado.pushName || numero}
-                            </span>
-                            {ctx.clienteEncontrado ? (
-                              <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-mono">
-                                Cliente Cadastrado
-                              </span>
+                    <>
+                      <div className="p-3.5 bg-brand-dark-4 border-b border-brand-dark-5 flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold border border-emerald-500/30">
+                            {chatSelecionado.profilePicUrl ? (
+                              <img src={chatSelecionado.profilePicUrl} alt="" className="w-full h-full rounded-full object-cover" />
                             ) : (
-                              <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-2 py-0.5 rounded-full font-mono">
-                                Novo Contato (Lead)
-                              </span>
+                              <User size={18} />
                             )}
                           </div>
-                          <span className="text-xs text-gray-400 font-mono flex items-center gap-1.5 mt-0.5">
-                            <Phone size={11} className="text-gray-500" />
-                            {numero}
+                          <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-white">
+                                {ctx.clienteEncontrado?.nome || nomeNovoCliente || chatSelecionado.pushName || numero}
+                              </span>
+                              {ctx.clienteEncontrado ? (
+                                <>
+                                  <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-mono">
+                                    Cliente Cadastrado
+                                    {ctx.identificadoPor === 'telefone' ? ' (Telefone)' : ctx.identificadoPor === 'cpf' ? ' (via CPF)' : ctx.identificadoPor === 'nome' ? ' (via Nome)' : ''}
+                                  </span>
+                                  {numeroDiferente && (
+                                    <span className="text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full font-bold">
+                                      ⚠️ Número Diferente do Cadastro
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-[10px] bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-full font-mono font-bold">
+                                  Novo Cliente (Não Cadastrado)
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-gray-400 font-mono flex items-center gap-1.5 mt-0.5">
+                              <Phone size={11} className="text-gray-500" />
+                              {numero}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          {/* Seletor e Transferência de Atendente */}
+                          <div className="flex items-center gap-1.5 bg-brand-dark-3 px-2.5 py-1 rounded-lg border border-brand-dark-5">
+                            <UserCheck size={13} className="text-brand-blue shrink-0" />
+                            <span className="text-[10px] text-gray-400 font-bold uppercase hidden sm:inline">Atendente:</span>
+                            <select
+                              value={triagemSel?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'}
+                              onChange={e => handleAtribuirAtendente(chatSelecionado.remoteJid, e.target.value)}
+                              className="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer"
+                              title="Selecione para transferir este cliente para outro atendente"
+                            >
+                              {listaAtendentes.map(at => (
+                                <option key={at.id} value={at.nome} className="bg-brand-dark-3 text-white">
+                                  👤 {at.nome} ({at.setor})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {chatsPausados.has(chatSelecionado.remoteJid) ? (
+                            <button
+                              type="button"
+                              onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
+                              className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 transition-all flex items-center gap-1 cursor-pointer"
+                              title="A IA está pausada para este contato (Atendimento Humano em curso). Clique para reativar."
+                            >
+                              <span>⏸️ IA Pausada (Humano)</span>
+                              <span className="text-white underline ml-1">Reativar IA</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
+                              className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-all flex items-center gap-1 cursor-pointer"
+                              title="A IA está respondendo este contato. Clique para assumir o atendimento manualmente."
+                            >
+                              <Bot size={12} />
+                              <span>IA Ativa</span>
+                              <span className="text-gray-400 text-[9px] ml-1">(Pausar)</span>
+                            </button>
+                          )}
+                          <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
+                            <CheckCircle2 size={12} />
+                            WhatsApp Conectado
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2">
-                        {/* Seletor e Transferência de Atendente */}
-                        <div className="flex items-center gap-1.5 bg-brand-dark-3 px-2.5 py-1 rounded-lg border border-brand-dark-5">
-                          <UserCheck size={13} className="text-brand-blue shrink-0" />
-                          <span className="text-[10px] text-gray-400 font-bold uppercase hidden sm:inline">Atendente:</span>
-                          <select
-                            value={triagensPorChat[chatSelecionado.remoteJid]?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'}
-                            onChange={e => handleAtribuirAtendente(chatSelecionado.remoteJid, e.target.value)}
-                            className="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer"
-                            title="Selecione para transferir este cliente para outro atendente"
-                          >
-                            {listaAtendentes.map(at => (
-                              <option key={at.id} value={at.nome} className="bg-brand-dark-3 text-white">
-                                👤 {at.nome} ({at.setor})
-                              </option>
-                            ))}
-                          </select>
+                      {/* Aviso de Cliente Cadastrado entrando em contato por NÚMERO DIFERENTE (não atualiza automaticamente) */}
+                      {ctx.clienteEncontrado && numeroDiferente && (
+                        <div className="px-3.5 py-2.5 bg-amber-500/15 border-b border-amber-500/30 flex items-start gap-2.5 text-xs">
+                          <AlertCircle size={16} className="text-amber-400 shrink-0 mt-0.5" />
+                          <div className="space-y-0.5">
+                            <p className="font-bold text-amber-300">
+                              Cliente já cadastrado chamando de um número diferente!
+                            </p>
+                            <p className="text-[11px] text-amber-100/90">
+                              Identificado via <strong className="text-white">{ctx.identificadoPor === 'cpf' ? 'CPF' : 'Nome Completo'}</strong> ({ctx.clienteEncontrado.nome}
+                              {ctx.clienteEncontrado.cpf ? ` • CPF: ${ctx.clienteEncontrado.cpf}` : ''}).{' '}
+                              Telefone no cadastro: <strong className="text-white font-mono">{telefoneCadastrado || 'Não informado'}</strong>{' '}
+                              | WhatsApp atual: <strong className="text-white font-mono">{numero}</strong>.{' '}
+                              <span className="text-amber-200/80">Cadastro não foi alterado — confirme com o cliente se deseja atualizar o telefone.</span>
+                            </p>
+                          </div>
                         </div>
+                      )}
 
-                        {chatsPausados.has(chatSelecionado.remoteJid) ? (
-                          <button
-                            type="button"
-                            onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
-                            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 transition-all flex items-center gap-1 cursor-pointer"
-                            title="A IA está pausada para este contato (Atendimento Humano em curso). Clique para reativar."
-                          >
-                            <span>⏸️ IA Pausada (Humano)</span>
-                            <span className="text-white underline ml-1">Reativar IA</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => alternarPausaChat(chatSelecionado.remoteJid)}
-                            className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/25 transition-all flex items-center gap-1 cursor-pointer"
-                            title="A IA está respondendo este contato. Clique para assumir o atendimento manualmente."
-                          >
-                            <Bot size={12} />
-                            <span>IA Ativa</span>
-                            <span className="text-gray-400 text-[9px] ml-1">(Pausar)</span>
-                          </button>
-                        )}
-                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                          <CheckCircle2 size={12} />
-                          WhatsApp Conectado
-                        </span>
-                      </div>
-                    </div>
+                      {/* Card Informativo de Novo Cliente (Sem Cadastro no Sistema — Apenas Exibição na Central) */}
+                      {!ctx.clienteEncontrado && (nomeNovoCliente || cpfNovoCliente) && (
+                        <div className="px-3.5 py-2.5 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-3 text-xs flex-wrap">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                              🆕 Novo Cliente
+                            </span>
+                            <span className="text-gray-200">
+                              Nome Completo: <strong className="text-white">{nomeNovoCliente || 'Aguardando confirmação'}</strong>
+                            </span>
+                            <span className="text-gray-500">|</span>
+                            <span className="text-gray-200">
+                              CPF: <strong className="text-white font-mono">{cpfNovoCliente || 'Aguardando CPF'}</strong>
+                            </span>
+                          </div>
+                          <span className="text-[10px] text-amber-300/80 font-mono">
+                            Não registrado no banco (apenas triagem)
+                          </span>
+                        </div>
+                      )}
+                    </>
                   );
                 })()}
 
@@ -1692,7 +1966,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                         🎯
                       </div>
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[10px] uppercase font-bold text-gray-400">Demanda Identificada:</span>
                           <span className="font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded text-xs border border-emerald-500/20">
                             {triagensPorChat[chatSelecionado.remoteJid].demandaResumo}
@@ -1719,7 +1993,13 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
                 {/* Banner de Contexto de O.S. (Inteligência do Portal G CAC) */}
                 {(() => {
-                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens);
+                  const triagemSel = triagensPorChat[chatSelecionado.remoteJid];
+                  const textosClienteSel = mensagensChatLive.filter(m => !m.fromMe).map(m => m.texto);
+                  const ctx = identificarClienteEOS(chatSelecionado.remoteJid, clientes, ordens, {
+                    textosConversa: textosClienteSel,
+                    nomeInformado: triagemSel?.clienteNome,
+                    cpfInformado: triagemSel?.cpf
+                  });
                   return (
                     <div className="p-3 bg-brand-dark-4/70 border-b border-brand-dark-5 flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-2">
@@ -1736,7 +2016,9 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                           ) : ctx.clienteEncontrado ? (
                             <span className="text-gray-400">Cliente cadastrado no banco, sem Ordens de Serviço em andamento.</span>
                           ) : (
-                            <span className="text-amber-400/90 font-medium">Novo cliente (sem cadastro) — A IA fornecerá o checklist oficial de documentos da Polícia Federal.</span>
+                            <span className="text-amber-400/90 font-medium">
+                              Novo cliente (sem cadastro) — A IA solicita Nome Completo e CPF na apresentação inicial para exibição na central.
+                            </span>
                           )}
                         </span>
                       </div>
@@ -1900,35 +2182,70 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             </div>
           </div>
 
-          {/* Card Mensagem de Boas-Vindas Editável */}
-          <div className="bg-brand-dark-4 p-5 rounded-2xl border border-brand-dark-5 space-y-3">
+          {/* Card Mensagens de Boas-Vindas Editáveis (Cliente Cadastrado vs. Novo Contato) */}
+          <div className="bg-brand-dark-4 p-5 rounded-2xl border border-brand-dark-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <h4 className="text-sm font-bold text-white flex items-center gap-2 flex-wrap">
                   <MessageSquare size={16} className="text-brand-blue" />
-                  Mensagem de Boas-Vindas e Acolhimento Inicial (WhatsApp)
+                  Mensagens de Boas-Vindas e Acolhimento Inicial (WhatsApp)
+                  <span className="text-[10px] font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+                    <Clock size={10} className="inline mr-1" />
+                    Agora: {obterSaudacaoPorHorario()} (Brasília)
+                  </span>
                 </h4>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  Esta mensagem é disparada pela IA na primeira interação do cliente, antes da seleção das opções. A tag <code className="text-brand-blue font-bold">[Nome]</code> é substituída pelo nome do contato.
+                <p className="text-xs text-gray-400 mt-1">
+                  A tag <code className="text-emerald-400 font-bold">[Saudação]</code> alterna automaticamente entre <strong>Bom dia</strong> (05h–12h), <strong>Boa tarde</strong> (12h–18h) e <strong>Boa noite</strong> (18h–05h). A tag <code className="text-brand-blue font-bold">[Nome]</code> usa o nome cadastrado do cliente.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleSalvarBoasVindas}
                 disabled={salvandoBoasVindas}
-                className="btn-primary py-1.5 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto bg-brand-blue hover:bg-brand-blue/90"
+                className="btn-primary py-1.5 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto bg-brand-blue hover:bg-brand-blue/90 shrink-0"
               >
                 {salvandoBoasVindas ? <RefreshCw size={13} className="animate-spin" /> : <Check size={13} />}
                 Salvar Boas-Vindas
               </button>
             </div>
-            <textarea
-              value={mensagemBoasVindas}
-              onChange={e => setMensagemBoasVindas(e.target.value)}
-              rows={4}
-              className="input text-xs font-mono leading-relaxed p-3.5 bg-brand-dark-3/80 border-brand-dark-5 rounded-xl w-full"
-              placeholder="Digite a mensagem de boas-vindas do escritório..."
-            />
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              {/* 1. Cliente Já Cadastrado */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                    <UserCheck size={13} />
+                    1. Cliente Já Cadastrado (reconhecido pelo telefone)
+                  </label>
+                  <span className="text-[10px] text-gray-400">Vai direto ao menu sem pedir CPF</span>
+                </div>
+                <textarea
+                  value={mensagemBoasVindas}
+                  onChange={e => setMensagemBoasVindas(e.target.value)}
+                  rows={5}
+                  className="input text-xs font-mono leading-relaxed p-3.5 bg-brand-dark-3/80 border-emerald-500/30 rounded-xl w-full"
+                  placeholder="[Saudação], [Nome]! Tudo bem?..."
+                />
+              </div>
+
+              {/* 2. Novo Contato / Não Cadastrado */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                    <User size={13} />
+                    2. Novo Contato (não encontrado no sistema)
+                  </label>
+                  <span className="text-[10px] text-gray-400">Solicita Nome Completo + CPF</span>
+                </div>
+                <textarea
+                  value={mensagemBoasVindasNovoCliente}
+                  onChange={e => setMensagemBoasVindasNovoCliente(e.target.value)}
+                  rows={5}
+                  className="input text-xs font-mono leading-relaxed p-3.5 bg-brand-dark-3/80 border-amber-500/30 rounded-xl w-full"
+                  placeholder="[Saudação]! Tudo bem?... Por favor informe seu Nome Completo e CPF..."
+                />
+              </div>
+            </div>
           </div>
 
           {/* Grid Principal: 7 colunas Árvore de Opções + 5 colunas Simulador WhatsApp */}
@@ -1963,6 +2280,35 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                   <span className="text-[10px] text-gray-400 bg-brand-dark-5 px-2 py-0.5 rounded font-mono">
                     Simulador URA
                   </span>
+                </div>
+
+                {/* Seletor de Perfil do Contato no Simulador */}
+                <div className="bg-brand-dark-3 border-b border-brand-dark-5 p-2 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-gray-400 font-semibold pl-1">Simular perfil:</span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setTipoSimuladorURA('cadastrado')}
+                      className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                        tipoSimuladorURA === 'cadastrado'
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-brand-dark-4 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      Cliente Cadastrado
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTipoSimuladorURA('novo')}
+                      className={`px-2 py-1 rounded text-[10px] font-bold transition-colors ${
+                        tipoSimuladorURA === 'novo'
+                          ? 'bg-amber-600 text-white'
+                          : 'bg-brand-dark-4 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      Novo Contato (Lead)
+                    </button>
+                  </div>
                 </div>
 
                 {/* Seletor de Etapas da Simulação */}
@@ -2011,31 +2357,77 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                     {/* ETAPA 1: Boas-Vindas + APENAS Opções de Nível 1 */}
                     <div className="flex justify-end">
                       <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[75%] shadow">
-                        <p>Bom dia</p>
-                        <span className="text-[9px] text-gray-300 block text-right mt-0.5">10:00 ✓✓</span>
+                        <p>{obterSaudacaoPorHorario()}</p>
+                        <span className="text-[9px] text-gray-300 block text-right mt-0.5">
+                          {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} ✓✓
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex justify-start">
-                      <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
-                        <p className="whitespace-pre-line text-[11px] leading-relaxed">
-                          {mensagemBoasVindas.replace(/\[Nome\]/gi, 'João')}
-                        </p>
-
-                        <div className="space-y-1 pt-1 text-[11px] leading-snug">
-                          {opcoesMenu.map(op => (
-                            <div key={op.id} className="font-bold text-emerald-300">
-                              {op.numero}️⃣ {op.titulo}
-                            </div>
-                          ))}
+                    {tipoSimuladorURA === 'novo' ? (
+                      <>
+                        <div className="flex justify-start">
+                          <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-amber-500/30">
+                            <p className="whitespace-pre-line text-[11px] leading-relaxed">
+                              {formatarMensagemBoasVindas(mensagemBoasVindasNovoCliente, '')}
+                            </p>
+                            <span className="text-[9px] text-gray-400 block text-right mt-0.5">
+                              {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
                         </div>
 
-                        <p className="text-gray-400 text-[10px] pt-1">
-                          Como posso te ajudar agora? 📋✅
-                        </p>
-                        <span className="text-[9px] text-gray-400 block text-right mt-0.5">10:00</span>
+                        <div className="flex justify-end">
+                          <div className="bg-[#005c4b] text-white px-3 py-1.5 rounded-xl rounded-tr-none max-w-[85%] shadow">
+                            <p>João Carlos da Silva - CPF 123.456.789-00</p>
+                            <span className="text-[9px] text-gray-300 block text-right mt-0.5">✓✓</span>
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-[10px] space-y-1">
+                          <p className="font-bold text-amber-300">🆕 Card exibido na Central de Chat (sem salvar no banco):</p>
+                          <p>Novo Cliente • Nome: <strong className="text-white">João Carlos da Silva</strong> • CPF: <strong className="text-white font-mono">123.456.789-00</strong></p>
+                        </div>
+
+                        <div className="flex justify-start">
+                          <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                            <p className="text-[11px] leading-relaxed">
+                              Obrigado, João! Como podemos te auxiliar hoje? Escolha uma das opções abaixo:
+                            </p>
+                            <div className="space-y-1 pt-1 text-[11px] leading-snug">
+                              {opcoesMenu.map(op => (
+                                <div key={op.id} className="font-bold text-emerald-300">
+                                  {op.numero}️⃣ {op.titulo}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-start">
+                        <div className="bg-[#202c33] text-gray-100 p-3 rounded-xl rounded-tl-none max-w-[94%] shadow space-y-2 border border-brand-dark-5/50">
+                          <p className="whitespace-pre-line text-[11px] leading-relaxed">
+                            {formatarMensagemBoasVindas(mensagemBoasVindas, 'João')}
+                          </p>
+
+                          <div className="space-y-1 pt-1 text-[11px] leading-snug">
+                            {opcoesMenu.map(op => (
+                              <div key={op.id} className="font-bold text-emerald-300">
+                                {op.numero}️⃣ {op.titulo}
+                              </div>
+                            ))}
+                          </div>
+
+                          <p className="text-gray-400 text-[10px] pt-1">
+                            Como posso te ajudar agora? 📋✅
+                          </p>
+                          <span className="text-[9px] text-gray-400 block text-right mt-0.5">
+                            {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* ETAPA 2: João digita 1 (Polícia Federal) -> IA abre Nível 2 */}
                     {etapaSimulador >= 2 && (

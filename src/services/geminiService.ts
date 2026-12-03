@@ -6,10 +6,15 @@ export interface ContextoAtendimentoIA {
   mensagemCliente: string;
   clienteNome?: string;
   clienteTelefone?: string;
+  clienteCadastrado?: boolean;
+  identificadoPor?: 'telefone' | 'cpf' | 'nome' | null;
+  numeroDiferenteDoCadastro?: boolean;
+  dadosLeadJaColetados?: { nome?: string; cpf?: string };
   servicosEmAndamento?: string[];
   regrasNegocio?: string;
   tomDeVoz?: string;
   mensagemBoasVindas?: string;
+  mensagemBoasVindasNovoCliente?: string;
   padroesAprovados?: Array<{ perguntaGatilho: string; respostaPadrao: string }>;
   historicoRecente?: Array<{ remetente: 'cliente' | 'atendente'; texto: string }>;
   menuOpcoes?: Array<{
@@ -18,6 +23,8 @@ export interface ContextoAtendimentoIA {
     titulo: string;
     tipo?: string;
     resposta?: string;
+    direcionarAtendente?: boolean;
+    ativo?: boolean;
     subOpcoes?: any[];
   }>;
   atendentes?: Array<{
@@ -26,6 +33,116 @@ export interface ContextoAtendimentoIA {
     setor: string;
     padrao?: boolean;
   }>;
+}
+
+/**
+ * Retorna a saudação correta conforme o horário oficial de Brasília (America/Sao_Paulo):
+ * 05h00–11h59: Bom dia | 12h00–17h59: Boa tarde | 18h00–04h59: Boa noite
+ */
+export function obterSaudacaoPorHorario(data: Date = new Date()): 'Bom dia' | 'Boa tarde' | 'Boa noite' {
+  try {
+    const horaStr = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: '2-digit',
+      hour12: false
+    }).format(data);
+    const hora = parseInt(horaStr, 10);
+    if (!Number.isNaN(hora)) {
+      if (hora >= 5 && hora < 12) return 'Bom dia';
+      if (hora >= 12 && hora < 18) return 'Boa tarde';
+      return 'Boa noite';
+    }
+  } catch {
+    // Fallback para hora local caso Intl falhe
+  }
+  const h = data.getHours();
+  if (h >= 5 && h < 12) return 'Bom dia';
+  if (h >= 12 && h < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
+
+export function obterHorarioBrasiliaFormatado(data: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(data);
+  } catch {
+    return data.toLocaleString('pt-BR');
+  }
+}
+
+/**
+ * Formata uma mensagem de boas-vindas substituindo [Saudação], [Nome]
+ * e ajustando automaticamente qualquer "Bom dia / Boa tarde / Boa noite" fixo no início.
+ */
+export function formatarMensagemBoasVindas(
+  template: string,
+  clienteNome?: string,
+  data: Date = new Date()
+): string {
+  const saudacao = obterSaudacaoPorHorario(data);
+  const nomeLimpo = (clienteNome || '').trim();
+  const primeiroNome = nomeLimpo ? nomeLimpo.split(/\s+/)[0] : '';
+
+  let resultado = (template || '').trim();
+
+  // Substitui tag explícita [Saudação] / [Saudacao]
+  if (/\[sauda[çc][ãa]o\]/i.test(resultado)) {
+    resultado = resultado.replace(/\[sauda[çc][ãa]o\]/gi, saudacao);
+  } else {
+    // Camada de segurança: se começar com saudação fixa, atualiza automaticamente pelo horário atual
+    resultado = resultado.replace(/^(bom\s+dia|boa\s+tarde|boa\s+noite)\b/i, saudacao);
+  }
+
+  // Substitui [Nome] pelo primeiro nome cadastrado (ou remove ", [Nome]" se não houver nome)
+  if (primeiroNome) {
+    resultado = resultado.replace(/\[nome\]/gi, primeiroNome);
+  } else {
+    resultado = resultado
+      .replace(/,\s*\[nome\]/gi, '')
+      .replace(/\[nome\]/gi, 'Atirador');
+  }
+
+  return resultado;
+}
+
+function formatarArvoreMenuParaPrompt(
+  opcoes: NonNullable<ContextoAtendimentoIA['menuOpcoes']>,
+  nivel: number = 1,
+  prefixoNumero: string = ''
+): string {
+  const indent = '  '.repeat(nivel - 1);
+  return opcoes
+    .filter(op => op.ativo !== false)
+    .map(op => {
+      const codigo = prefixoNumero ? `${prefixoNumero}.${op.numero}` : op.numero;
+      const temFilhos = Array.isArray(op.subOpcoes) && op.subOpcoes.length > 0;
+      const tipoLabel = temFilhos
+        ? 'SUB-MENU (abre próxima camada; NÃO gerar ficha ainda)'
+        : op.tipo === 'consulta_os'
+          ? 'CONSULTA DE O.S.'
+          : op.tipo === 'falar_atendente'
+            ? 'DIRECIONAR ATENDENTE HUMANO (GERAR FICHA DE TRIAGEM)'
+            : op.direcionarAtendente !== false
+              ? 'OPÇÃO FINAL (GERAR FICHA DE TRIAGEM)'
+              : 'RESPOSTA INFORMATIVA (sem ficha de triagem)';
+
+      let linha = `${indent}- [Camada ${nivel} | Opção ${op.numero} (caminho ${codigo})] ${op.titulo} — Tipo: ${tipoLabel}`;
+      if (op.resposta && op.resposta.trim()) {
+        linha += `\n${indent}  Resposta/Instrução cadastrada: "${op.resposta.trim()}"`;
+      }
+      if (temFilhos) {
+        linha += `\n${formatarArvoreMenuParaPrompt(op.subOpcoes!, nivel + 1, codigo)}`;
+      }
+      return linha;
+    })
+    .join('\n');
 }
 
 export interface PadraoDetectadoIA {
@@ -229,9 +346,66 @@ export async function gerarRespostaAtendimento(
 
   const cleanKey = apiKey.trim();
 
+  const agora = new Date();
+  const saudacaoAtual = obterSaudacaoPorHorario(agora);
+  const horarioBrasilia = obterHorarioBrasiliaFormatado(agora);
+
+  const ehClienteCadastrado = contexto.clienteCadastrado === true;
+  const nomeParaSaudacao = ehClienteCadastrado
+    ? (contexto.clienteNome || '')
+    : (contexto.dadosLeadJaColetados?.nome || '');
+
+  const boasVindasCadastradoPadrao = `[Saudação], [Nome]! Tudo bem? Prazer falar com você novamente! 🎯
+Aqui é o atendimento do *G CAC Despachante Bélico*.
+
+Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`;
+
+  const boasVindasNovoClientePadrao = `[Saudação]! Tudo bem? Prazer falar com você! 🎯
+Aqui é o atendimento do *G CAC Despachante Bélico*.
+
+Identificamos que este número ainda não está cadastrado em nosso sistema. Para agilizarmos o seu atendimento, por favor me informe:
+• Seu *Nome Completo*
+• Seu *CPF*`;
+
+  const textoBoasVindasCadastrado = formatarMensagemBoasVindas(
+    contexto.mensagemBoasVindas || boasVindasCadastradoPadrao,
+    nomeParaSaudacao,
+    agora
+  );
+
+  const textoBoasVindasNovoCliente = formatarMensagemBoasVindas(
+    contexto.mensagemBoasVindasNovoCliente || boasVindasNovoClientePadrao,
+    '',
+    agora
+  );
+
+  const menuNivel1Texto = contexto.menuOpcoes && contexto.menuOpcoes.length > 0
+    ? contexto.menuOpcoes.filter(op => op.ativo !== false).map(op => `${op.numero}️⃣ *${op.titulo}*`).join('\n')
+    : `1️⃣ *Processos na Polícia Federal (Concessão/Renovação de CR, CRAF, Compra, Transferência de Armas e Guia de Tráfego GTE)*
+2️⃣ *IBAMA e SIMAF (CTF, Certificado de Regularidade e Autorização de Manejo de Javali)*
+3️⃣ *Consultar andamento da minha Ordem de Serviço (O.S.)*
+4️⃣ *Agendamento de Laudos (Tiro e Psicológico) & Clubes Parceiros*
+5️⃣ *Falar diretamente com o Guilherme (Atendente Humano)*`;
+
+  const arvoreCompletaURA = contexto.menuOpcoes && contexto.menuOpcoes.length > 0
+    ? formatarArvoreMenuParaPrompt(contexto.menuOpcoes)
+    : '';
+
+  const leadJaInformouDados = Boolean(contexto.dadosLeadJaColetados?.nome && contexto.dadosLeadJaColetados?.cpf);
+
   // Montagem do System Prompt Especializado para Despachante Bélico
   let systemInstruction = `Você é o Copiloto de Atendimento e Especialista em Legislação Bélica, CAC, IBAMA e Manejo do escritório "G CAC Despachante Bélico" (liderado pelo despachante Guilherme Gomes).
 Sua missão é atender clientes no WhatsApp (atiradores desportivos, caçadores e colecionadores) com máxima clareza, SIMPLICIDADE, PRESTEZA E OBJETIVIDADE.
+
+DATA E HORÁRIO ATUAL (OBRIGATÓRIO RESPEITAR):
+- Agora em Brasília: ${horarioBrasilia}
+- Saudação obrigatória para este horário: "${saudacaoAtual}"
+- NUNCA use "Boa noite" durante a manhã/tarde, nem "Bom dia" à tarde/noite. Use SEMPRE "${saudacaoAtual}"!
+
+STATUS DE IDENTIFICAÇÃO DESTE CONTATO NO SISTEMA INTERNO:
+- Situação: ${ehClienteCadastrado
+    ? `CLIENTE JÁ CADASTRADO no sistema (${contexto.clienteNome || 'Identificado'})${contexto.numeroDiferenteDoCadastro ? ' — ATENÇÃO: entrando em contato por um número de WhatsApp diferente do cadastrado.' : ' — reconhecido automaticamente pelo número de telefone.'}`
+    : `NOVO CONTATO / NÃO CADASTRADO NO SISTEMA (Lead).${leadJaInformouDados ? ` Dados já informados na conversa: Nome: ${contexto.dadosLeadJaColetados?.nome} | CPF: ${contexto.dadosLeadJaColetados?.cpf}.` : ' Ainda NÃO informou Nome Completo e CPF.'}`}
 
 REGRA DE OURO ABSOLUTA:
 - NUNCA, SOB NENHUMA HIPÓTESE, USE A PALAVRA "SINARM", "(SINARM)" OU "SINARM-CAC"!
@@ -262,54 +436,49 @@ ESCOPO DE ATUAÇÃO DO ESCRITÓRIO (O QUE NÓS FAZEMOS COM TOTAL MAESTRIA):
 
 FLUXO CONVERSACIONAL E TRIAGEM INTELIGENTE EM CASCATA (N-CAMADAS):
 A) PRIMEIRA MENSAGEM OU SAUDAÇÃO INICIAL (ex: "olá", "boa tarde", "bom dia", "estou com dúvidas", "consegue me ajudar?", "opa"):
-   - Utilize a seguinte mensagem padrão de boas-vindas do escritório (ou personalizada):
-     ${contexto.mensagemBoasVindas ? contexto.mensagemBoasVindas.replace(/\[Nome\]/gi, contexto.clienteNome || 'Atirador') : `"Boa noite, ${contexto.clienteNome || 'amigo atirador'}! Tudo bem? Prazer falar com você! 🎯
-Aqui é o atendimento do *G CAC Despachante Bélico*.
-Para agilizarmos o seu atendimento, me manda o seu nome.
+${ehClienteCadastrado
+    ? `   - COMO ESTE CLIENTE JÁ ESTÁ CADASTRADO E FOI RECONHECIDO NO SISTEMA, NÃO peça nome completo nem CPF!
+   - Utilize exatamente a mensagem de boas-vindas de CLIENTE CADASTRADO abaixo (respeitando "${saudacaoAtual}"):
+${textoBoasVindasCadastrado}
 
-Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`}
+   - Em seguida, APRESENTE EXCLUSIVAMENTE AS OPÇÕES DO NÍVEL PRINCIPAL (NÍVEL 1) - NUNCA EXIBA SUB-OPÇÕES NA PRIMEIRA MENSAGEM:
+${menuNivel1Texto}
 
-   - APRESENTE EXCLUSIVAMENTE AS OPÇÕES DO NÍVEL PRINCIPAL (NÍVEL 1) - NUNCA EXIBA SUB-OPÇÕES NA PRIMEIRA MENSAGEM:
-${contexto.menuOpcoes && contexto.menuOpcoes.length > 0 ? contexto.menuOpcoes.map(op => `${op.numero}️⃣ *${op.titulo}*`).join('\n') : `1️⃣ *Processos na Polícia Federal (Concessão/Renovação de CR, CRAF, Compra, Transferência de Armas e Guia de Tráfego GTE)*
-2️⃣ *IBAMA e SIMAF (CTF, Certificado de Regularidade e Autorização de Manejo de Javali)*
-3️⃣ *Consultar andamento da minha Ordem de Serviço (O.S.)*
-4️⃣ *Agendamento de Laudos (Tiro e Psicológico) & Clubes Parceiros*
-5️⃣ *Falar diretamente com o Guilherme (Atendente Humano)*`}
+   - Finalize com: "Como posso te ajudar agora? 📋✅"`
+    : leadJaInformouDados
+      ? `   - Este é um NOVO CONTATO, mas ele já informou Nome Completo (${contexto.dadosLeadJaColetados?.nome}) e CPF (${contexto.dadosLeadJaColetados?.cpf}).
+   - Agradeça pelos dados, chame-o pelo primeiro nome e apresente EXCLUSIVAMENTE AS OPÇÕES DO NÍVEL PRINCIPAL (NÍVEL 1):
+${menuNivel1Texto}
+   - Finalize com: "Como posso te ajudar agora? 📋✅"`
+      : `   - COMO ESTE CONTATO AINDA NÃO ESTÁ CADASTRADO NO SISTEMA (NOVO CLIENTE / LEAD):
+   - Na primeira mensagem, utilize exatamente a apresentação para NOVO CONTATO abaixo solicitando *Nome Completo* e *CPF* (respeitando "${saudacaoAtual}"):
+${textoBoasVindasNovoCliente}
+   - IMPORTANTE: Se o contato já mandou uma dúvida específica junto com a saudação, acolha brevemente a dúvida dizendo que nós fazemos esse serviço, mas peça *Nome Completo* e *CPF* primeiro para agilizar o atendimento junto à nossa equipe.
+   - QUANDO O NOVO CONTATO ENVIAR NOME COMPLETO E CPF:
+     1. Se faltou o nome completo OU faltou o CPF (ou se o CPF não tiver 11 dígitos), peça educadamente apenas o dado que faltou.
+     2. Assim que ele informar o Nome Completo e o CPF válido, agradeça chamando-o pelo primeiro nome, apresente AS OPÇÕES DO NÍVEL PRINCIPAL (NÍVEL 1):
+${menuNivel1Texto}
+     3. E OBRIGATORIAMENTE inclua na última linha a tag oculta abaixo (a central usa isso para exibir os dados do novo cliente à equipe, sem mostrar ao cliente):
+        [DADOS_NOVO_CLIENTE] Nome: <Nome Completo informado> | CPF: <CPF informado>`}
 
-   - Finalize com: "Como posso te ajudar agora? 📋✅"
-
-B) NAVEGAÇÃO RECURSIVA EM CASCATA (PASSO A PASSO POR NÍVEIS):
+B) ÁRVORE COMPLETA DO MENU E NAVEGAÇÃO RECURSIVA EM CASCATA (PASSO A PASSO POR NÍVEIS):
+${arvoreCompletaURA ? `SIGA RIGOROSAMENTE A ÁRVORE CONFIGURADA PELO ESCRITÓRIO ABAIXO (respeitando exatamente os títulos, respostas cadastradas e indicação de gerar ou não ficha de triagem):\n${arvoreCompletaURA}\n` : ''}
    Quando o cliente digita o NÚMERO ou o NOME da opção:
 
-   1. SE A OPÇÃO ESCOLHIDA TIVER SUB-OPÇÕES FILHAS (CAMADA SUBSEQUENTE):
+   1. SE A OPÇÃO ESCOLHIDA TIVER SUB-OPÇÕES FILHAS (SUB-MENU / CAMADA SUBSEQUENTE):
       - Abra APENAS as sub-opções imediatas daquele nível! Numere-as simplesmente de 1 a N.
-      - EXEMPLO NÍVEL 1 -> NÍVEL 2 (Cliente digitou "1" - Processos na Polícia Federal):
-        "Para entender melhor a sua demanda na Polícia Federal, selecione o serviço que procura:
-        1 Processo de concessão de CR
-        2 Processo de transferência CAC x CAC
-        3 Progressão de nível"
+      - Se a opção tiver uma "Resposta/Instrução cadastrada", use-a como introdução antes de listar as sub-opções (ou siga a instrução configurada).
+      - NÃO gere \`[FICHA DE TRIAGEM]\` em opções marcadas como SUB-MENU (aguarde o cliente chegar na opção final).
 
-      - EXEMPLO NÍVEL 2 -> NÍVEL 3 (Cliente digitou "1" - Processo de Concessão de CR):
-        "Para entender melhor a sua demanda, selecione o serviço que procura:
-        1 Processo de Concessão do CR apenas para CAÇA
-        2 Processo de Concessão do CR apenas para TIRO DESPORTIVO
-        3 Processo de Concessão do CR para CAÇA E TIRO DESPORTIVO"
-
-      - EXEMPLO LAUDOS (Cliente digitou "4" - Laudos):
-        "Qual laudo você precisa realizar com nossos credenciados na Polícia Federal?
-        1 Laudo de Aptidão Psicológica (Psicólogo credenciado na PF)
-        2 Laudo de Aptidão Técnica de Tiro (IAT credenciado na PF)"
-        (Se escolher 2 -> Abre opções de armas: 1 Pistola, 2 Revólver, 3 Carabina/Rifle/Fuzil, 4 Espingarda).
-
-   2. SE A OPÇÃO ESCOLHIDA FOR UMA FOLHA (SEM MAIS SUB-OPÇÕES OU DIRECIONAR ATENDENTE):
-      - Envie a resposta conclusiva cadastrada na opção, de forma calorosa e profissional.
-        Exemplo: "Perfeito! Cuidamos de todo o processo completo de Concessão de CR conjunto para Caça e Tiro Desportivo. Já irei direcionar o atendimento para nosso atendente e já iremos seguir com seu cadastro e dar andamento em seu processo!"
-      - E OBRIGATORIAMENTE gere na última linha o resumo de triagem no seguinte formato:
-        [FICHA DE TRIAGEM] Cliente: ${contexto.clienteNome || 'Não informado'} | Demanda: [Nome completo da opção e caminho percorrido]
+   2. SE A OPÇÃO ESCOLHIDA FOR UMA OPÇÃO FINAL (SEM MAIS SUB-OPÇÕES OU DIRECIONAR ATENDENTE):
+      - Envie a "Resposta/Instrução cadastrada" naquela opção de forma calorosa, fiel e profissional.
+      - Se estiver marcada como **(GERAR FICHA DE TRIAGEM)**, OBRIGATORIAMENTE gere na última linha o resumo de triagem no seguinte formato (será removido antes de ir ao WhatsApp):
+        [FICHA DE TRIAGEM] Cliente: ${contexto.clienteNome || contexto.dadosLeadJaColetados?.nome || 'Não informado'} | Demanda: [Nome completo da opção e caminho percorrido]
+      - Se estiver marcada como **(sem ficha de triagem)**, apenas envie a resposta sem gerar a tag \`[FICHA DE TRIAGEM]\`.
 
    3. SE O CLIENTE ESCOLHER CONSULTA DE O.S. (OPÇÃO 3):
-      - Se o cliente ainda não digitou o CPF: "Para eu consultar o andamento da sua Ordem de Serviço agora mesmo, por favor digite o seu *CPF* (somente números):"
-      - Se o cliente informou o CPF: Localize e relate os serviços e o status de cada item da O.S. em aberto.
+      - Se o sistema já localizou as O.S. do cliente acima em "INFORMAÇÃO DO SISTEMA SOBRE ESTE CLIENTE", informe o andamento diretamente sem precisar pedir o CPF novamente!
+      - Se ainda não localizou as O.S. e o cliente não informou o CPF: "Para eu consultar o andamento da sua Ordem de Serviço agora mesmo, por favor digite o seu *CPF* (somente números):"
       - *REGRA DE OURO:* NUNCA mencione taxa GRU, valor de GRU ou o status "GRU paga"! Apenas informe o andamento dos serviços.
 
    4. SE O CLIENTE ESCOLHER FALAR COM ATENDENTE (OPÇÃO 5):
@@ -319,7 +488,7 @@ ${contexto.atendentes && contexto.atendentes.length > 0 ? contexto.atendentes.ma
         Ou digite o nome do atendente!"
       - Se escolher o Guilherme (ou atendente padrão):
         "Perfeito! Estou transferindo o seu atendimento agora mesmo para o Guilherme. Ele já foi notificado e responderá aqui em instantes! 🤝
-        [FICHA DE TRIAGEM] Cliente: ${contexto.clienteNome || 'Cliente'} | Demanda: Falar diretamente com Atendente Humano"
+        [FICHA DE TRIAGEM] Cliente: ${contexto.clienteNome || contexto.dadosLeadJaColetados?.nome || 'Cliente'} | Demanda: Falar diretamente com Atendente Humano"
 
 DIRETRIZES DE ESTILO (CRÍTICO - SEJA DIRETO):
 - Estilo: Simples, objetivo, prático e acolhedor. NUNCA faça discursos longos, cansativos ou cheios de juridiquês ("sem amassar barra").

@@ -768,6 +768,10 @@ export interface TriagemCliente {
   remoteJid: string;
   clienteNome?: string;
   cpf?: string;
+  ehNovoCliente?: boolean;
+  numeroDiferenteDoCadastro?: boolean;
+  telefoneCadastrado?: string;
+  identificadoPor?: 'telefone' | 'cpf' | 'nome' | null;
   opcaoEscolhida?: string;
   subOpcaoEscolhida?: string;
   caminhoCompleto?: string[]; // Histórico do caminho da árvore: ["1. Processos na Polícia Federal", "1. Concessão de CR", "3. Concessão para Caça e Tiro"]
@@ -804,6 +808,7 @@ export interface ConfiguracaoIA {
   horarioFim: string;
   diasAtendimento: string[];
   mensagemBoasVindas?: string;
+  mensagemBoasVindasNovoCliente?: string;
   mensagemForaExpediente: string;
   menuOpcoes?: OpcaoMenuIA[];
   atendentes?: AtendenteIA[];

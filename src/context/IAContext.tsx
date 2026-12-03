@@ -25,11 +25,17 @@ export const ATENDENTES_PADRAO: AtendenteIA[] = [
   }
 ];
 
-export const MENSAGEM_BOAS_VINDAS_PADRAO = `Boa noite, [Nome]! Tudo bem? Prazer falar com você! 🎯
+export const MENSAGEM_BOAS_VINDAS_PADRAO = `[Saudação], [Nome]! Tudo bem? Prazer falar com você novamente! 🎯
 Aqui é o atendimento do *G CAC Despachante Bélico*.
-Para agilizarmos o seu atendimento, me manda o seu nome.
 
 Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`;
+
+export const MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO = `[Saudação]! Tudo bem? Prazer falar com você! 🎯
+Aqui é o atendimento do *G CAC Despachante Bélico*.
+
+Identificamos que este número ainda não está cadastrado em nosso sistema. Para agilizarmos o seu atendimento, por favor me informe:
+• Seu *Nome Completo*
+• Seu *CPF*`;
 
 export const MENU_OPCOES_PADRAO: OpcaoMenuIA[] = [
   {
@@ -229,6 +235,7 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   horarioFim: '18:00',
   diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
   mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO,
+  mensagemBoasVindasNovoCliente: MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO,
   mensagemForaExpediente: 'Olá! Nosso horário de atendimento é de segunda a sexta, das 08h às 18h. Sua mensagem já está registrada e responderemos logo no início do próximo expediente!',
   menuOpcoes: MENU_OPCOES_PADRAO,
   atendentes: ATENDENTES_PADRAO
@@ -309,6 +316,12 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
               return local ? JSON.parse(local).mensagemBoasVindas : MENSAGEM_BOAS_VINDAS_PADRAO;
             } catch { return MENSAGEM_BOAS_VINDAS_PADRAO; }
           })() || MENSAGEM_BOAS_VINDAS_PADRAO,
+          mensagemBoasVindasNovoCliente: data.mensagem_boas_vindas_novo_cliente || (() => {
+            try {
+              const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
+              return local ? JSON.parse(local).mensagemBoasVindasNovoCliente : MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO;
+            } catch { return MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO; }
+          })() || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO,
           mensagemForaExpediente: data.mensagem_fora_expediente || CONFIG_PADRAO.mensagemForaExpediente,
           menuOpcoes: data.menu_opcoes || (() => {
             try {
@@ -372,6 +385,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (dados.diasAtendimento !== undefined) payloadDB.dias_atendimento = dados.diasAtendimento;
     if (dados.mensagemForaExpediente !== undefined) payloadDB.mensagem_fora_expediente = dados.mensagemForaExpediente;
     if (dados.mensagemBoasVindas !== undefined) payloadDB.mensagem_boas_vindas = dados.mensagemBoasVindas;
+    if (dados.mensagemBoasVindasNovoCliente !== undefined) payloadDB.mensagem_boas_vindas_novo_cliente = dados.mensagemBoasVindasNovoCliente;
     if (dados.menuOpcoes !== undefined) payloadDB.menu_opcoes = dados.menuOpcoes;
     if (dados.atendentes !== undefined) payloadDB.atendentes = dados.atendentes;
 
@@ -391,6 +405,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
         diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
         mensagemBoasVindas: dados.mensagemBoasVindas || prev?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO,
+        mensagemBoasVindasNovoCliente: dados.mensagemBoasVindasNovoCliente || prev?.mensagemBoasVindasNovoCliente || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO,
         mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
         menuOpcoes: dados.menuOpcoes || prev?.menuOpcoes || MENU_OPCOES_PADRAO,
         atendentes: dados.atendentes || prev?.atendentes || ATENDENTES_PADRAO,
@@ -402,12 +417,22 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     try {
       // Tenta persistir no Supabase com limite de 3 segundos para nunca travar a interface
-      await Promise.race([
+      const res: any = await Promise.race([
         supabase
           .from('ia_configuracoes')
           .upsert(payloadDB, { onConflict: 'empresa_id' }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000))
       ]);
+
+      // Fallback seguro caso a coluna mensagem_boas_vindas_novo_cliente ainda não tenha sido migrada no banco remoto
+      if (res?.error && payloadDB.mensagem_boas_vindas_novo_cliente !== undefined) {
+        const { mensagem_boas_vindas_novo_cliente, ...payloadFallback } = payloadDB;
+        if (Object.keys(payloadFallback).length > 2) {
+          await supabase
+            .from('ia_configuracoes')
+            .upsert(payloadFallback, { onConflict: 'empresa_id' });
+        }
+      }
     } catch (err) {
       console.warn('Persistência no Supabase em segundo plano ou pendente de migration:', err);
     }
