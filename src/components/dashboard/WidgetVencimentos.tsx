@@ -48,18 +48,10 @@ export function WidgetVencimentos() {
           .from('usuarios_autorizados')
           .select('id, nome, cpf, empresa_id')
           .eq('ativo', true)
-          .or(`empresa_id.eq.${usuario.empresaId},empresa_id.eq.00000000-0000-0000-0000-000000000001,cpf.eq.006.089.161-02`)
+          .eq('empresa_id', usuario.empresaId)
           .order('nome');
         if (data) {
-          let lista = data;
-          if (usuario.empresaId !== '00000000-0000-0000-0000-000000000001') {
-            const gcacUsers = data.filter(u => u.empresa_id === '00000000-0000-0000-0000-000000000001');
-            const otherUsers = data.filter(u => u.empresa_id !== '00000000-0000-0000-0000-000000000001');
-            if (gcacUsers.length > 0) {
-              lista = [gcacUsers[0], ...otherUsers];
-            }
-          }
-          setUsuarios(lista);
+          setUsuarios(data);
         }
       } catch (err) {
         console.error('Erro ao carregar colaboradores:', err);
@@ -72,12 +64,6 @@ export function WidgetVencimentos() {
 
   const obterNomeExibicaoResponsavel = (id?: string, nomePadrao?: string) => {
     if (!id || !nomePadrao) return '';
-    if (usuario?.empresaId !== '00000000-0000-0000-0000-000000000001') {
-      const userObj = usuarios.find(u => u.id === id);
-      if (userObj?.empresa_id === '00000000-0000-0000-0000-000000000001') {
-        return 'G CAC DESPACHANTE BÉLICO';
-      }
-    }
     return nomePadrao;
   };
 
@@ -257,7 +243,7 @@ export function WidgetVencimentos() {
                 <option value="sem_responsavel" className="bg-brand-dark-2">Sem Responsável</option>
                 {usuarios.map(u => (
                   <option key={u.id} value={u.id} className="bg-brand-dark-2">
-                    {u.cpf === '006.089.161-02' ? 'IBAMA - RESP. DE TERCEIROS (WILTON)' : u.nome}
+                    {u.nome}
                   </option>
                 ))}
               </select>

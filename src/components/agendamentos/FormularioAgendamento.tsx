@@ -4,7 +4,7 @@ import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, C
 import { Agendamento, TipoAgendamento, Cliente } from '../../types';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useClientes } from '../../context/ClientesContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { removerAcentos } from '../../utils/formatters';
 
@@ -40,6 +40,10 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
   const [focoNome, setFocoNome] = useState(false);
 
   const { usuario } = useAuth();
+  const ehEmpresaPrincipal = usuario?.empresaId === EMPRESA_PRINCIPAL_ID;
+  const despachantePadrao = ehEmpresaPrincipal
+    ? 'GCAC / Guilherme'
+    : (usuario?.dadosEmpresa?.razaoSocialFantasia || usuario?.empresaNome || usuario?.nome || '');
   const [foiSalvo, setFoiSalvo] = useState(false);
   const [ultimoTipoSalvo, setUltimoTipoSalvo] = useState<TipoAgendamento | null>(null);
 
@@ -52,10 +56,10 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     arma:               agendamentoExistente?.arma              ?? '',
     data:               agendamentoExistente?.data              ?? dataInicial ?? '',
     horario:            agendamentoExistente?.horario           ?? '',
-    local:              agendamentoExistente?.local             ?? DEFAULTS['Psicológico'].local,
-    profissional:       agendamentoExistente?.profissional      ?? (usuario?.role === 'colaborador' ? usuario.nome : DEFAULTS['Psicológico'].profissional),
+    local:              agendamentoExistente?.local             ?? (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : ''),
+    profissional:       agendamentoExistente?.profissional      ?? (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : '')),
     valor:              agendamentoExistente?.valor             ?? DEFAULTS['Psicológico'].valor,
-    despachante:        agendamentoExistente?.despachante       ?? 'GCAC / Guilherme',
+    despachante:        agendamentoExistente?.despachante       ?? despachantePadrao,
     dataPsicologico:    agendamentoExistente?.dataPsicologico    ?? '',
     horarioPsicologico: agendamentoExistente?.horarioPsicologico ?? '',
   });
@@ -145,8 +149,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
             novoForm.local = '';
           }
         } else {
-          novoForm.local = defaults.local;
-          novoForm.profissional = defaults.profissional;
+          novoForm.local = ehEmpresaPrincipal ? defaults.local : '';
+          novoForm.profissional = ehEmpresaPrincipal ? defaults.profissional : '';
         }
       }
 
@@ -294,8 +298,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
       ...f,
       ...infoCliente,
       tipo: 'Tiro',
-      local: DEFAULTS['Tiro'].local,
-      profissional: DEFAULTS['Tiro'].profissional,
+      local: ehEmpresaPrincipal ? DEFAULTS['Tiro'].local : '',
+      profissional: ehEmpresaPrincipal ? DEFAULTS['Tiro'].profissional : '',
       valor: DEFAULTS['Tiro'].valor,
       data: '',
       horario: '',
@@ -569,14 +573,14 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
                   type="text" 
                   className={`input pl-10 ${usuario?.role === 'colaborador' ? 'border-brand-blue/30 focus:border-brand-blue' : ''}`}
                   list="lista-despachantes"
-                  placeholder="EX: GCAC / GUILHERME"
+                  placeholder={ehEmpresaPrincipal ? 'EX: GCAC / GUILHERME' : 'NOME DO DESPACHANTE / ESCRITÓRIO'}
                   value={form.despachante}
                   onChange={e => atualizar('despachante', e.target.value)}
                 />
                 <datalist id="lista-despachantes">
-                  <option value="GCAC / GUILHERME" />
+                  {despachantePadrao && <option value={despachantePadrao.toUpperCase()} />}
                   <option value="PARTICULAR — CLIENTE DIRETO" />
-                  <option value="CLUBE PRO TIRO" />
+                  {ehEmpresaPrincipal && <option value="CLUBE PRO TIRO" />}
                   <option value="OUTRO DESPACHANTE" />
                 </datalist>
               </div>

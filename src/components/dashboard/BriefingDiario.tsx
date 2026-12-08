@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, TrendingUp, DollarSign, FileText, CheckCircle, ArrowRight } from 'lucide-react';
 import { useOrdens } from '../../context/OrdensContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { formatarMoeda } from '../../utils/formatters';
 
 export function BriefingDiario() {
@@ -70,8 +70,8 @@ export function BriefingDiario() {
           <div className="mb-4 sm:mb-6 mt-4 sm:mt-0 relative">
             <div className="absolute inset-0 bg-brand-blue/20 blur-2xl rounded-full" />
             <img 
-              src={usuario?.dadosEmpresa?.logoUrl || "/LOGO PORTAL G CAC 2 SEM FRASE.png"} 
-              alt="Logo GCAC" 
+              src={usuario?.dadosEmpresa?.logoUrl || (usuario?.empresaId === EMPRESA_PRINCIPAL_ID && usuario?.tipoConta !== 'cac_individual' ? "/Logo oficial.png" : "/LOGO PORTAL G CAC 2 SEM FRASE.png")} 
+              alt="Logo Portal G CAC" 
               className="w-16 h-16 sm:w-20 sm:h-20 object-contain relative z-10"
               onError={(e) => (e.currentTarget.style.display = 'none')} 
             />

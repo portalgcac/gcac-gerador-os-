@@ -1,7 +1,7 @@
 // src/context/IAContext.tsx
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { supabase } from '../db/supabase';
-import { useAuth } from './AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from './AuthContext';
 import { ConfiguracaoIA, PadraoTreinamentoIA, ConversaHistoricoIA, OpcaoMenuIA, AtendenteIA } from '../types';
 
 export const ATENDENTES_PADRAO: AtendenteIA[] = [
@@ -215,7 +215,7 @@ interface IAContextType {
 
 const IAContext = createContext<IAContextType | null>(null);
 
-const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
+const CONFIG_PADRAO_GCAC: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   geminiApiKey: '',
   modeloGemini: 'gemini-3.5-flash-lite',
   temperatura: 0.7,
@@ -241,6 +241,73 @@ const CONFIG_PADRAO: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   atendentes: ATENDENTES_PADRAO
 };
 
+function obterConfigPadraoTenant(empresaId: string, empresaNome?: string, responsavelNome?: string): Omit<ConfiguracaoIA, 'id' | 'empresaId'> {
+  if (empresaId === EMPRESA_PRINCIPAL_ID) {
+    return CONFIG_PADRAO_GCAC;
+  }
+
+  const nomeEmp = (empresaNome || 'nosso escritório').trim();
+  const nomeResp = (responsavelNome || '').trim();
+
+  const menuGenerico: OpcaoMenuIA[] = MENU_OPCOES_PADRAO.map(op =>
+    op.id === 'menu-5'
+      ? {
+          ...op,
+          titulo: 'Falar diretamente com um Atendente Humano',
+          resposta: 'Perfeito! Estou transferindo o seu atendimento agora mesmo para um de nossos atendentes. Em instantes retornaremos aqui! 🤝'
+        }
+      : op
+  );
+
+  const atendentesGenericos: AtendenteIA[] = nomeResp
+    ? [
+        {
+          id: 'atendente-1',
+          nome: nomeResp,
+          telefone: '',
+          setor: 'Polícia Federal, IBAMA & Atendimento CAC',
+          ativo: true,
+          padrao: true,
+          mensagemApresentacao: `Olá! Sou ${nomeResp}, do atendimento de ${nomeEmp}.`
+        }
+      ]
+    : [];
+
+  return {
+    geminiApiKey: '',
+    modeloGemini: 'gemini-3.5-flash-lite',
+    temperatura: 0.7,
+    whatsappStatus: 'desconectado',
+    whatsappInstancia: '',
+    whatsappApiUrl: '',
+    whatsappApiKey: '',
+    modoOperacao: 'copiloto',
+    tomDeVoz: 'Profissional, prestativo e especializado em legislação CAC e assessoria bélica',
+    regrasNegocio: `1. O escritório ${nomeEmp} realiza serviços de CAC na POLÍCIA FEDERAL e regularizações do IBAMA (CTF e SIMAF).
+2. Toda a competência sobre armas, CRs, autorizações e CACs é da POLÍCIA FEDERAL. Utilize EXCLUSIVAMENTE o termo POLÍCIA FEDERAL.
+3. Faça uma saudação cordial em nome de ${nomeEmp}, pergunte o nome do cliente se não for identificado e apresente as opções de atendimento.
+4. Sempre garanta ao cliente a opção de falar diretamente com um atendente humano.
+5. Nunca garantir prazos finais de deferimento da Polícia Federal ou IBAMA; informar sempre prazo médio estimado.
+6. Solicitar fotos nítidas e legíveis dos documentos com boa iluminação.`,
+    horarioInicio: '08:00',
+    horarioFim: '18:00',
+    diasAtendimento: ['seg', 'ter', 'qua', 'qui', 'sex'],
+    mensagemBoasVindas: `[Saudação], [Nome]! Tudo bem? Prazer falar com você novamente! 🎯
+Aqui é o atendimento de *${nomeEmp}*.
+
+Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`,
+    mensagemBoasVindasNovoCliente: `[Saudação]! Tudo bem? Prazer falar com você! 🎯
+Aqui é o atendimento de *${nomeEmp}*.
+
+Identificamos que este número ainda não está cadastrado em nosso sistema. Para agilizarmos o seu atendimento, por favor me informe:
+• Seu *Nome Completo*
+• Seu *CPF*`,
+    mensagemForaExpediente: 'Olá! Nosso horário de atendimento é de segunda a sexta, das 08h às 18h. Sua mensagem já está registrada e responderemos logo no início do próximo expediente!',
+    menuOpcoes: menuGenerico,
+    atendentes: atendentesGenericos
+  };
+}
+
 export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { usuario } = useAuth();
   const [configuracao, setConfiguracao] = useState<ConfiguracaoIA | null>(null);
@@ -255,9 +322,17 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
   // Carregar Configuração da Empresa
   const carregarConfiguracao = useCallback(async () => {
     if (!usuario?.empresaId) {
+      setConfiguracao(null);
       setCarregandoConfig(false);
       return;
     }
+
+    const ehPrincipal = usuario.empresaId === EMPRESA_PRINCIPAL_ID;
+    const configBase = obterConfigPadraoTenant(
+      usuario.empresaId,
+      usuario.dadosEmpresa?.razaoSocialFantasia || usuario.empresaNome,
+      usuario.dadosEmpresa?.responsavelNome || usuario.nome
+    );
 
     try {
       setCarregandoConfig(true);
@@ -268,28 +343,43 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         .maybeSingle();
 
       if (error && error.code !== 'PGRST116') {
-        // Se a tabela ainda não foi criada no Supabase (antes do migration rodar), usa fallback local
+        // Se a tabela ainda não foi criada no Supabase (antes do migration rodar), usa fallback local isolado por empresa
         console.warn('Aviso ao buscar ia_configuracoes no Supabase:', error.message);
         const salvoLocal = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
         if (salvoLocal) {
           const parsed = JSON.parse(salvoLocal);
           if (parsed.regrasNegocio && parsed.regrasNegocio.includes('Exército')) {
-            parsed.regrasNegocio = CONFIG_PADRAO.regrasNegocio;
+            parsed.regrasNegocio = configBase.regrasNegocio;
           }
-          if (!parsed.whatsappApiKey) {
-            parsed.whatsappApiKey = CONFIG_PADRAO.whatsappApiKey;
-            parsed.whatsappApiUrl = CONFIG_PADRAO.whatsappApiUrl;
-            parsed.whatsappInstancia = CONFIG_PADRAO.whatsappInstancia;
+          if (ehPrincipal && !parsed.whatsappApiKey) {
+            parsed.whatsappApiKey = configBase.whatsappApiKey;
+            parsed.whatsappApiUrl = configBase.whatsappApiUrl;
+            parsed.whatsappInstancia = configBase.whatsappInstancia;
             parsed.whatsappStatus = 'conectado';
+          } else if (!ehPrincipal && parsed.whatsappApiUrl?.includes('evolution-api-production-5ee0fec4')) {
+            parsed.whatsappApiKey = '';
+            parsed.whatsappApiUrl = '';
+            parsed.whatsappInstancia = '';
+            parsed.whatsappStatus = 'desconectado';
           }
           setConfiguracao(parsed);
         } else {
-          setConfiguracao({ ...CONFIG_PADRAO, empresaId: usuario.empresaId });
+          setConfiguracao({ ...configBase, empresaId: usuario.empresaId });
         }
         return;
       }
 
       if (data) {
+        const apiUrlSegura = !ehPrincipal && data.whatsapp_api_url?.includes('evolution-api-production-5ee0fec4')
+          ? ''
+          : (data.whatsapp_api_url || configBase.whatsappApiUrl);
+        const apiKeySegura = !ehPrincipal && data.whatsapp_api_key === '312C406D7B56-4393-95DA-594FC837D723'
+          ? ''
+          : (data.whatsapp_api_key || configBase.whatsappApiKey);
+        const instanciaSegura = !ehPrincipal && data.whatsapp_instancia === 'gcac'
+          ? ''
+          : (data.whatsapp_instancia || configBase.whatsappInstancia);
+
         const config: ConfiguracaoIA = {
           id: data.id,
           empresaId: data.empresa_id,
@@ -298,59 +388,59 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
             ? 'gemini-3.5-flash-lite' 
             : (data.modelo_gemini || 'gemini-3.5-flash-lite'),
           temperatura: Number(data.temperatura) || 0.7,
-          whatsappStatus: data.whatsapp_status || 'conectado',
-          whatsappInstancia: data.whatsapp_instancia || CONFIG_PADRAO.whatsappInstancia,
-          whatsappApiUrl: data.whatsapp_api_url || CONFIG_PADRAO.whatsappApiUrl,
-          whatsappApiKey: data.whatsapp_api_key || CONFIG_PADRAO.whatsappApiKey,
+          whatsappStatus: (apiUrlSegura && apiKeySegura && instanciaSegura) ? (data.whatsapp_status || configBase.whatsappStatus) : 'desconectado',
+          whatsappInstancia: instanciaSegura,
+          whatsappApiUrl: apiUrlSegura,
+          whatsappApiKey: apiKeySegura,
           modoOperacao: data.modo_operacao || 'copiloto',
-          tomDeVoz: data.tom_de_voz || CONFIG_PADRAO.tomDeVoz,
+          tomDeVoz: data.tom_de_voz || configBase.tomDeVoz,
           regrasNegocio: (data.regras_negocio && !data.regras_negocio.includes('Exército')) 
             ? data.regras_negocio 
-            : CONFIG_PADRAO.regrasNegocio,
+            : configBase.regrasNegocio,
           horarioInicio: data.horario_inicio || '08:00',
           horarioFim: data.horario_fim || '18:00',
-          diasAtendimento: data.dias_atendimento || CONFIG_PADRAO.diasAtendimento,
+          diasAtendimento: data.dias_atendimento || configBase.diasAtendimento,
           mensagemBoasVindas: data.mensagem_boas_vindas || (() => {
             try {
               const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
-              return local ? JSON.parse(local).mensagemBoasVindas : MENSAGEM_BOAS_VINDAS_PADRAO;
-            } catch { return MENSAGEM_BOAS_VINDAS_PADRAO; }
-          })() || MENSAGEM_BOAS_VINDAS_PADRAO,
+              return local ? JSON.parse(local).mensagemBoasVindas : configBase.mensagemBoasVindas;
+            } catch { return configBase.mensagemBoasVindas; }
+          })() || configBase.mensagemBoasVindas,
           mensagemBoasVindasNovoCliente: data.mensagem_boas_vindas_novo_cliente || (() => {
             try {
               const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
-              return local ? JSON.parse(local).mensagemBoasVindasNovoCliente : MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO;
-            } catch { return MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO; }
-          })() || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO,
-          mensagemForaExpediente: data.mensagem_fora_expediente || CONFIG_PADRAO.mensagemForaExpediente,
+              return local ? JSON.parse(local).mensagemBoasVindasNovoCliente : configBase.mensagemBoasVindasNovoCliente;
+            } catch { return configBase.mensagemBoasVindasNovoCliente; }
+          })() || configBase.mensagemBoasVindasNovoCliente,
+          mensagemForaExpediente: data.mensagem_fora_expediente || configBase.mensagemForaExpediente,
           menuOpcoes: data.menu_opcoes || (() => {
             try {
               const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
-              return local ? JSON.parse(local).menuOpcoes : MENU_OPCOES_PADRAO;
-            } catch { return MENU_OPCOES_PADRAO; }
-          })() || MENU_OPCOES_PADRAO,
+              return local ? JSON.parse(local).menuOpcoes : configBase.menuOpcoes;
+            } catch { return configBase.menuOpcoes; }
+          })() || configBase.menuOpcoes,
           atendentes: data.atendentes || (() => {
             try {
               const local = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
-              return local ? JSON.parse(local).atendentes : ATENDENTES_PADRAO;
-            } catch { return ATENDENTES_PADRAO; }
-          })() || ATENDENTES_PADRAO,
+              return local ? JSON.parse(local).atendentes : configBase.atendentes;
+            } catch { return configBase.atendentes; }
+          })() || configBase.atendentes,
           criadoEm: data.criado_em,
           atualizadoEm: data.atualizado_em
         };
         setConfiguracao(config);
         localStorage.setItem(`gcac_ia_config_${usuario.empresaId}`, JSON.stringify(config));
       } else {
-        // Criar registro padrão se não existir
+        // Criar registro padrão isolado por empresa se não existir
         const salvoLocal = localStorage.getItem(`gcac_ia_config_${usuario.empresaId}`);
         let localParsed: any = null;
         try { if (salvoLocal) localParsed = JSON.parse(salvoLocal); } catch {}
 
         const novaConfig: ConfiguracaoIA = {
-          ...CONFIG_PADRAO,
+          ...configBase,
           empresaId: usuario.empresaId,
-          menuOpcoes: localParsed?.menuOpcoes || MENU_OPCOES_PADRAO,
-          atendentes: localParsed?.atendentes || ATENDENTES_PADRAO
+          menuOpcoes: localParsed?.menuOpcoes || configBase.menuOpcoes,
+          atendentes: localParsed?.atendentes || configBase.atendentes
         };
         setConfiguracao(novaConfig);
       }
@@ -359,7 +449,7 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     } finally {
       setCarregandoConfig(false);
     }
-  }, [usuario?.empresaId]);
+  }, [usuario?.empresaId, usuario?.empresaNome, usuario?.dadosEmpresa?.razaoSocialFantasia, usuario?.dadosEmpresa?.responsavelNome, usuario?.nome]);
 
   // Salvar Configurações
   const salvarConfiguracao = useCallback(async (dados: Partial<ConfiguracaoIA>) => {
@@ -390,25 +480,30 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
     if (dados.atendentes !== undefined) payloadDB.atendentes = dados.atendentes;
 
     const empId = usuario.empresaId;
+    const configBase = obterConfigPadraoTenant(
+      empId,
+      usuario.dadosEmpresa?.razaoSocialFantasia || usuario.empresaNome,
+      usuario.dadosEmpresa?.responsavelNome || usuario.nome
+    );
     setConfiguracao(prev => {
       const updated: ConfiguracaoIA = {
-        ...(prev || { ...CONFIG_PADRAO, empresaId: empId }),
+        ...(prev || { ...configBase, empresaId: empId }),
         ...dados,
         empresaId: empId,
-        modeloGemini: dados.modeloGemini || prev?.modeloGemini || CONFIG_PADRAO.modeloGemini,
-        temperatura: dados.temperatura ?? prev?.temperatura ?? CONFIG_PADRAO.temperatura,
-        whatsappStatus: dados.whatsappStatus || prev?.whatsappStatus || CONFIG_PADRAO.whatsappStatus,
-        modoOperacao: dados.modoOperacao || prev?.modoOperacao || CONFIG_PADRAO.modoOperacao,
-        tomDeVoz: dados.tomDeVoz || prev?.tomDeVoz || CONFIG_PADRAO.tomDeVoz,
-        regrasNegocio: dados.regrasNegocio || prev?.regrasNegocio || CONFIG_PADRAO.regrasNegocio,
-        horarioInicio: dados.horarioInicio || prev?.horarioInicio || CONFIG_PADRAO.horarioInicio,
-        horarioFim: dados.horarioFim || prev?.horarioFim || CONFIG_PADRAO.horarioFim,
-        diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || CONFIG_PADRAO.diasAtendimento,
-        mensagemBoasVindas: dados.mensagemBoasVindas || prev?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO,
-        mensagemBoasVindasNovoCliente: dados.mensagemBoasVindasNovoCliente || prev?.mensagemBoasVindasNovoCliente || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO,
-        mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || CONFIG_PADRAO.mensagemForaExpediente,
-        menuOpcoes: dados.menuOpcoes || prev?.menuOpcoes || MENU_OPCOES_PADRAO,
-        atendentes: dados.atendentes || prev?.atendentes || ATENDENTES_PADRAO,
+        modeloGemini: dados.modeloGemini || prev?.modeloGemini || configBase.modeloGemini,
+        temperatura: dados.temperatura ?? prev?.temperatura ?? configBase.temperatura,
+        whatsappStatus: dados.whatsappStatus || prev?.whatsappStatus || configBase.whatsappStatus,
+        modoOperacao: dados.modoOperacao || prev?.modoOperacao || configBase.modoOperacao,
+        tomDeVoz: dados.tomDeVoz || prev?.tomDeVoz || configBase.tomDeVoz,
+        regrasNegocio: dados.regrasNegocio || prev?.regrasNegocio || configBase.regrasNegocio,
+        horarioInicio: dados.horarioInicio || prev?.horarioInicio || configBase.horarioInicio,
+        horarioFim: dados.horarioFim || prev?.horarioFim || configBase.horarioFim,
+        diasAtendimento: dados.diasAtendimento || prev?.diasAtendimento || configBase.diasAtendimento,
+        mensagemBoasVindas: dados.mensagemBoasVindas || prev?.mensagemBoasVindas || configBase.mensagemBoasVindas,
+        mensagemBoasVindasNovoCliente: dados.mensagemBoasVindasNovoCliente || prev?.mensagemBoasVindasNovoCliente || configBase.mensagemBoasVindasNovoCliente,
+        mensagemForaExpediente: dados.mensagemForaExpediente || prev?.mensagemForaExpediente || configBase.mensagemForaExpediente,
+        menuOpcoes: dados.menuOpcoes || prev?.menuOpcoes || configBase.menuOpcoes,
+        atendentes: dados.atendentes || prev?.atendentes || configBase.atendentes,
         id: prev?.id
       };
       localStorage.setItem(`gcac_ia_config_${empId}`, JSON.stringify(updated));
@@ -464,10 +559,13 @@ export const IAProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       if (error) {
         console.warn('Fallback local para ia_padroes_treinamento:', error.message);
         const local = localStorage.getItem(`gcac_ia_padroes_${usuario.empresaId}`);
-        if (local && JSON.parse(local).length > 2) {
+        if (local) {
           setPadroes(JSON.parse(local));
+        } else if (usuario.empresaId !== EMPRESA_PRINCIPAL_ID) {
+          // Outras empresas começam com base de padrões limpa e própria (nunca herdam dados/PIX do escritório G CAC)
+          setPadroes([]);
         } else {
-          // 10 Padrões reais extraídos com Gemini diretamente das conversas do WhatsApp do escritório
+          // 10 Padrões reais extraídos com Gemini diretamente das conversas do WhatsApp do escritório principal
           const iniciais: PadraoTreinamentoIA[] = [
             {
               id: 'padrao-1',

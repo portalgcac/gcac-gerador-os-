@@ -49,7 +49,7 @@ const mapFromDB = (row: any): Agendamento => ({
   horarioPsicologico: row.horario_psicologico || undefined,
   confirmado: row.confirmado,
   confirmadoColaborador: row.confirmado_instrutor,
-  despachante: row.despachante || 'GCAC / Guilherme',
+  despachante: row.despachante || '',
   usuarioId: row.usuario_id,
   status: row.status || 'pendente',
   criadoEm: row.criado_em,
@@ -206,7 +206,7 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
     
     if (!data) throw new Error('Falha ao criar agendamento: nenhum dado retornado');
     
-    if (usuario?.role === 'colaborador' && dados.despachante === 'GCAC / Guilherme') {
+    if (usuario?.role === 'colaborador') {
       enviarNotificacao({
         titulo: 'Novo Agendamento por Colaborador',
         mensagem: `${usuario.nome} agendou um laudo para ${dados.clienteNome} no dia ${dados.data.split('-').reverse().join('/')}.`,
@@ -226,7 +226,7 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
 
     if (error) throw error;
 
-    if (usuario?.role === 'colaborador' && dados.despachante === 'GCAC / Guilherme') {
+    if (usuario?.role === 'colaborador') {
       enviarNotificacao({
         titulo: 'Agendamento Atualizado',
         mensagem: `${usuario?.nome || 'Um colaborador'} atualizou o agendamento de ${dados.clienteNome || 'um cliente'}.`,

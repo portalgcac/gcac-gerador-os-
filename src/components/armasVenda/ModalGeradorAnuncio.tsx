@@ -692,7 +692,8 @@ export function ModalGeradorAnuncio({ arma, isOpen, onClose }: ModalGeradorAnunc
 
     // Carregar Imagens
     const logoImg = new Image();
-    const logoSrc = usuario?.dadosEmpresa?.logoUrl || '/logo_gcac_vetor.png';
+    const ehEmpresaPrincipal = usuario?.empresaId === '00000000-0000-0000-0000-000000000001';
+    const logoSrc = usuario?.dadosEmpresa?.logoUrl || (ehEmpresaPrincipal ? '/logo_gcac_vetor.png' : '/LOGO PORTAL G CAC 2 SEM FRASE.png');
 
     if (logoSrc && (logoSrc.startsWith('http://') || logoSrc.startsWith('https://'))) {
       logoImg.crossOrigin = 'anonymous';

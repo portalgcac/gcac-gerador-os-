@@ -19,16 +19,18 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   // Logo
   try {
     let logoBase64 = '';
+    let ehEmpresaPrincipal = false;
     const dadosUsuario = localStorage.getItem('gcac_usuario');
     if (dadosUsuario) {
       const u = JSON.parse(dadosUsuario);
+      ehEmpresaPrincipal = u.empresaId === '00000000-0000-0000-0000-000000000001' && u.tipoConta !== 'cac_individual';
       if (u.dadosEmpresa?.logoUrl) {
         logoBase64 = u.dadosEmpresa.logoUrl;
       }
     }
 
     if (!logoBase64) {
-      let logoRes = await fetch('/logo_oficial_documentos.png');
+      let logoRes = await fetch(ehEmpresaPrincipal ? '/logo_oficial_documentos.png' : '/LOGO PORTAL G CAC 2 SEM FRASE.png');
       if (!logoRes.ok) {
         logoRes = await fetch('/LOGO PORTAL G CAC 2 SEM FRASE.png');
       }
@@ -53,7 +55,7 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setTextColor(ESCURO_BRAND);
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
-  doc.text((recibo.emitenteNome || 'GCAC DESPACHANTE BÉLICO').toUpperCase(), 38, 20);
+  doc.text((recibo.emitenteNome || 'PORTAL G CAC').toUpperCase(), 38, 20);
   
   doc.setTextColor(AZUL_BRAND);
   doc.setFontSize(11);
@@ -323,7 +325,7 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
     if (dadosUsuario) {
       const u = JSON.parse(dadosUsuario);
       responsavelNome = u.dadosEmpresa?.responsavelNome || '';
-      ehEmpresaGuilherme = u.email === 'gui.gomesassis@gmail.com' || responsavelNome.toUpperCase() === 'GUILHERME GOMES';
+      ehEmpresaGuilherme = u.empresaId === '00000000-0000-0000-0000-000000000001';
     }
   } catch { /* erro no parse */ }
 

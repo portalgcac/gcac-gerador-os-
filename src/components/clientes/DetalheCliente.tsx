@@ -76,26 +76,18 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
 
   useEffect(() => {
     const carregarNomeResponsavel = async () => {
-      if (!cliente.responsavelId) {
+      if (!cliente.responsavelId || !usuario?.empresaId) {
         setNomeResponsavel('');
         return;
       }
       try {
         const { data } = await supabase
           .from('usuarios_autorizados')
-          .select('nome, cpf, empresa_id')
+          .select('nome, empresa_id')
           .eq('id', cliente.responsavelId)
-          .single();
-        if (data) {
-          const isMainCompanyUser = data.empresa_id === '00000000-0000-0000-0000-000000000001';
-          const isWilton = data.cpf === '006.089.161-02';
-          
-          if (usuario?.empresaId === '00000000-0000-0000-0000-000000000001') {
-            setNomeResponsavel(isWilton ? 'IBAMA - RESP. DE TERCEIROS (WILTON)' : data.nome);
-          } else {
-            setNomeResponsavel(isMainCompanyUser ? 'G CAC DESPACHANTE BÉLICO' : data.nome);
-          }
-        }
+          .eq('empresa_id', usuario.empresaId)
+          .maybeSingle();
+        setNomeResponsavel(data?.nome || '');
       } catch (err) {
         console.error('Erro ao carregar nome do responsável:', err);
       }
@@ -104,39 +96,13 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   }, [cliente.responsavelId, usuario?.empresaId]);
 
   const renderBannerResponsabilidade = () => {
-    if (!cliente.responsavelId) return null;
-    
-    const isMainCompany = usuario?.empresaId === '00000000-0000-0000-0000-000000000001';
-    const isWiltonResponsavel = cliente.ignorarMensagensAlertas;
-    
-    if (isMainCompany) {
-      if (isWiltonResponsavel) {
-        return (
-          <div className="p-3.5 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-xs text-orange-400 flex items-center gap-2 animate-fade-in mb-4">
-            <AlertTriangle size={16} className="shrink-0" />
-            <span><strong>Silenciado (IBAMA):</strong> Este cliente é atendido por Wilton para documentos do IBAMA. Alertas de CR IBAMA e Autorizações de Manejo estão silenciados. Guias de tráfego e outros documentos continuam ativos.</span>
-          </div>
-        );
-      }
-    } else {
-      // Wilton logado
-      if (isWiltonResponsavel) {
-        return (
-          <div className="p-3.5 rounded-2xl bg-green-500/10 border border-green-500/20 text-xs text-green-400 flex items-center gap-2 animate-fade-in mb-4">
-            <AlertTriangle size={16} className="shrink-0" />
-            <span><strong>Responsabilidade (IBAMA):</strong> Este cliente está sob sua responsabilidade para os documentos do IBAMA. Os alertas de CR IBAMA e Manejo serão controlados por você.</span>
-          </div>
-        );
-      } else {
-        return (
-          <div className="p-3.5 rounded-2xl bg-brand-blue/10 border border-brand-blue/20 text-xs text-brand-blue-light flex items-center gap-2 animate-fade-in mb-4">
-            <AlertTriangle size={16} className="shrink-0" />
-            <span><strong>Responsabilidade:</strong> Os documentos do IBAMA deste cliente são de responsabilidade da G CAC DESPACHANTE BÉLICO.</span>
-          </div>
-        );
-      }
-    }
-    return null;
+    if (!cliente.ignorarMensagensAlertas) return null;
+    return (
+      <div className="p-3.5 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-xs text-orange-400 flex items-center gap-2 animate-fade-in mb-4">
+        <AlertTriangle size={16} className="shrink-0" />
+        <span><strong>Alertas Silenciados:</strong> As mensagens automáticas de alerta de vencimento do IBAMA/Manejo estão silenciadas para este cliente.</span>
+      </div>
+    );
   };
 
   // Filtros de histórico

@@ -2,6 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { UsuarioGoogle, ContextoAtivo } from '../types';
 import { supabase } from '../db/supabase';
 import { registrarAcesso } from '../services/adminCacService';
+import { resetarCacheDrive } from '../services/driveSync';
+
+export const EMPRESA_PRINCIPAL_ID = '00000000-0000-0000-0000-000000000001';
 
 interface AuthContextType {
   usuario: UsuarioGoogle | null;
@@ -37,6 +40,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUsuario(null);
     localStorage.removeItem('gcac_usuario');
     sessionStorage.removeItem('gcac_token');
+    resetarCacheDrive();
     supabase.auth.signOut().catch(() => {});
   }, []);
 
@@ -44,6 +48,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const dados = localStorage.getItem('gcac_usuario');
     if (!dados) return;
     try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!sessionData?.session) {
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          console.warn('[DEBUG Auth] Sessão Supabase ausente/expirada. Encerrando sessão local obsoleta.');
+          logout();
+        }
+        return;
+      }
+
       const u = JSON.parse(dados) as UsuarioGoogle;
       const emailLower = u.email.trim().toLowerCase();
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
@@ -328,10 +341,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }, 0);
         }
       } else {
-        if (event === 'SIGNED_OUT') {
+        if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && (typeof navigator === 'undefined' || navigator.onLine))) {
           setUsuario(null);
           localStorage.removeItem('gcac_usuario');
           sessionStorage.removeItem('gcac_token');
+          resetarCacheDrive();
         }
       }
       setEstaCarregando(false);
@@ -507,6 +521,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Regra para Contabilidade (acesso restrito para admin ou quem tem a chave modulo_contabilidade)
     if (recurso === 'modulo_contabilidade') {
       return usuario.role === 'admin' || userPerms.includes('modulo_contabilidade');
+    }
+
+    // Regra para Módulo IA & WhatsApp (liberado no escritório principal ou quando contratado pelo tenant)
+    if (recurso === 'modulo_ia_whatsapp') {
+      const ehEscritorioPrincipal = usuario.empresaId === EMPRESA_PRINCIPAL_ID;
+      if (ehEscritorioPrincipal) {
+        return true;
+      }
+      return recursosTenant.includes('modulo_ia_whatsapp') && (usuario.role === 'admin' || userPerms.includes('modulo_ia_whatsapp') || userPerms.includes('painel'));
     }
 
     if (!recursosTenant.includes(recurso)) return false;

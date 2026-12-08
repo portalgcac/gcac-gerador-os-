@@ -236,6 +236,8 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
       temAcessoTenant = temAcessoRecurso('dash_lembretes');
     } else if (modulo === 'declaracoes') {
       temAcessoTenant = temAcessoRecurso('modulo_clientes') || temAcessoRecurso('modulo_declaracoes');
+    } else if (modulo === 'ia_whatsapp') {
+      temAcessoTenant = temAcessoRecurso('modulo_ia_whatsapp');
     }
 
     if (!temAcessoTenant) {
@@ -248,6 +250,9 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
 
   // O módulo de ponto é acessível a todos os colaboradores do escritório para baterem o próprio ponto e enviarem NF
   if (modulo === 'ponto') return <>{children}</>;
+
+  // Módulo IA & WhatsApp já foi validado em temAcessoRecurso('modulo_ia_whatsapp') acima
+  if (modulo === 'ia_whatsapp') return <>{children}</>;
 
   // Colaborador com permissão específica de gestão de colaboradores pode acessar financeiro
   if (modulo === 'financeiro' && usuario.permissoes?.includes('fin_gestao_colaboradores')) {
@@ -376,8 +381,8 @@ export default function App() {
                               } />
                               <Route path="configuracoes" element={<RotaProtegida modulo="config"><Configuracoes /></RotaProtegida>} />
                               <Route path="declaracoes" element={<RotaProtegida modulo="declaracoes"><GerenciadorDeclaracoes /></RotaProtegida>} />
-                              <Route path="ia-copiloto" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial abaInicial="menu_ura" /></RotaProtegida>} />
-                              <Route path="chat-whatsapp" element={<RotaProtegida modulo="painel"><CentralInteligenciaArtificial abaInicial="whatsapp_live" /></RotaProtegida>} />
+                              <Route path="ia-copiloto" element={<RotaProtegida modulo="ia_whatsapp"><CentralInteligenciaArtificial abaInicial="menu_ura" /></RotaProtegida>} />
+                              <Route path="chat-whatsapp" element={<RotaProtegida modulo="ia_whatsapp"><CentralInteligenciaArtificial abaInicial="whatsapp_live" /></RotaProtegida>} />
                               
                               {/* Orçamentos */}
                               <Route path="orcamentos" element={<RotaProtegida modulo="orcamentos"><ListaOrcamentos /></RotaProtegida>} />

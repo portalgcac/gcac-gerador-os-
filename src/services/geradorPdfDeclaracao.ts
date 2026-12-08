@@ -12,9 +12,50 @@ async function blobParaBase64(blob: Blob): Promise<string> {
 }
 
 async function obterLogoOficialBase64(): Promise<string> {
-  // 1. Prioridade máxima em declarações: Logo oficial para documentos impressos com a frase "DESPACHANTE BÉLICO" em PRETO nítido
   const baseUrl = typeof window !== 'undefined' && window.location.origin ? window.location.origin : '';
   const cacheBuster = `?v=${Date.now()}`;
+  let ehEmpresaPrincipal = false;
+  let customLogo = '';
+  try {
+    const dadosUsuario = localStorage.getItem('gcac_usuario');
+    if (dadosUsuario) {
+      const u = JSON.parse(dadosUsuario);
+      ehEmpresaPrincipal = u.empresaId === '00000000-0000-0000-0000-000000000001' && u.tipoConta !== 'cac_individual';
+      customLogo = u.dadosEmpresa?.logoUrl || '';
+    }
+  } catch { /* ignore */ }
+
+  // Para outras empresas do Portal G CAC (não sendo o escritório principal), prioriza a logo própria da empresa ou a logo do Portal G CAC
+  if (!ehEmpresaPrincipal) {
+    if (customLogo) {
+      if (customLogo.startsWith('data:image/')) return customLogo;
+      try {
+        const res = await fetch(customLogo);
+        if (res.ok) {
+          const blob = await res.blob();
+          const b64 = await blobParaBase64(blob);
+          if (b64) return b64;
+        }
+      } catch { /* fallback portal */ }
+    }
+    const logosPortal = [
+      `${baseUrl}/LOGO PORTAL G CAC 2 SEM FRASE.png${cacheBuster}`,
+      `/LOGO PORTAL G CAC 2 SEM FRASE.png${cacheBuster}`
+    ];
+    for (const path of logosPortal) {
+      try {
+        const res = await fetch(encodeURI(path));
+        if (res.ok) {
+          const blob = await res.blob();
+          const b64 = await blobParaBase64(blob);
+          if (b64) return b64;
+        }
+      } catch { /* continue */ }
+    }
+    return '';
+  }
+
+  // 1. Prioridade máxima em declarações do escritório principal: Logo oficial para documentos impressos com a frase "DESPACHANTE BÉLICO" em PRETO nítido
   const logosPretasDocumento = [
     `${baseUrl}/logo_oficial_documentos.png${cacheBuster}`,
     `/logo_oficial_documentos.png${cacheBuster}`,

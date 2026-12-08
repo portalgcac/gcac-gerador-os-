@@ -23,7 +23,7 @@ export function DetalheRecibo({ recibo: reciboOriginal }: DetalheReciboProps) {
   const { deletarRecibo } = useRecibos();
   const { ordens } = useOrdens();
   const { usuario } = useAuth();
-  const ehEmpresaGuilherme = usuario?.email === 'gui.gomesassis@gmail.com' || usuario?.dadosEmpresa?.responsavelNome?.toUpperCase() === 'GUILHERME GOMES';
+  const ehEmpresaGuilherme = usuario?.empresaId === '00000000-0000-0000-0000-000000000001';
   const podeExcluir = usuario?.role === 'admin' || usuario?.permissoes?.includes('excluir_registros');
   const [gerandoPdf, setGerandoPdf] = React.useState(false);
   const [confirmandoDelete, setConfirmandoDelete] = React.useState(false);
@@ -187,13 +187,13 @@ export function DetalheRecibo({ recibo: reciboOriginal }: DetalheReciboProps) {
         <div className="flex flex-col sm:flex-row justify-between items-start gap-8 border-b-2 border-brand-dark-5 pb-8 mb-8">
           <div className="flex items-center gap-4">
             <img 
-              src={usuario?.dadosEmpresa?.logoUrl || "/LOGO PORTAL G CAC 2 SEM FRASE.png"} 
+              src={usuario?.dadosEmpresa?.logoUrl || (ehEmpresaGuilherme ? "/Logo oficial.png" : "/LOGO PORTAL G CAC 2 SEM FRASE.png")} 
               alt="Logo" 
               className="w-16 h-16 object-contain" 
               onError={e => (e.target as HTMLImageElement).style.display = 'none'}
             />
             <div>
-              <h1 className="text-2xl font-black text-brand-dark leading-tight uppercase tracking-tighter">{recibo.emitenteNome || "Gcac Despachante Bélico"}</h1>
+              <h1 className="text-2xl font-black text-brand-dark leading-tight uppercase tracking-tighter">{recibo.emitenteNome || usuario?.dadosEmpresa?.razaoSocialFantasia || usuario?.empresaNome || (ehEmpresaGuilherme ? "Gcac Despachante Bélico" : "Portal G CAC")}</h1>
               <p className="text-sm font-bold text-brand-blue uppercase">Gestão e Assessoria C.A.C.</p>
               <p className="text-[10px] text-gray-500 font-bold mt-1">CNPJ: {recibo.emitenteCNPJ}</p>
             </div>

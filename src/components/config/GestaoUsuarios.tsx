@@ -57,6 +57,7 @@ const RECURSOS_SISTEMA = [
   { key: 'modulo_agendamentos', label: 'Módulo Agendamentos de Laudos — Controle de Laudos e Calendário' },
   { key: 'modulo_clientes', label: 'Módulo Clientes — Cadastro e Gestão de Clientes' },
   { key: 'modulo_clientes_cac', label: 'Módulo Clientes CAC — Vinculação e Gestão de Atiradores/Colecionadores' },
+  { key: 'modulo_ia_whatsapp', label: 'Módulo IA & WhatsApp — Chat WhatsApp, URA e Copiloto IA (Instância Dedicada)' },
   { key: 'acervo_anexos', label: 'Acervo — Armazenamento de Arquivos e Anexos nos Documentos' },
   { key: 'acervo_gerenciador', label: 'Acervo — Gerenciador de Clientes Vinculados' },
   // ── Configurações (seções internas) ──

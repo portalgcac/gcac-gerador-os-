@@ -10,7 +10,7 @@ import {
   ChevronDown, Tag, Star, Layers, MessageSquareCode, CheckSquare
 } from 'lucide-react';
 import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO, MENSAGEM_BOAS_VINDAS_PADRAO, MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO } from '../../context/IAContext';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
 import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA, formatarMensagemBoasVindas, obterSaudacaoPorHorario } from '../../services/geminiService';
@@ -83,7 +83,16 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [gerandoSugestaoLive, setGerandoSugestaoLive] = useState(false);
   const [enviandoMensagemLive, setEnviandoMensagemLive] = useState(false);
   const [statusEnvioLive, setStatusEnvioLive] = useState<{ ok: boolean; msg: string } | null>(null);
-  const [statusEvolution, setStatusEvolution] = useState<{ conectado: boolean; state: string } | null>({ conectado: true, state: 'open' });
+  const ehEmpresaPrincipal = usuario?.empresaId === EMPRESA_PRINCIPAL_ID;
+  const nomeEmpresaAtual = usuario?.dadosEmpresa?.razaoSocialFantasia || usuario?.empresaNome || 'Escritório';
+  const responsavelAtual = usuario?.dadosEmpresa?.responsavelNome || usuario?.nome || 'Atendente';
+  const chaveTriagensLocal = `gcac_triagens_whatsapp_${usuario?.empresaId || 'anon'}`;
+  const chaveChatsPausadosLocal = `gcac_chats_ia_pausados_${usuario?.empresaId || 'anon'}`;
+  const whatsappConfigurado = Boolean(configuracao?.whatsappApiUrl && configuracao?.whatsappApiKey && configuracao?.whatsappInstancia);
+
+  const [statusEvolution, setStatusEvolution] = useState<{ conectado: boolean; state: string } | null>(
+    ehEmpresaPrincipal ? { conectado: true, state: 'open' } : { conectado: false, state: 'unconfigured' }
+  );
   const [testandoEvolution, setTestandoEvolution] = useState(false);
 
   // Estado da Chave Gemini e Teste
@@ -99,7 +108,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     {
       id: '1',
       remetente: 'cliente',
-      texto: 'Olá Guilherme! Como faço para renovar meu CR de CAC que vai vencer mês que vem?',
+      texto: 'Olá! Como faço para renovar meu CR de CAC que vai vencer mês que vem?',
       hora: '14:20'
     },
     {
@@ -123,10 +132,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [padraoEditando, setPadraoEditando] = useState<Partial<PadraoTreinamentoIA> | null>(null);
 
   // Estado do Menu e URA WhatsApp em Cascata
-  const [opcoesMenu, setOpcoesMenu] = useState<OpcaoMenuIA[]>(() => configuracao?.menuOpcoes || MENU_OPCOES_PADRAO);
-  const [mensagemBoasVindas, setMensagemBoasVindas] = useState<string>(() => configuracao?.mensagemBoasVindas || MENSAGEM_BOAS_VINDAS_PADRAO);
+  const [opcoesMenu, setOpcoesMenu] = useState<OpcaoMenuIA[]>(() => configuracao?.menuOpcoes || (ehEmpresaPrincipal ? MENU_OPCOES_PADRAO : []));
+  const [mensagemBoasVindas, setMensagemBoasVindas] = useState<string>(() => configuracao?.mensagemBoasVindas || (ehEmpresaPrincipal ? MENSAGEM_BOAS_VINDAS_PADRAO : ''));
   const [mensagemBoasVindasNovoCliente, setMensagemBoasVindasNovoCliente] = useState<string>(
-    () => configuracao?.mensagemBoasVindasNovoCliente || MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO
+    () => configuracao?.mensagemBoasVindasNovoCliente || (ehEmpresaPrincipal ? MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO : '')
   );
   const [salvandoBoasVindas, setSalvandoBoasVindas] = useState(false);
   const [etapaSimulador, setEtapaSimulador] = useState<1 | 2 | 3 | 4>(1);
@@ -138,19 +147,25 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [salvandoMenu, setSalvandoMenu] = useState(false);
 
   // Estado da Equipe de Atendentes
-  const [listaAtendentes, setListaAtendentes] = useState<AtendenteIA[]>(() => configuracao?.atendentes || ATENDENTES_PADRAO);
+  const [listaAtendentes, setListaAtendentes] = useState<AtendenteIA[]>(() => configuracao?.atendentes || (ehEmpresaPrincipal ? ATENDENTES_PADRAO : []));
   const [modalAtendenteAberta, setModalAtendenteAberta] = useState(false);
   const [atendenteEmEdicao, setAtendenteEmEdicao] = useState<Partial<AtendenteIA> | null>(null);
   const [salvandoAtendentes, setSalvandoAtendentes] = useState(false);
   const [colaboradoresDisponiveis, setColaboradoresDisponiveis] = useState<Array<{ id: string; nome: string; email: string }>>([]);
 
-  // Carregar colaboradores do sistema para seleção no cadastro de atendentes
+  // Carregar colaboradores EXCLUSIVAMENTE da empresa logada para seleção no cadastro de atendentes
   useEffect(() => {
     async function carregarColaboradores() {
+      if (!usuario?.empresaId) {
+        setColaboradoresDisponiveis([]);
+        return;
+      }
       try {
         const { data } = await supabase
           .from('usuarios_autorizados')
           .select('id, nome, email, ativo')
+          .eq('empresa_id', usuario.empresaId)
+          .eq('ativo', true)
           .order('nome');
 
         const lista: Array<{ id: string; nome: string; email: string }> = [];
@@ -172,10 +187,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     carregarColaboradores();
   }, [usuario]);
 
-  // Triagens e Demandas de Clientes por Chat
+  // Triagens e Demandas de Clientes por Chat (isoladas por empresa)
   const [triagensPorChat, setTriagensPorChat] = useState<Record<string, TriagemCliente>>(() => {
     try {
-      const salvo = localStorage.getItem('gcac_triagens_whatsapp');
+      const salvo = localStorage.getItem(chaveTriagensLocal);
       return salvo ? JSON.parse(salvo) : {};
     } catch {
       return {};
@@ -223,14 +238,32 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   };
 
   const handleRestaurarMenuPadrao = async () => {
-    if (!confirm('Deseja restaurar as opções e sub-opções para o padrão oficial do escritório?')) return;
-    setOpcoesMenu(MENU_OPCOES_PADRAO);
-    setMensagemBoasVindas(MENSAGEM_BOAS_VINDAS_PADRAO);
-    setMensagemBoasVindasNovoCliente(MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO);
-    await salvarMenuOpcoes(MENU_OPCOES_PADRAO);
+    if (!confirm('Deseja restaurar as opções e sub-opções para o padrão do escritório?')) return;
+    const menuPadrao = ehEmpresaPrincipal
+      ? MENU_OPCOES_PADRAO
+      : MENU_OPCOES_PADRAO.map(op =>
+          op.id === 'menu-5'
+            ? {
+                ...op,
+                titulo: 'Falar diretamente com um Atendente Humano',
+                resposta: 'Perfeito! Estou transferindo o seu atendimento agora mesmo para nossa equipe. Em instantes retornaremos aqui! 🤝'
+              }
+            : op
+        );
+    const boasVindasPadrao = ehEmpresaPrincipal
+      ? MENSAGEM_BOAS_VINDAS_PADRAO
+      : `[Saudação], [Nome]! Tudo bem? Prazer falar com você novamente! 🎯\nAqui é o atendimento de *${nomeEmpresaAtual}*.\n\nComo podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`;
+    const boasVindasNovoPadrao = ehEmpresaPrincipal
+      ? MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO
+      : `[Saudação]! Tudo bem? Prazer falar com você! 🎯\nAqui é o atendimento de *${nomeEmpresaAtual}*.\n\nIdentificamos que este número ainda não está cadastrado em nosso sistema. Para agilizarmos o seu atendimento, por favor me informe:\n• Seu *Nome Completo*\n• Seu *CPF*`;
+
+    setOpcoesMenu(menuPadrao);
+    setMensagemBoasVindas(boasVindasPadrao);
+    setMensagemBoasVindasNovoCliente(boasVindasNovoPadrao);
+    await salvarMenuOpcoes(menuPadrao);
     await salvarConfiguracao({
-      mensagemBoasVindas: MENSAGEM_BOAS_VINDAS_PADRAO,
-      mensagemBoasVindasNovoCliente: MENSAGEM_BOAS_VINDAS_NOVO_CLIENTE_PADRAO
+      mensagemBoasVindas: boasVindasPadrao,
+      mensagemBoasVindasNovoCliente: boasVindasNovoPadrao
     });
     alert('Menu e boas-vindas restaurados para o padrão com sucesso!');
   };
@@ -263,7 +296,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           atualizadoEm: new Date().toISOString()
         }
       };
-      try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+      try { localStorage.setItem(chaveTriagensLocal, JSON.stringify(novo)); } catch {}
       return novo;
     });
   };
@@ -544,9 +577,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
     setExtraindoPadroesAutomatico(true);
     try {
-      const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-      const evoKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-      const instancia = configuracao?.whatsappInstancia || 'gcac';
+      const apiUrl = configuracao?.whatsappApiUrl?.trim();
+      const evoKey = configuracao?.whatsappApiKey?.trim();
+      const instancia = configuracao?.whatsappInstancia?.trim();
+
+      if (!apiUrl || !evoKey || !instancia) {
+        alert('Configure a sua própria instância do WhatsApp (Evolution API) na aba Conexões antes de extrair padrões.');
+        return;
+      }
 
       let todasMsgs: any[] = [];
       for (let page = 1; page <= 5; page++) {
@@ -574,7 +612,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         if (!conversasPorContato[jid]) conversasPorContato[jid] = [];
         const fromMe = m.key?.fromMe;
         const txt = m.message?.conversation || m.message?.extendedTextMessage?.text || '';
-        conversasPorContato[jid].push({ autor: fromMe ? 'Guilherme' : 'Cliente', texto: txt });
+        conversasPorContato[jid].push({ autor: fromMe ? responsavelAtual : 'Cliente', texto: txt });
       }
 
       let textoParaAnalise = '';
@@ -639,7 +677,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [mensagensJaRespondidas, setMensagensJaRespondidas] = useState<Set<string>>(new Set());
   const [chatsPausados, setChatsPausados] = useState<Set<string>>(() => {
     try {
-      const salvo = localStorage.getItem('gcac_chats_ia_pausados');
+      const salvo = localStorage.getItem(chaveChatsPausadosLocal);
       return salvo ? new Set(JSON.parse(salvo)) : new Set();
     } catch {
       return new Set();
@@ -655,7 +693,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         novo.add(jid);
       }
       try {
-        localStorage.setItem('gcac_chats_ia_pausados', JSON.stringify(Array.from(novo)));
+        localStorage.setItem(chaveChatsPausadosLocal, JSON.stringify(Array.from(novo)));
       } catch (e) {}
       return novo;
     });
@@ -667,12 +705,12 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     if (modo !== 'automatico' && modo !== 'fora_expediente') return;
 
     const interval = setInterval(async () => {
-      const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-      const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-      const instancia = configuracao?.whatsappInstancia || 'gcac';
+      const apiUrl = configuracao?.whatsappApiUrl?.trim();
+      const apiKey = configuracao?.whatsappApiKey?.trim();
+      const instancia = configuracao?.whatsappInstancia?.trim();
       const geminiKey = chaveGemini.trim() || configuracao?.geminiApiKey;
 
-      if (!geminiKey) return;
+      if (!geminiKey || !apiUrl || !apiKey || !instancia) return;
 
       // Verificar se é fora de expediente caso modo seja fora_expediente
       if (modo === 'fora_expediente') {
@@ -713,11 +751,12 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             textoMin.includes('humano');
 
           if (querHumano) {
-            const msgHandoff = 'Perfeito! Estou transferindo o seu atendimento agora mesmo para o *Guilherme*. Ele já foi notificado e responderá aqui em instantes! 🤝';
+            const nomeAtendentePadrao = listaAtendentes.find(a => a.padrao)?.nome || responsavelAtual;
+            const msgHandoff = `Perfeito! Estou transferindo o seu atendimento agora mesmo para *${nomeAtendentePadrao}*. Nossa equipe já foi notificada e responderá aqui em instantes! 🤝`;
             await enviarMensagemEvolution(apiUrl, apiKey, instancia, chat.remoteJid, msgHandoff);
             setChatsPausados(prev => {
               const novo = new Set(prev).add(chat.remoteJid);
-              try { localStorage.setItem('gcac_chats_ia_pausados', JSON.stringify(Array.from(novo))); } catch {}
+              try { localStorage.setItem(chaveChatsPausadosLocal, JSON.stringify(Array.from(novo))); } catch {}
               return novo;
             });
             console.log(`[Auto-Responder] Transbordo humano acionado para ${chat.remoteJid}`);
@@ -767,11 +806,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                   telefoneCadastrado: contexto.telefoneCadastrado,
                   identificadoPor: contexto.identificadoPor,
                   demandaResumo: existente?.demandaResumo || 'Atendimento em andamento',
-                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes',
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || responsavelAtual,
                   atualizadoEm: new Date().toISOString()
                 }
               };
-              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              try { localStorage.setItem(chaveTriagensLocal, JSON.stringify(novo)); } catch {}
               return novo;
             });
           } else if (!contexto.clienteEncontrado && contexto.cpfInformado) {
@@ -788,11 +827,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                   numeroDiferenteDoCadastro: false,
                   identificadoPor: null,
                   demandaResumo: existente?.demandaResumo || 'Triagem de Novo Contato',
-                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes',
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || responsavelAtual,
                   atualizadoEm: new Date().toISOString()
                 }
               };
-              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              try { localStorage.setItem(chaveTriagensLocal, JSON.stringify(novo)); } catch {}
               return novo;
             });
           }
@@ -847,10 +886,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                   demandaResumo: demandaDetectada,
                   subOpcaoEscolhida: subDetectada,
                   atualizadoEm: new Date().toISOString(),
-                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                  atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || responsavelAtual
                 }
               };
-              try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+              try { localStorage.setItem(chaveTriagensLocal, JSON.stringify(novo)); } catch {}
               return novo;
             });
           }
@@ -879,6 +918,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           const resposta = await gerarRespostaAtendimento(
             geminiKey,
             {
+              empresaNome: nomeEmpresaAtual,
+              responsavelNome: responsavelAtual,
               mensagemCliente: texto,
               clienteNome: contexto.clienteEncontrado?.nome || dadosLeadJaColetados?.nome || chat.pushName || '',
               clienteCadastrado: Boolean(contexto.clienteEncontrado),
@@ -932,10 +973,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                     identificadoPor: ctxPosResposta.identificadoPor,
                     demandaResumo: demanda || existente?.demandaResumo || (!ctxPosResposta.clienteEncontrado ? 'Novo Cliente — Dados Coletados' : 'Demanda Identificada'),
                     atualizadoEm: new Date().toISOString(),
-                    atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || 'Guilherme Gomes'
+                    atendenteDesignado: existente?.atendenteDesignado || listaAtendentes.find(a => a.padrao)?.nome || responsavelAtual
                   }
                 };
-                try { localStorage.setItem('gcac_triagens_whatsapp', JSON.stringify(novo)); } catch {}
+                try { localStorage.setItem(chaveTriagensLocal, JSON.stringify(novo)); } catch {}
                 return novo;
               });
             }
@@ -984,9 +1025,15 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   };
 
   const carregarChatsWhatsApp = async () => {
-    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-    const instancia = configuracao?.whatsappInstancia || 'gcac';
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+
+    if (!apiUrl || !apiKey || !instancia) {
+      setChatsWhatsApp([]);
+      setStatusEvolution({ conectado: false, state: 'unconfigured' });
+      return;
+    }
 
     setCarregandoChats(true);
     try {
@@ -1006,11 +1053,16 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     setChatSelecionado(chat);
     setRespostaSugeridaLive('');
     setStatusEnvioLive(null);
-    setCarregandoMensagensLive(true);
 
-    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-    const instancia = configuracao?.whatsappInstancia || 'gcac';
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia) {
+      setMensagensChatLive([]);
+      return;
+    }
+
+    setCarregandoMensagensLive(true);
 
     try {
       const msgs = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, chat.remoteJid, 20);
@@ -1023,10 +1075,15 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   };
 
   const handleTestarConexaoEvolution = async () => {
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia) {
+      setStatusEvolution({ conectado: false, state: 'unconfigured' });
+      return;
+    }
+
     setTestandoEvolution(true);
-    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-    const instancia = configuracao?.whatsappInstancia || 'gcac';
 
     try {
       const res = await verificarConexaoEvolution(apiUrl, apiKey, instancia);
@@ -1085,6 +1142,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       const resposta = await gerarRespostaAtendimento(
         apiKey,
         {
+          empresaNome: nomeEmpresaAtual,
+          responsavelNome: responsavelAtual,
           mensagemCliente: ultimaMensagemCliente,
           clienteNome: contexto.clienteEncontrado?.nome || dadosLeadJaColetados?.nome || chatSelecionado.pushName || '',
           clienteCadastrado: Boolean(contexto.clienteEncontrado),
@@ -1158,9 +1217,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     setEnviandoMensagemLive(true);
     setStatusEnvioLive(null);
 
-    const apiUrl = configuracao?.whatsappApiUrl || 'https://evolution-api-production-5ee0fec4.up.railway.app';
-    const apiKey = configuracao?.whatsappApiKey || '312C406D7B56-4393-95DA-594FC837D723';
-    const instancia = configuracao?.whatsappInstancia || 'gcac';
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia) {
+      setStatusEnvioLive({ ok: false, msg: 'Instância do WhatsApp não configurada para sua empresa.' });
+      setEnviandoMensagemLive(false);
+      return;
+    }
 
     try {
       const res = await enviarMensagemEvolution(
@@ -1232,6 +1296,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       const respostaIA = await gerarRespostaAtendimento(
         apiKey,
         {
+          empresaNome: nomeEmpresaAtual,
+          responsavelNome: responsavelAtual,
           mensagemCliente: textoUsuario,
           clienteNome: clienteSimuladoNome,
           clienteCadastrado: clienteSimuladoCadastrado,
@@ -3121,70 +3187,87 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                 </div>
               </div>
 
-              <span className="text-[10px] font-bold px-2.5 py-1 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/20 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                Conectado & Ativo
+              <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${
+                whatsappConfigurado && statusEvolution?.conectado
+                  ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                  : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
+              }`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${whatsappConfigurado && statusEvolution?.conectado ? 'bg-emerald-400 animate-pulse' : 'bg-yellow-400'}`} />
+                {whatsappConfigurado && statusEvolution?.conectado ? 'Conectado & Ativo' : 'Não Configurado'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Número Pareado:</span>
-                <p className="text-xs font-bold text-white flex items-center gap-1.5 font-mono">
-                  <Phone size={12} className="text-emerald-400" />
-                  +55 64 9995-9865
+            {whatsappConfigurado ? (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Escritório / Telefone:</span>
+                    <p className="text-xs font-bold text-white flex items-center gap-1.5 font-mono">
+                      <Phone size={12} className="text-emerald-400" />
+                      {usuario?.dadosEmpresa?.contatoTelefone || (ehEmpresaPrincipal ? '+55 64 9995-9865' : 'Telefone não informado')}
+                    </p>
+                    <p className="text-[10px] text-gray-400 truncate">{nomeEmpresaAtual}</p>
+                  </div>
+
+                  <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Instância & Servidor:</span>
+                    <p className="text-xs font-bold text-brand-blue font-mono">{configuracao?.whatsappInstancia}</p>
+                    <p className="text-[10px] text-gray-400 truncate">{configuracao?.whatsappApiUrl?.replace(/^https?:\/\//, '')}</p>
+                  </div>
+
+                  <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Status Operacional:</span>
+                    <p className="text-xs font-bold text-emerald-400 flex items-center gap-1">
+                      <CheckCircle2 size={13} />
+                      {statusEvolution?.conectado ? 'Sessão Ativa (State: Open)' : 'Aguardando verificação'}
+                    </p>
+                    <p className="text-[10px] text-gray-400">Conexão exclusiva da sua empresa</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-brand-dark-5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={testandoEvolution}
+                      onClick={handleTestarConexaoEvolution}
+                      className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
+                    >
+                      <RefreshCw size={13} className={testandoEvolution ? 'animate-spin' : ''} />
+                      <span>Testar Status da Conexão</span>
+                    </button>
+
+                    {configuracao?.whatsappApiUrl && (
+                      <a
+                        href={`${configuracao.whatsappApiUrl.replace(/\/$/, '')}/manager`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
+                      >
+                        <ExternalLink size={13} />
+                        <span>Abrir Gerenciador Web</span>
+                      </a>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAbaAtiva('whatsapp_live')}
+                    className="btn-primary py-2 px-4 text-xs flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-brand-blue"
+                  >
+                    <Smartphone size={14} />
+                    <span>Ver Conversas ao Vivo & O.S.</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="p-4 rounded-xl bg-brand-dark-4 border border-brand-dark-5 text-xs text-gray-300 space-y-2">
+                <p className="font-bold text-white">Nenhuma instância de WhatsApp configurada para {nomeEmpresaAtual}.</p>
+                <p className="text-gray-400">
+                  Cada empresa possui sua própria conexão isolada. Caso deseje conectar o WhatsApp do seu escritório ao Copiloto IA, solicite a ativação de uma instância dedicada ao suporte do Portal G CAC.
                 </p>
-                <p className="text-[10px] text-gray-400 truncate">Guilherme Gomes G cac despachante bélico</p>
               </div>
-
-              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Instância & Servidor:</span>
-                <p className="text-xs font-bold text-brand-blue font-mono">gcac (v2.3.7)</p>
-                <p className="text-[10px] text-gray-400 truncate">evolution-api-production-5ee0fec4.up.railway.app</p>
-              </div>
-
-              <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Status Operacional:</span>
-                <p className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                  <CheckCircle2 size={13} />
-                  Sessão Ativa (State: Open)
-                </p>
-                <p className="text-[10px] text-gray-400">Pronto para leitura e envio de mensagens</p>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-brand-dark-5">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={testandoEvolution}
-                  onClick={handleTestarConexaoEvolution}
-                  className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
-                >
-                  <RefreshCw size={13} className={testandoEvolution ? 'animate-spin' : ''} />
-                  <span>Testar Status da Conexão</span>
-                </button>
-
-                <a
-                  href="https://evolution-api-production-5ee0fec4.up.railway.app/manager"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
-                >
-                  <ExternalLink size={13} />
-                  <span>Abrir Gerenciador Web</span>
-                </a>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setAbaAtiva('whatsapp_live')}
-                className="btn-primary py-2 px-4 text-xs flex items-center gap-1.5 bg-gradient-to-r from-emerald-600 to-brand-blue"
-              >
-                <Smartphone size={14} />
-                <span>Ver Conversas ao Vivo & O.S.</span>
-              </button>
-            </div>
+            )}
           </div>
         </div>
       )}

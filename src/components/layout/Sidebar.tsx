@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, FileText, Plus, Settings, LogOut, Cloud, CloudOff, Loader, X, Users, Receipt, Calendar, BarChart3, ListTodo, Bell, Shield, FileSpreadsheet, Building2, UserPlus, MessageSquare, BadgeDollarSign, Target, Scale, ArrowRightLeft, Menu, Clock, Crosshair, Calculator, Bot, Sparkles
 } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { supabase } from '../../db/supabase';
 import { useOrdens } from '../../context/OrdensContext';
 import { useStatusConexao } from '../../hooks/useStatusConexao';
@@ -127,7 +127,8 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
   }
 
   if (link.slug === 'ia-copiloto' || link.slug === 'chat-whatsapp') {
-    return usuario?.tipoConta !== 'cac_individual';
+    if (usuario?.tipoConta === 'cac_individual') return false;
+    return temAcessoRecurso('modulo_ia_whatsapp');
   }
 
   // Verificar permissão no nível de usuário
@@ -276,13 +277,16 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
   const linksFiltrados = filtrarLinks(usuario, temAcessoRecurso);
   const isAdmin = usuario?.role === 'admin';
 
+  const ehEmpresaPrincipal = usuario?.empresaId === EMPRESA_PRINCIPAL_ID;
+  const logoFallbackTenant = ehEmpresaPrincipal ? "/Logo oficial.png" : "/LOGO PORTAL G CAC 2 SEM FRASE.png";
+
   const logoSrc = contextoAtivo === 'portal_saas'
     ? "/LOGO PORTAL G CAC 2 SEM FRASE.png"
-    : (usuario?.dadosEmpresa?.logoUrl || (usuario?.tipoConta === 'cac_individual' ? "/LOGO PORTAL G CAC 2 SEM FRASE.png" : "/Logo oficial.png"));
+    : (usuario?.dadosEmpresa?.logoUrl || (usuario?.tipoConta === 'cac_individual' ? "/LOGO PORTAL G CAC 2 SEM FRASE.png" : logoFallbackTenant));
 
   const logoAlt = contextoAtivo === 'portal_saas'
     ? "Portal G CAC"
-    : (usuario?.empresaNome || "GCAC");
+    : (usuario?.empresaNome || "Portal G CAC");
 
   return (
     <aside className={`w-64 bg-brand-dark-2 border-r border-brand-dark-5 flex flex-col h-full relative ${isMobile ? 'shadow-2xl' : ''}`}>
@@ -308,7 +312,7 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
             className="w-28 h-28 object-contain mb-2 transition-all duration-300"
             onError={e => { 
               const target = e.target as HTMLImageElement;
-              if (contextoAtivo === 'portal_saas') {
+              if (contextoAtivo === 'portal_saas' || !ehEmpresaPrincipal) {
                 target.src = "/usar no site/LOGO PORTAL SEM FRASE.png";
               } else {
                 target.src = "/Logo oficial.png";

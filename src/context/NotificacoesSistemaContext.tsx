@@ -52,13 +52,18 @@ export function NotificacoesSistemaProvider({ children }: { children: React.Reac
   useEffect(() => {
     carregarNotificacoes();
 
-    // Inscrição Realtime para todos autenticados
-    if (estaAutenticado) {
+    // Inscrição Realtime isolada estritamente à empresa logada
+    if (estaAutenticado && usuario?.empresaId) {
       const channel = supabase
-        .channel('schema-db-changes')
+        .channel(`schema-db-changes-${usuario.empresaId}`)
         .on(
           'postgres_changes',
-          { event: '*', schema: 'public', table: 'notificacoes_sistema' },
+          {
+            event: '*',
+            schema: 'public',
+            table: 'notificacoes_sistema',
+            filter: `empresa_id=eq.${usuario.empresaId}`
+          },
           (payload) => {
             carregarNotificacoes();
             if (typeof window !== 'undefined') {
@@ -72,7 +77,7 @@ export function NotificacoesSistemaProvider({ children }: { children: React.Reac
         supabase.removeChannel(channel);
       };
     }
-  }, [carregarNotificacoes, estaAutenticado]);
+  }, [carregarNotificacoes, estaAutenticado, usuario?.empresaId]);
 
   const enviarNotificacao = useCallback(async (dados: { titulo: string, mensagem: string, tipo?: 'info' | 'sucesso' | 'alerta', link?: string }) => {
     if (!usuario?.empresaId) return;

@@ -91,7 +91,7 @@
       ],
       "regrasNegocio": [
         "Para mudança de acervo (ex: pistola de tiro para caça), protocola-se a transferência e, após o deferimento, procede-se à renovação do CRAF e exclusão da atividade anterior do CR.",
-        "Pagamento via PIX em favor de Guilherme Gomes."
+        "Pagamento dos honorários conforme os dados bancários/PIX configurados pelo escritório."
       ]
     },
     {
@@ -166,16 +166,14 @@
       "topico": "Formas de Pagamento, Honorários e Chave PIX do Escritório",
       "perguntasFrequentes": [
         "Qual a chave PIX para pagamento dos serviços?",
-        "Quais os dados bancários do escritório G CAC Despachante Bélico?"
+        "Quais os dados bancários do escritório?"
       ],
-      "respostaPadrao": "Os pagamentos dos serviços prestados pelo G CAC Despachante Bélico devem ser realizados via PIX utilizando o CNPJ do escritório em nome de Guilherme Gomes.",
+      "respostaPadrao": "Os pagamentos dos serviços prestados podem ser realizados via PIX conforme os dados bancários informados diretamente pelo escritório na Ordem de Serviço ou nos padrões de atendimento.",
       "documentosExigidos": [
         "Comprovante de pagamento/transferência PIX"
       ],
       "regrasNegocio": [
-        "Chave PIX (CNPJ): 63.820.168/0001-63",
-        "Favorecido: Guilherme Gomes",
-        "Banco: Banco do Brasil",
+        "Utilizar exclusivamente os dados bancários/PIX cadastrados pelo próprio escritório.",
         "A baixa na ordem de serviço no sistema só ocorre após o envio do comprovante pelo cliente."
       ]
     }

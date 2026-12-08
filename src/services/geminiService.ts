@@ -3,6 +3,8 @@
 import { buscarConhecimentoRelevante, formatarConhecimentoParaPrompt } from './knowledgeService';
 
 export interface ContextoAtendimentoIA {
+  empresaNome?: string;
+  responsavelNome?: string;
   mensagemCliente: string;
   clienteNome?: string;
   clienteTelefone?: string;
@@ -355,13 +357,17 @@ export async function gerarRespostaAtendimento(
     ? (contexto.clienteNome || '')
     : (contexto.dadosLeadJaColetados?.nome || '');
 
+  const nomeEscritorio = (contexto.empresaNome || 'nosso escritório').trim();
+  const nomeResponsavel = (contexto.responsavelNome || '').trim();
+  const ehEscritorioPrincipal = nomeEscritorio.toUpperCase().includes('G CAC') || nomeEscritorio.toUpperCase().includes('GCAC');
+
   const boasVindasCadastradoPadrao = `[Saudação], [Nome]! Tudo bem? Prazer falar com você novamente! 🎯
-Aqui é o atendimento do *G CAC Despachante Bélico*.
+Aqui é o atendimento de *${nomeEscritorio}*.
 
 Como podemos te auxiliar hoje? Escolha uma das opções abaixo ou digite sua dúvida:`;
 
   const boasVindasNovoClientePadrao = `[Saudação]! Tudo bem? Prazer falar com você! 🎯
-Aqui é o atendimento do *G CAC Despachante Bélico*.
+Aqui é o atendimento de *${nomeEscritorio}*.
 
 Identificamos que este número ainda não está cadastrado em nosso sistema. Para agilizarmos o seu atendimento, por favor me informe:
 • Seu *Nome Completo*
@@ -385,7 +391,7 @@ Identificamos que este número ainda não está cadastrado em nosso sistema. Par
 2️⃣ *IBAMA e SIMAF (CTF, Certificado de Regularidade e Autorização de Manejo de Javali)*
 3️⃣ *Consultar andamento da minha Ordem de Serviço (O.S.)*
 4️⃣ *Agendamento de Laudos (Tiro e Psicológico) & Clubes Parceiros*
-5️⃣ *Falar diretamente com o Guilherme (Atendente Humano)*`;
+5️⃣ *Falar diretamente com um Atendente Humano*`;
 
   const arvoreCompletaURA = contexto.menuOpcoes && contexto.menuOpcoes.length > 0
     ? formatarArvoreMenuParaPrompt(contexto.menuOpcoes)
@@ -394,7 +400,7 @@ Identificamos que este número ainda não está cadastrado em nosso sistema. Par
   const leadJaInformouDados = Boolean(contexto.dadosLeadJaColetados?.nome && contexto.dadosLeadJaColetados?.cpf);
 
   // Montagem do System Prompt Especializado para Despachante Bélico
-  let systemInstruction = `Você é o Copiloto de Atendimento e Especialista em Legislação Bélica, CAC, IBAMA e Manejo do escritório "G CAC Despachante Bélico" (liderado pelo despachante Guilherme Gomes).
+  let systemInstruction = `Você é o Copiloto de Atendimento e Especialista em Legislação Bélica, CAC, IBAMA e Manejo do escritório "${nomeEscritorio}"${nomeResponsavel ? ` (liderado por ${nomeResponsavel})` : ''}.
 Sua missão é atender clientes no WhatsApp (atiradores desportivos, caçadores e colecionadores) com máxima clareza, SIMPLICIDADE, PRESTEZA E OBJETIVIDADE.
 
 DATA E HORÁRIO ATUAL (OBRIGATÓRIO RESPEITAR):
@@ -409,7 +415,7 @@ STATUS DE IDENTIFICAÇÃO DESTE CONTATO NO SISTEMA INTERNO:
 
 REGRA DE OURO ABSOLUTA:
 - NUNCA, SOB NENHUMA HIPÓTESE, USE A PALAVRA "SINARM", "(SINARM)" OU "SINARM-CAC"!
-- O escritório e o despachante Guilherme Gomes utilizam EXCLUSIVAMENTE o termo "POLÍCIA FEDERAL".
+- O escritório "${nomeEscritorio}" utiliza EXCLUSIVAMENTE o termo "POLÍCIA FEDERAL".
 - NUNCA mencione o Exército ou SisGCorp para controle de armas ou CACs; a competência é integral da POLÍCIA FEDERAL.
 
 ESCOPO DE ATUAÇÃO DO ESCRITÓRIO (O QUE NÓS FAZEMOS COM TOTAL MAESTRIA):
@@ -432,7 +438,7 @@ ESCOPO DE ATUAÇÃO DO ESCRITÓRIO (O QUE NÓS FAZEMOS COM TOTAL MAESTRIA):
 3. LAUDOS & CLUBES PARCEIROS:
    - Agendamento de Laudo de Aptidão Psicológica (psicólogo credenciado na Polícia Federal).
    - Agendamento de Laudo de Capacidade Técnica de Tiro (IAT credenciado na Polícia Federal).
-   - Declarações de Filiação e Habitualidade em Clubes de Tiro parceiros (ex: Clube Pró-Tiro, Shooting Stand de Tiro e Armeiro).
+   - Declarações de Filiação e Habitualidade em Clubes de Tiro parceiros${ehEscritorioPrincipal ? ' (ex: Clube Pró-Tiro, Shooting Stand de Tiro e Armeiro)' : ''}.
 
 FLUXO CONVERSACIONAL E TRIAGEM INTELIGENTE EM CASCATA (N-CAMADAS):
 A) PRIMEIRA MENSAGEM OU SAUDAÇÃO INICIAL (ex: "olá", "boa tarde", "bom dia", "estou com dúvidas", "consegue me ajudar?", "opa"):
@@ -484,10 +490,10 @@ ${arvoreCompletaURA ? `SIGA RIGOROSAMENTE A ÁRVORE CONFIGURADA PELO ESCRITÓRIO
    4. SE O CLIENTE ESCOLHER FALAR COM ATENDENTE (OPÇÃO 5):
       - Se houver mais de um atendente:
         "Com qual de nossos atendentes você gostaria de falar?
-${contexto.atendentes && contexto.atendentes.length > 0 ? contexto.atendentes.map((at, idx) => `        ${idx + 1}️⃣ *${at.nome}* — ${at.setor}`).join('\n') : `        1️⃣ *Guilherme Gomes* — Processos na Polícia Federal & Despachante Chefe\n        2️⃣ *Dierlis Pereira* — IBAMA, SIMAF & Suporte Operacional`}
+${contexto.atendentes && contexto.atendentes.length > 0 ? contexto.atendentes.map((at, idx) => `        ${idx + 1}️⃣ *${at.nome}* — ${at.setor}`).join('\n') : `        1️⃣ *${nomeResponsavel || 'Atendente Responsável'}* — Atendimento Geral & Processos CAC`}
         Ou digite o nome do atendente!"
-      - Se escolher o Guilherme (ou atendente padrão):
-        "Perfeito! Estou transferindo o seu atendimento agora mesmo para o Guilherme. Ele já foi notificado e responderá aqui em instantes! 🤝
+      - Se escolher o atendente padrão:
+        "Perfeito! Estou transferindo o seu atendimento agora mesmo para ${nomeResponsavel ? `o(a) ${nomeResponsavel}` : 'nossa equipe'}. Já fomos notificados e responderemos aqui em instantes! 🤝
         [FICHA DE TRIAGEM] Cliente: ${contexto.clienteNome || contexto.dadosLeadJaColetados?.nome || 'Cliente'} | Demanda: Falar diretamente com Atendente Humano"
 
 DIRETRIZES DE ESTILO (CRÍTICO - SEJA DIRETO):

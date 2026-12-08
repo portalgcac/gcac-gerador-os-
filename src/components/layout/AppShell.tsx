@@ -5,7 +5,7 @@ import { verificarPontoEntradaPendenteHoje } from '../../services/pontoColaborad
 import { Sidebar, NavegacaoInferior } from './Sidebar';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { NotificacoesDropdown } from './NotificacoesDropdown';
-import { useAuth } from '../../context/AuthContext';
+import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { useStatusConexao } from '../../hooks/useStatusConexao';
 import { useOrdens } from '../../context/OrdensContext';
 import { useNotificacoesSistema } from '../../context/NotificacoesSistemaContext';
@@ -329,13 +329,13 @@ export function AppShell() {
                 src={
                   contextoAtivo === 'portal_saas'
                     ? "/LOGO PORTAL G CAC 2 SEM FRASE.png"
-                    : (usuario?.dadosEmpresa?.logoUrl || (usuario?.tipoConta === 'cac_individual' ? "/LOGO PORTAL G CAC 2 SEM FRASE.png" : "/Logo oficial.png"))
+                    : (usuario?.dadosEmpresa?.logoUrl || (usuario?.empresaId === EMPRESA_PRINCIPAL_ID && usuario?.tipoConta !== 'cac_individual' ? "/Logo oficial.png" : "/LOGO PORTAL G CAC 2 SEM FRASE.png"))
                 }
                 alt="Logo"
                 className="w-7 h-7 object-contain rounded shrink-0"
                 onError={e => { 
                   const target = e.target as HTMLImageElement;
-                  target.src = contextoAtivo === 'portal_saas' ? "/usar no site/LOGO PORTAL SEM FRASE.png" : "/Logo oficial.png";
+                  target.src = (contextoAtivo === 'portal_saas' || usuario?.empresaId !== EMPRESA_PRINCIPAL_ID) ? "/usar no site/LOGO PORTAL SEM FRASE.png" : "/Logo oficial.png";
                 }}
               />
               <div className="flex flex-col min-w-0 leading-tight">

@@ -124,11 +124,12 @@ export function ExportadorRelatorio({ isOpen, onClose, dataInicioProp, dataFimPr
   };
 
   const handleExportar = async (formato: 'excel' | 'pdf' = 'excel') => {
-    // Tenta carregar a logo da empresa (base64) ou o fallback
+    // Tenta carregar a logo da empresa (base64) ou o fallback apropriado (escritório principal vs Portal G CAC)
     let logoBase64 = usuario?.dadosEmpresa?.logoUrl || '';
     if (!logoBase64) {
       try {
-        let logoRes = await fetch('/logo_oficial_documentos.png');
+        const ehEmpresaPrincipal = usuario?.empresaId === '00000000-0000-0000-0000-000000000001';
+        let logoRes = await fetch(ehEmpresaPrincipal ? '/logo_oficial_documentos.png' : '/LOGO PORTAL G CAC 2 SEM FRASE.png');
         if (!logoRes.ok) {
           logoRes = await fetch('/LOGO PORTAL G CAC 2 SEM FRASE.png');
         }

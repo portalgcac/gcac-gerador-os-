@@ -5,6 +5,12 @@ import { supabase } from '../db/supabase';
 
 const NOME_PASTA = 'GCAC_OS_Sync';
 let idPastaCached: string | null = null;
+let tokenPastaCached: string | null = null;
+
+export function resetarCacheDrive(): void {
+  idPastaCached = null;
+  tokenPastaCached = null;
+}
 
 // ─── Helpers de API ───────────────────────────────────────────────────────
 
@@ -17,7 +23,9 @@ function headers(token: string, contentType?: string) {
 // ─── Garantir pasta no Drive ──────────────────────────────────────────────
 
 async function garantirPastaSync(token: string): Promise<string> {
-  if (idPastaCached) return idPastaCached;
+  if (idPastaCached && tokenPastaCached === token) return idPastaCached;
+  idPastaCached = null;
+  tokenPastaCached = token;
 
   const query = encodeURIComponent(
     `name='${NOME_PASTA}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
@@ -151,9 +159,17 @@ export async function sincronizarPendentes(): Promise<{ ok: number; erro: number
   const token = getAccessToken();
   if (!token) return { ok: 0, erro: 0 };
 
+  let empresaIdFiltro: string | undefined;
+  try {
+    const raw = localStorage.getItem('gcac_usuario');
+    if (raw) empresaIdFiltro = JSON.parse(raw)?.empresaId;
+  } catch { /* ignore */ }
+  if (!empresaIdFiltro) return { ok: 0, erro: 0 };
+
   const { data: pendentes } = await supabase
     .from('ordens')
     .select('*')
+    .eq('empresa_id', empresaIdFiltro)
     .eq('pendente_sincronizacao', true);
 
   if (!pendentes || pendentes.length === 0) return { ok: 0, erro: 0 };

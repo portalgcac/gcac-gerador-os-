@@ -59,16 +59,18 @@ export async function exportarAcervoPdf(perfil: any, armas: any[], manejos: any[
   // Logo
   try {
     let logoBase64 = '';
+    let ehEmpresaPrincipal = false;
     const dadosUsuario = localStorage.getItem('gcac_usuario');
     if (dadosUsuario) {
       const u = JSON.parse(dadosUsuario);
+      ehEmpresaPrincipal = u.empresaId === '00000000-0000-0000-0000-000000000001' && u.tipoConta !== 'cac_individual';
       if (u.dadosEmpresa?.logoUrl) {
         logoBase64 = u.dadosEmpresa.logoUrl;
       }
     }
 
     if (!logoBase64) {
-      let logoRes = await fetch('/logo_oficial_documentos.png');
+      let logoRes = await fetch(ehEmpresaPrincipal ? '/logo_oficial_documentos.png' : '/LOGO PORTAL G CAC 2 SEM FRASE.png');
       if (!logoRes.ok) {
         logoRes = await fetch('/LOGO PORTAL G CAC 2 SEM FRASE.png');
       }
