@@ -59,12 +59,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const u = JSON.parse(dados) as UsuarioGoogle;
       const emailLower = u.email.trim().toLowerCase();
+      const sessionEmailLower = sessionData.session.user.email?.trim().toLowerCase();
+      if (sessionEmailLower && sessionEmailLower !== emailLower) {
+        console.warn('[DEBUG Auth] Sessão Supabase pertence a outro e-mail; ignorando cache local antigo.');
+        return;
+      }
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
 
       console.log('[DEBUG Auth] refreshUsuario starting for:', emailLower);
       const { data, error } = await supabase
         .from('usuarios_autorizados')
-        .select('role, permissoes, ativo, empresa_id, cpf, contato')
+        .select('nome, role, permissoes, ativo, empresa_id, cpf, contato')
         .eq('email', emailLower)
         .single();
 
@@ -256,8 +261,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         data?.role === 'socio_portal' || 
         emailLower === 'hectoruk80@gmail.com';
 
+      const nomeOficial = data?.nome?.trim() || u.nome;
+
       const usuarioAtualizado: UsuarioGoogle = { 
         ...u, 
+        nome: nomeOficial,
         role, 
         permissoes, 
         empresaId: rawEmpresaId || undefined,
@@ -275,6 +283,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       // Só atualiza se houver mudança real para evitar loops/re-renders desnecessários
       if (
+        u.nome !== nomeOficial ||
         JSON.stringify(u.permissoes) !== JSON.stringify(permissoes) || 
         u.role !== role ||
         u.empresaId !== (rawEmpresaId || undefined) ||
@@ -462,7 +471,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const novoUsuario: UsuarioGoogle = {
         id: meta.sub || session.user.id,
-        nome: meta.name || meta.full_name || '',
+        nome: whitelistData?.nome?.trim() || meta.name || meta.full_name || '',
         email: emailLower,
         fotoPerfil,
         accessToken: googleAccessToken,

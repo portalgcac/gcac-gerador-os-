@@ -904,3 +904,36 @@ export function formatarArmaComTipo(
 
   return textoBase;
 }
+
+const PREPOSICOES_NOME = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);
+
+function normalizarNomeColaborador(nome?: string | null): string {
+  return (nome || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Compara nomes de colaboradores tolerando diferenças entre o nome do perfil Google
+ * (ex.: "Hector Henrique") e o nome oficial em usuarios_autorizados (ex.: "HECTOR HENRIQUE MEIRA").
+ */
+export function nomesColaboradorEquivalem(nomeA?: string | null, nomeB?: string | null): boolean {
+  const normA = normalizarNomeColaborador(nomeA);
+  const normB = normalizarNomeColaborador(nomeB);
+  if (!normA || !normB) return false;
+  if (normA === normB) return true;
+
+  const tokensA = normA.split(' ').filter(t => t && !PREPOSICOES_NOME.has(t));
+  const tokensB = normB.split(' ').filter(t => t && !PREPOSICOES_NOME.has(t));
+  if (tokensA.length < 2 || tokensB.length < 2) return false;
+
+  // O primeiro nome precisa coincidir para evitar falsos positivos entre sobrenomes iguais
+  if (tokensA[0] !== tokensB[0]) return false;
+
+  const [menor, maior] = tokensA.length <= tokensB.length ? [tokensA, tokensB] : [tokensB, tokensA];
+  const conjuntoMaior = new Set(maior);
+  return menor.every(t => conjuntoMaior.has(t));
+}

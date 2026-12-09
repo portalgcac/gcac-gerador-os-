@@ -215,7 +215,7 @@ export interface EventoHistorico {
   id: string;
   data: string;
   usuario: string;
-  tipo: 'status_os' | 'status_execucao' | 'pagamento' | 'criacao' | 'protocolo' | 'sistema' | 'gru';
+  tipo: 'status_os' | 'status_execucao' | 'pagamento' | 'criacao' | 'protocolo' | 'sistema' | 'gru' | 'arquivo_conclusao' | 'edicao';
   descricao: string;
   valorAnterior?: string;
   valorNovo?: string;

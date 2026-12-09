@@ -221,17 +221,38 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
     recarregarSaldoEReconciliar();
   }, [recarregarSaldoEReconciliar]);
 
+  const ultimaAssinaturaSyncRef = React.useRef<string | null>(null);
+
   React.useEffect(() => {
-    if (clienteDaOS && (
-      clienteDaOS.senhaGov !== (ordem.senhaGov || '') ||
-      clienteDaOS.nome !== ordem.nomeCliente ||
-      clienteDaOS.contato !== ordem.contato ||
-      clienteDaOS.endereco !== (ordem.endereco || '') ||
-      clienteDaOS.filiadoProTiro !== ordem.filiadoProTiro ||
-      (clienteDaOS.clubeFiliado || '') !== (ordem.clubeFiliado || '')
-    )) {
-      sincronizarComPerfil(ordem.id).catch(console.error);
-    }
+    if (!clienteDaOS) return;
+
+    const normUpper = (v?: string | null) => (v || '').trim().toUpperCase();
+    const normTrim = (v?: string | null) => (v || '').trim();
+
+    const precisaSincronizar =
+      normTrim(clienteDaOS.senhaGov) !== normTrim(ordem.senhaGov) ||
+      normUpper(clienteDaOS.nome) !== normUpper(ordem.nomeCliente) ||
+      normTrim(clienteDaOS.contato) !== normTrim(ordem.contato) ||
+      normUpper(clienteDaOS.endereco) !== normUpper(ordem.endereco) ||
+      Boolean(clienteDaOS.filiadoProTiro) !== Boolean(ordem.filiadoProTiro) ||
+      normUpper(clienteDaOS.clubeFiliado) !== normUpper(ordem.clubeFiliado);
+
+    if (!precisaSincronizar) return;
+
+    const assinatura = [
+      ordem.id,
+      normTrim(clienteDaOS.senhaGov),
+      normUpper(clienteDaOS.nome),
+      normTrim(clienteDaOS.contato),
+      normUpper(clienteDaOS.endereco),
+      String(Boolean(clienteDaOS.filiadoProTiro)),
+      normUpper(clienteDaOS.clubeFiliado),
+    ].join('|');
+
+    if (ultimaAssinaturaSyncRef.current === assinatura) return;
+    ultimaAssinaturaSyncRef.current = assinatura;
+
+    sincronizarComPerfil(ordem.id).catch(console.error);
   }, [clienteDaOS, ordem.id, ordem.senhaGov, ordem.nomeCliente, ordem.contato, ordem.endereco, ordem.filiadoProTiro, ordem.clubeFiliado, sincronizarComPerfil]);
 
   React.useEffect(() => {
@@ -1583,6 +1604,8 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
                   evento.tipo === 'pagamento' ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.4)]' :
                   evento.tipo === 'protocolo' ? 'bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.4)]' :
                   evento.tipo === 'gru' ? 'bg-brand-green shadow-[0_0_8px_rgba(109,190,69,0.4)]' :
+                  evento.tipo === 'edicao' ? 'bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.4)]' :
+                  evento.tipo === 'arquivo_conclusao' ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.4)]' :
                   'bg-brand-metal'
                 }`}>
                    <span className="w-1.5 h-1.5 bg-white rounded-full" />

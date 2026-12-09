@@ -19,7 +19,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '../../db/supabase';
 import { useAuth } from '../../context/AuthContext';
 import { jsPDF } from 'jspdf';
-import { formatarMoeda } from '../../utils/formatters';
+import { formatarMoeda, nomesColaboradorEquivalem } from '../../utils/formatters';
 
 interface ExportadorRelatorioProps {
   isOpen: boolean;
@@ -177,7 +177,7 @@ export function ExportadorRelatorio({ isOpen, onClose, dataInicioProp, dataFimPr
       }
 
       // Filtro de Colaborador
-      if (colaboradorFiltro !== 'Todos' && item.criadoPorNome !== colaboradorFiltro) return false;
+      if (colaboradorFiltro !== 'Todos' && !nomesColaboradorEquivalem(item.criadoPorNome, colaboradorFiltro)) return false;
 
       return true;
     });

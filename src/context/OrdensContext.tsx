@@ -1,10 +1,45 @@
 import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
-import { OrdemDeServico, StatusOS, FormaPagamento, CanalAtendimento } from '../types';
+import { OrdemDeServico, StatusOS, FormaPagamento, CanalAtendimento, EventoHistorico } from '../types';
 import { supabase } from '../db/supabase';
 import { sincronizarOrdem as apiSincronizarOrdem, sincronizarPendentes as apiSincronizarPendentes } from '../services/driveSync';
 import { useAuth } from './AuthContext';
 import { useStatusConexao } from '../hooks/useStatusConexao';
-import { isServicoProgramadoLiberado } from '../utils/formatters';
+import { formatarData, isServicoProgramadoLiberado } from '../utils/formatters';
+
+function formatarRotuloServico(servico?: { nome?: string; detalhes?: string; armaModelo?: string }): string {
+  const nome = servico?.nome || 'Serviço';
+  const detalhes = (servico?.detalhes || '').trim();
+  const arma = (servico?.armaModelo || '').trim();
+  const extras: string[] = [];
+  if (detalhes) extras.push(detalhes);
+  if (arma && !detalhes.toLowerCase().includes(arma.toLowerCase())) extras.push(arma);
+  return extras.length > 0 ? `${nome} (${extras.join(' • ')})` : nome;
+}
+
+function mesclarHistoricos(
+  historicoBanco: EventoHistorico[] = [],
+  historicoCandidato: EventoHistorico[] = []
+): EventoHistorico[] {
+  const mapa = new Map<string, EventoHistorico>();
+  for (const ev of historicoBanco) {
+    if (ev?.id) mapa.set(ev.id, ev);
+  }
+  for (const ev of historicoCandidato) {
+    if (ev?.id && !mapa.has(ev.id)) {
+      mapa.set(ev.id, ev);
+    }
+  }
+  return Array.from(mapa.values()).sort((a, b) => {
+    const ta = a.data ? new Date(a.data).getTime() : 0;
+    const tb = b.data ? new Date(b.data).getTime() : 0;
+    return ta - tb;
+  });
+}
+
+function normalizarTextoSync(valor?: string | null, maiusculo = false): string {
+  const limpo = (valor || '').trim();
+  return maiusculo ? limpo.toUpperCase() : limpo;
+}
 
 interface OrdensContextType {
   ordens: OrdemDeServico[];
@@ -229,12 +264,55 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     dados: Omit<OrdemDeServico, 'id' | 'numero' | 'criadoEm' | 'atualizadoEm' | 'driveArquivoJsonId' | 'drivePdfId' | 'ultimaSincronizacao' | 'pendenteSincronizacao'>
   ): Promise<string> => {
     if (!usuario?.empresaId) throw new Error('Usuário não autenticado');
+
+    let historicoInicial = adicionarEvento([], 'criacao', 'Ordem de serviço aberta');
+
+    // Registrar serviços já criados com status avançado (ex.: Concluído ou Protocolado)
+    for (const s of (dados.servicos || [])) {
+      if (s.statusExecucao && s.statusExecucao !== 'Não Iniciado') {
+        historicoInicial = adicionarEvento(
+          historicoInicial,
+          'status_execucao',
+          `Status do serviço "${formatarRotuloServico(s)}" definido na abertura como ${s.statusExecucao}`,
+          'Não Iniciado',
+          s.statusExecucao
+        );
+      }
+      if (s.protocolo && s.protocolo.trim()) {
+        historicoInicial = adicionarEvento(
+          historicoInicial,
+          'protocolo',
+          `Protocolo do serviço "${formatarRotuloServico(s)}" inserido: ${s.protocolo.trim()}`,
+          undefined,
+          s.protocolo.trim()
+        );
+      }
+    }
+
+    // Registrar pagamentos já lançados na criação da O.S.
+    if (dados.historicoPagamentos && dados.historicoPagamentos.length > 0) {
+      for (const p of dados.historicoPagamentos) {
+        historicoInicial = adicionarEvento(
+          historicoInicial,
+          'pagamento',
+          `Pagamento de R$ ${(Number(p.valor) || 0).toFixed(2)} registrado via ${p.metodo}`
+        );
+      }
+    } else if ((dados.valorPago || 0) > 0) {
+      historicoInicial = adicionarEvento(
+        historicoInicial,
+        'pagamento',
+        `Pagamento de R$ ${(Number(dados.valorPago) || 0).toFixed(2)} registrado via ${dados.formaPagamento}`
+      );
+    }
+
     const payloadNovo = {
       ...mapToDB(dados),
       pendente_sincronizacao: true,
       criado_por_nome: usuario?.nome || 'Sistema',
+      concluido_por_nome: dados.status === 'Pago' ? (usuario?.nome || 'Sistema') : (dados.concluidoPorNome || null),
       usuario_id: usuario?.id,
-      historico_status: adicionarEvento([], 'criacao', 'Ordem de serviço aberta'),
+      historico_status: historicoInicial,
       empresa_id: usuario.empresaId
     };
 
@@ -259,11 +337,18 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
 
   const atualizarOrdem = useCallback(async (id: string, dados: Partial<OrdemDeServico>) => {
     // Se estiver marcando como concluída (Pago), registra quem fez a ação
-    const dadosAtualizados = { ...dados };
+    const dadosAtualizados: Partial<OrdemDeServico> = { ...dados };
     const ordemOriginal = ordens.find(o => o.id === id);
-    
+    const historicoExplicito = dados.historicoStatus !== undefined;
+
+    let historicoEmConstrucao: EventoHistorico[] = dadosAtualizados.historicoStatus
+      ? [...dadosAtualizados.historicoStatus]
+      : [...(ordemOriginal?.historicoStatus || [])];
+    let houveEventoNovo = historicoExplicito;
+
     if (dados.desconto !== undefined && ordemOriginal) {
-      const novoDesconto = dados.desconto;
+      const novoDesconto = Number(dados.desconto) || 0;
+      const descontoAnterior = Number(ordemOriginal.desconto) || 0;
       const valorOriginal = dados.valor !== undefined ? dados.valor : ordemOriginal.valor;
       const valorPago = dados.valorPago !== undefined ? dados.valorPago : (ordemOriginal.valorPago || 0);
       
@@ -285,25 +370,269 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
 
       dadosAtualizados.status = novoStatus;
       dadosAtualizados.concluidoPorNome = concluidoPorNome;
-      dadosAtualizados.historicoStatus = adicionarEvento(
-        dadosAtualizados.historicoStatus || ordemOriginal.historicoStatus,
-        'sistema',
-        `Desconto alterado para R$ ${novoDesconto.toFixed(2)} (Saldo devedor recalculado)`
-      );
+
+      if (novoDesconto !== descontoAnterior) {
+        historicoEmConstrucao = adicionarEvento(
+          historicoEmConstrucao,
+          'sistema',
+          `Desconto alterado para R$ ${novoDesconto.toFixed(2)} (Saldo devedor recalculado)`,
+          `R$ ${descontoAnterior.toFixed(2)}`,
+          `R$ ${novoDesconto.toFixed(2)}`
+        );
+        houveEventoNovo = true;
+      }
+    }
+
+    // Quando atualizarOrdem é chamado diretamente (ex.: edição pelo formulário ou edição de pagamento),
+    // detecta automaticamente alterações relevantes para não deixar edições silenciosas sem rastro.
+    if (ordemOriginal && !historicoExplicito) {
+      // 1. Alterações nos serviços (adição, remoção, status, protocolo, GRU, responsável, valor)
+      if (dadosAtualizados.servicos !== undefined) {
+        const antigos = ordemOriginal.servicos || [];
+        const novos = dadosAtualizados.servicos || [];
+        const mapaAntigos = new Map(antigos.map(s => [s.id, s]));
+        const mapaNovos = new Map(novos.map(s => [s.id, s]));
+
+        for (const sNovo of novos) {
+          const sAntigo = mapaAntigos.get(sNovo.id);
+          const rotulo = formatarRotuloServico(sNovo);
+          if (!sAntigo) {
+            historicoEmConstrucao = adicionarEvento(
+              historicoEmConstrucao,
+              'edicao',
+              `Serviço "${rotulo}" adicionado à O.S.`
+            );
+            houveEventoNovo = true;
+            if (sNovo.statusExecucao && sNovo.statusExecucao !== 'Não Iniciado') {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'status_execucao',
+                `Status do serviço "${rotulo}" alterado para ${sNovo.statusExecucao}`,
+                'Não Iniciado',
+                sNovo.statusExecucao
+              );
+            }
+          } else {
+            if ((sNovo.statusExecucao || 'Não Iniciado') !== (sAntigo.statusExecucao || 'Não Iniciado')) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'status_execucao',
+                `Status do serviço "${rotulo}" alterado para ${sNovo.statusExecucao || 'Não Iniciado'}`,
+                sAntigo.statusExecucao || 'Não Iniciado',
+                sNovo.statusExecucao || 'Não Iniciado'
+              );
+              houveEventoNovo = true;
+            }
+            if ((sNovo.protocolo || '').trim() !== (sAntigo.protocolo || '').trim()) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'protocolo',
+                `Protocolo do serviço "${rotulo}" atualizado: ${(sNovo.protocolo || '').trim() || 'Removido'}`,
+                (sAntigo.protocolo || '').trim() || undefined,
+                (sNovo.protocolo || '').trim() || undefined
+              );
+              houveEventoNovo = true;
+            }
+            if (Boolean(sNovo.pagoGRU) !== Boolean(sAntigo.pagoGRU)) {
+              const novoStatusGru = sNovo.pagoGRU ? 'PAGA' : 'PENDENTE';
+              const antigoStatusGru = sAntigo.pagoGRU ? 'PAGA' : 'PENDENTE';
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'gru',
+                `Status da GRU do serviço "${rotulo}" alterado para ${novoStatusGru}`,
+                antigoStatusGru,
+                novoStatusGru
+              );
+              houveEventoNovo = true;
+            }
+            if ((sNovo.responsavelNome || '').trim() !== (sAntigo.responsavelNome || '').trim()) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'edicao',
+                `Responsável do serviço "${rotulo}" alterado`,
+                (sAntigo.responsavelNome || '').trim() || 'Não definido',
+                (sNovo.responsavelNome || '').trim() || 'Não definido'
+              );
+              houveEventoNovo = true;
+            }
+            if ((Number(sNovo.valor) || 0) !== (Number(sAntigo.valor) || 0)) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'edicao',
+                `Valor do serviço "${rotulo}" alterado`,
+                `R$ ${(Number(sAntigo.valor) || 0).toFixed(2)}`,
+                `R$ ${(Number(sNovo.valor) || 0).toFixed(2)}`
+              );
+              houveEventoNovo = true;
+            }
+          }
+        }
+
+        for (const sAntigo of antigos) {
+          if (!mapaNovos.has(sAntigo.id)) {
+            historicoEmConstrucao = adicionarEvento(
+              historicoEmConstrucao,
+              'edicao',
+              `Serviço "${formatarRotuloServico(sAntigo)}" removido da O.S.`
+            );
+            houveEventoNovo = true;
+          }
+        }
+      }
+
+      // 2. Alterações no histórico de pagamentos (adição, remoção, troca de data/método/valor)
+      if (dadosAtualizados.historicoPagamentos !== undefined) {
+        const pagsAntigos = ordemOriginal.historicoPagamentos || [];
+        const pagsNovos = dadosAtualizados.historicoPagamentos || [];
+        const mapaPagsAntigos = new Map(pagsAntigos.map(p => [p.id, p]));
+        const mapaPagsNovos = new Map(pagsNovos.map(p => [p.id, p]));
+
+        for (const pNovo of pagsNovos) {
+          const pAntigo = mapaPagsAntigos.get(pNovo.id);
+          if (!pAntigo) {
+            historicoEmConstrucao = adicionarEvento(
+              historicoEmConstrucao,
+              'pagamento',
+              `Pagamento de R$ ${(Number(pNovo.valor) || 0).toFixed(2)} registrado via ${pNovo.metodo}`
+            );
+            houveEventoNovo = true;
+          } else {
+            if (pNovo.metodo !== pAntigo.metodo) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'pagamento',
+                `Forma do pagamento de R$ ${(Number(pNovo.valor) || 0).toFixed(2)} alterada`,
+                pAntigo.metodo,
+                pNovo.metodo
+              );
+              houveEventoNovo = true;
+            }
+            if (formatarData(pNovo.data) !== formatarData(pAntigo.data)) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'pagamento',
+                `Data do pagamento de R$ ${(Number(pNovo.valor) || 0).toFixed(2)} (${pNovo.metodo}) alterada`,
+                formatarData(pAntigo.data),
+                formatarData(pNovo.data)
+              );
+              houveEventoNovo = true;
+            }
+            if ((Number(pNovo.valor) || 0) !== (Number(pAntigo.valor) || 0)) {
+              historicoEmConstrucao = adicionarEvento(
+                historicoEmConstrucao,
+                'pagamento',
+                `Valor do pagamento (${pNovo.metodo}) alterado`,
+                `R$ ${(Number(pAntigo.valor) || 0).toFixed(2)}`,
+                `R$ ${(Number(pNovo.valor) || 0).toFixed(2)}`
+              );
+              houveEventoNovo = true;
+            }
+          }
+        }
+
+        for (const pAntigo of pagsAntigos) {
+          if (!mapaPagsNovos.has(pAntigo.id)) {
+            historicoEmConstrucao = adicionarEvento(
+              historicoEmConstrucao,
+              'pagamento',
+              `Pagamento de R$ ${(Number(pAntigo.valor) || 0).toFixed(2)} (${pAntigo.metodo}) removido`
+            );
+            houveEventoNovo = true;
+          }
+        }
+      }
+
+      // 3. Alterações em forma de pagamento principal (quando sem mudança nos itens de pagamento)
+      if (
+        dadosAtualizados.formaPagamento !== undefined &&
+        dadosAtualizados.formaPagamento !== ordemOriginal.formaPagamento &&
+        dadosAtualizados.historicoPagamentos === undefined
+      ) {
+        historicoEmConstrucao = adicionarEvento(
+          historicoEmConstrucao,
+          'edicao',
+          `Forma de pagamento alterada para ${dadosAtualizados.formaPagamento}`,
+          ordemOriginal.formaPagamento,
+          dadosAtualizados.formaPagamento
+        );
+        houveEventoNovo = true;
+      }
+
+      // 4. Alterações em valor total, observações ou dados do cliente na O.S.
+      if (
+        dadosAtualizados.valor !== undefined &&
+        Number(dadosAtualizados.valor) !== Number(ordemOriginal.valor)
+      ) {
+        historicoEmConstrucao = adicionarEvento(
+          historicoEmConstrucao,
+          'edicao',
+          `Valor total da O.S. alterado`,
+          `R$ ${(Number(ordemOriginal.valor) || 0).toFixed(2)}`,
+          `R$ ${(Number(dadosAtualizados.valor) || 0).toFixed(2)}`
+        );
+        houveEventoNovo = true;
+      }
+
+      if (
+        dadosAtualizados.observacoes !== undefined &&
+        (dadosAtualizados.observacoes || '').trim() !== (ordemOriginal.observacoes || '').trim()
+      ) {
+        historicoEmConstrucao = adicionarEvento(
+          historicoEmConstrucao,
+          'edicao',
+          'Observações da O.S. atualizadas'
+        );
+        houveEventoNovo = true;
+      }
+
+      const dadosClienteMudaram =
+        (dadosAtualizados.nomeCliente !== undefined && normalizarTextoSync(dadosAtualizados.nomeCliente, true) !== normalizarTextoSync(ordemOriginal.nomeCliente, true)) ||
+        (dadosAtualizados.contato !== undefined && normalizarTextoSync(dadosAtualizados.contato) !== normalizarTextoSync(ordemOriginal.contato)) ||
+        (dadosAtualizados.endereco !== undefined && normalizarTextoSync(dadosAtualizados.endereco, true) !== normalizarTextoSync(ordemOriginal.endereco, true)) ||
+        (dadosAtualizados.senhaGov !== undefined && normalizarTextoSync(dadosAtualizados.senhaGov) !== normalizarTextoSync(ordemOriginal.senhaGov)) ||
+        (dadosAtualizados.filiadoProTiro !== undefined && Boolean(dadosAtualizados.filiadoProTiro) !== Boolean(ordemOriginal.filiadoProTiro)) ||
+        (dadosAtualizados.clubeFiliado !== undefined && normalizarTextoSync(dadosAtualizados.clubeFiliado, true) !== normalizarTextoSync(ordemOriginal.clubeFiliado, true));
+
+      if (dadosClienteMudaram) {
+        historicoEmConstrucao = adicionarEvento(
+          historicoEmConstrucao,
+          'edicao',
+          'Dados do cliente atualizados na O.S.'
+        );
+        houveEventoNovo = true;
+      }
     }
 
     if (dadosAtualizados.status && ordemOriginal && dadosAtualizados.status !== ordemOriginal.status) {
-      dadosAtualizados.historicoStatus = adicionarEvento(
-        dadosAtualizados.historicoStatus || ordemOriginal.historicoStatus, 
+      historicoEmConstrucao = adicionarEvento(
+        historicoEmConstrucao, 
         'status_os', 
         `Status da OS alterado para ${dadosAtualizados.status}`,
         ordemOriginal.status,
         dadosAtualizados.status
       );
+      houveEventoNovo = true;
     }
 
-    if (dadosAtualizados.status === 'Pago') {
+    if (dadosAtualizados.status === 'Pago' && ordemOriginal?.status !== 'Pago') {
       dadosAtualizados.concluidoPorNome = usuario?.nome || 'Sistema';
+    }
+
+    // Merge seguro com o histórico mais recente do banco para evitar sobrescrita concorrente
+    if (houveEventoNovo) {
+      try {
+        const { data: atualDb } = await supabase
+          .from('ordens')
+          .select('historico_status')
+          .eq('id', id)
+          .maybeSingle();
+        const historicoBanco: EventoHistorico[] = Array.isArray(atualDb?.historico_status)
+          ? atualDb.historico_status
+          : (ordemOriginal?.historicoStatus || []);
+        dadosAtualizados.historicoStatus = mesclarHistoricos(historicoBanco, historicoEmConstrucao);
+      } catch {
+        dadosAtualizados.historicoStatus = historicoEmConstrucao;
+      }
     }
 
     const { data, error } = await supabase
@@ -369,10 +698,16 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
       });
     }
 
+    const rotuloServico = formatarRotuloServico({
+      nome: servicoOriginal?.nome,
+      detalhes: servicoOriginal?.detalhes,
+      armaModelo: armaModeloEfetivo
+    });
+
     let novoHistorico = adicionarEvento(
       ordem.historicoStatus,
       'status_execucao',
-      `Status do serviço "${servicoOriginal?.nome}" alterado para ${novoStatus}`,
+      `Status do serviço "${rotuloServico}" alterado para ${novoStatus}`,
       servicoOriginal?.statusExecucao,
       novoStatus
     );
@@ -381,7 +716,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
       novoHistorico = adicionarEvento(
         novoHistorico,
         'protocolo',
-        `Protocolo do serviço "${servicoOriginal?.nome}" inserido: ${protocolo}`,
+        `Protocolo do serviço "${rotuloServico}" inserido: ${protocolo}`,
         servicoOriginal?.protocolo,
         protocolo
       );
@@ -391,7 +726,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
       novoHistorico = adicionarEvento(
         novoHistorico,
         'arquivo_conclusao',
-        `Documento de conclusão do serviço "${servicoOriginal?.nome}" anexado`,
+        `Documento de conclusão do serviço "${rotuloServico}" anexado`,
         undefined,
         'Anexado'
       );
@@ -425,7 +760,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
         novoHistorico = adicionarEvento(
           novoHistorico,
           'status_execucao',
-          `⚡ Efeito Dominó: Etapa "${etapaAlvo.nome}" liberada automaticamente para a Fila de Protocolar após conclusão de "${servicoOriginal?.nome}"`,
+          `⚡ Efeito Dominó: Etapa "${formatarRotuloServico(etapaAlvo)}" liberada automaticamente para a Fila de Protocolar após conclusão de "${rotuloServico}"`,
           'Aguardando Etapa / Programado',
           'Não Iniciado'
         );
@@ -452,11 +787,12 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     );
 
     let novoHistorico = ordem.historicoStatus || [];
+    const rotuloServico = formatarRotuloServico({ ...servicoOriginal, ...dadosParciais });
     if (dadosParciais.statusExecucao && dadosParciais.statusExecucao !== servicoOriginal.statusExecucao) {
       novoHistorico = adicionarEvento(
         novoHistorico,
         'status_execucao',
-        `Status do serviço "${servicoOriginal.nome}" alterado para ${dadosParciais.statusExecucao}`,
+        `Status do serviço "${rotuloServico}" alterado para ${dadosParciais.statusExecucao}`,
         servicoOriginal.statusExecucao,
         dadosParciais.statusExecucao
       );
@@ -466,8 +802,8 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
         novoHistorico,
         'sistema',
         dadosParciais.dataProgramada
-          ? `Serviço "${servicoOriginal.nome}" programado para ${dadosParciais.dataProgramada}`
-          : `Agendamento futuro removido do serviço "${servicoOriginal.nome}"`
+          ? `Serviço "${rotuloServico}" programado para ${dadosParciais.dataProgramada}`
+          : `Agendamento futuro removido do serviço "${rotuloServico}"`
       );
     }
 
@@ -491,7 +827,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     const novoHistorico = adicionarEvento(
       ordem.historicoStatus,
       'gru',
-      `Status da GRU do serviço "${servico?.nome}" alterado para ${novoStatus}`,
+      `Status da GRU do serviço "${formatarRotuloServico(servico)}" alterado para ${novoStatus}`,
       statusAnterior,
       novoStatus
     );
@@ -514,7 +850,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     const novoHistorico = adicionarEvento(
       ordem.historicoStatus,
       'protocolo',
-      `Protocolo do serviço "${servico?.nome}" atualizado: ${protocolo}`,
+      `Protocolo do serviço "${formatarRotuloServico(servico)}" atualizado: ${protocolo}`,
       servico?.protocolo,
       protocolo
     );
@@ -608,6 +944,7 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     const ordem = ordens.find(o => o.id === ordemId);
     if (!ordem) return;
 
+    const pagamentoRemovido = (ordem.historicoPagamentos || []).find(p => p.id === pagamentoId);
     const novoHistorico = (ordem.historicoPagamentos || []).filter(p => p.id !== pagamentoId);
     const novoValorPago = novoHistorico.reduce((acc, p) => acc + p.valor, 0);
     
@@ -622,9 +959,16 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     await atualizarOrdem(ordemId, {
       valorPago: novoValorPago,
       historicoPagamentos: novoHistorico,
-      status: novoStatus
+      status: novoStatus,
+      historicoStatus: pagamentoRemovido
+        ? adicionarEvento(
+            ordem.historicoStatus,
+            'pagamento',
+            `Pagamento de R$ ${(Number(pagamentoRemovido.valor) || 0).toFixed(2)} (${pagamentoRemovido.metodo}) removido`
+          )
+        : undefined
     });
-  }, [ordens, atualizarOrdem]);
+  }, [ordens, atualizarOrdem, adicionarEvento]);
  
   const sincronizarComPerfil = useCallback(async (ordemId: string): Promise<boolean> => {
     try {
@@ -642,14 +986,25 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
 
       if (error || !cliente) return false;
 
+      // Verifica com normalização se há diferença real (evita loops de sincronização)
+      const houveMudancaReal =
+        normalizarTextoSync(cliente.nome, true) !== normalizarTextoSync(ordem.nomeCliente, true) ||
+        normalizarTextoSync(cliente.contato) !== normalizarTextoSync(ordem.contato) ||
+        normalizarTextoSync(cliente.senha_gov) !== normalizarTextoSync(ordem.senhaGov) ||
+        normalizarTextoSync(cliente.endereco, true) !== normalizarTextoSync(ordem.endereco, true) ||
+        Boolean(cliente.filiado_pro_tiro) !== Boolean(ordem.filiadoProTiro) ||
+        normalizarTextoSync(cliente.clube_filiado, true) !== normalizarTextoSync(ordem.clubeFiliado, true);
+
+      if (!houveMudancaReal) return false;
+
       // Atualizar a ordem com os dados mais recentes do cliente
       await atualizarOrdem(ordemId, {
-        nomeCliente: cliente.nome,
-        contato: cliente.contato,
-        senhaGov: cliente.senha_gov || '',
-        endereco: cliente.endereco || '',
-        filiadoProTiro: cliente.filiado_pro_tiro,
-        clubeFiliado: cliente.clube_filiado || '',
+        nomeCliente: normalizarTextoSync(cliente.nome, true),
+        contato: normalizarTextoSync(cliente.contato),
+        senhaGov: normalizarTextoSync(cliente.senha_gov),
+        endereco: normalizarTextoSync(cliente.endereco, true),
+        filiadoProTiro: Boolean(cliente.filiado_pro_tiro),
+        clubeFiliado: normalizarTextoSync(cliente.clube_filiado, true),
         historicoStatus: adicionarEvento(
           ordem.historicoStatus,
           'sistema',

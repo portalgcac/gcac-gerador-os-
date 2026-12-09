@@ -16,7 +16,7 @@ import {
   Send,
   Target
 } from 'lucide-react';
-import { formatarMoeda, formatarData } from '../../utils/formatters';
+import { formatarMoeda, formatarData, nomesColaboradorEquivalem } from '../../utils/formatters';
 import { useNavigate } from 'react-router-dom';
 
 interface RelatorioEquipeProps {
@@ -88,7 +88,7 @@ export function RelatorioEquipe({ dataInicio, dataFim }: RelatorioEquipeProps) {
     // Filtro por Colaborador (se selecionado)
     const filtrarPorNome = (lista: any[], campo: string) => {
       if (colaboradorSelecionado === 'Todos') return lista;
-      return lista.filter(item => item[campo] === colaboradorSelecionado);
+      return lista.filter(item => nomesColaboradorEquivalem(item[campo], colaboradorSelecionado));
     };
 
     const osEmitidas = filtrarPorNome(filtrosMes.ordens, 'criadoPorNome');
@@ -104,7 +104,7 @@ export function RelatorioEquipe({ dataInicio, dataFim }: RelatorioEquipeProps) {
     
     filtrosMes.ordens.forEach(o => {
       // Criação de O.S.
-      if (colaboradorSelecionado === 'Todos' || o.criadoPorNome === colaboradorSelecionado) {
+      if (colaboradorSelecionado === 'Todos' || nomesColaboradorEquivalem(o.criadoPorNome, colaboradorSelecionado)) {
         atividades.push({
           id: `criacao-${o.id}`,
           data: o.criadoEm,
@@ -116,13 +116,16 @@ export function RelatorioEquipe({ dataInicio, dataFim }: RelatorioEquipeProps) {
         });
       }
 
-      // Histórico Operacional
+    });
+
+    // Histórico Operacional em todas as O.S. com eventos no período selecionado
+    ordens.forEach(o => {
       if (o.historicoStatus) {
         o.historicoStatus.forEach(evento => {
           // Apenas eventos que ocorreram no período selecionado
-          if (isWithinInterval(parseISO(evento.data), { start: startOfDay(dataInicio), end: endOfDay(dataFim) })) {
+          if (evento.data && isWithinInterval(parseISO(evento.data), { start: startOfDay(dataInicio), end: endOfDay(dataFim) })) {
             if (evento.tipo === 'status_execucao') {
-              if (colaboradorSelecionado === 'Todos' || evento.usuario === colaboradorSelecionado) {
+              if (colaboradorSelecionado === 'Todos' || nomesColaboradorEquivalem(evento.usuario, colaboradorSelecionado)) {
                 if (evento.valorNovo === 'Protocolado — Ag. PF') {
                   atividades.push({
                     id: evento.id,
