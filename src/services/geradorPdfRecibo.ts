@@ -1,22 +1,48 @@
 import jsPDF from 'jspdf';
-import { Recibo } from '../types';
+import { Recibo, ReciboOrdemVinculada, ReciboServicoItem } from '../types';
 import { formatarMoeda, formatarData } from '../utils/formatters';
+import {
+  agruparServicosPorOS,
+  formatarNumeroOS,
+  formatarTextoReferenciaOS,
+  obterOrdensVinculadasRecibo
+} from '../utils/reciboUtils';
 
 // Cores GCAC
-const AZUL_BRAND    = '#1B6FBF';
-const AZUL_FUNDO    = '#F0F7FF';
-const ESCURO_BRAND  = '#0D0D0D';
+const AZUL_BRAND   = '#1B6FBF';
+const AZUL_FUNDO   = '#F0F7FF';
+const AZUL_GRUPO   = '#EAF3FC';
+const ESCURO_BRAND = '#0D0D0D';
 const CINZA_TEXTO  = '#666666';
-const LINHA_LEVE    = '#EEEEEE';
+const LINHA_LEVE   = '#EEEEEE';
 
-export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | number): Promise<Blob> {
+export async function gerarPdfReciboBlob(
+  recibo: Recibo,
+  numeroOSOuOrdens?: string | number | ReciboOrdemVinculada[]
+): Promise<Blob> {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const largura = doc.internal.pageSize.getWidth();
   const altura  = doc.internal.pageSize.getHeight();
   let y = 0;
 
-  // 1. Cliched / Header superior
-  // Logo
+  // Resolver lista de O.S. vinculadas (1 ou múltiplas, com retrocompatibilidade)
+  let ordensVinculadas: ReciboOrdemVinculada[] = [];
+  if (Array.isArray(numeroOSOuOrdens) && numeroOSOuOrdens.length > 0) {
+    ordensVinculadas = numeroOSOuOrdens;
+  } else {
+    ordensVinculadas = obterOrdensVinculadasRecibo(recibo);
+    if (ordensVinculadas.length === 0) {
+      const numAvulso =
+        typeof numeroOSOuOrdens === 'string' || typeof numeroOSOuOrdens === 'number'
+          ? numeroOSOuOrdens
+          : (recibo as any).ordemNumero;
+      if (numAvulso) {
+        ordensVinculadas = [{ id: recibo.ordemId || '', numero: Number(numAvulso) }];
+      }
+    }
+  }
+
+  // 1. Header superior
   try {
     let logoBase64 = '';
     let ehEmpresaPrincipal = false;
@@ -56,11 +82,11 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
   doc.text((recibo.emitenteNome || 'PORTAL G CAC').toUpperCase(), 38, 20);
-  
+
   doc.setTextColor(AZUL_BRAND);
   doc.setFontSize(11);
   doc.text('GESTÃO E ASSESSORIA C.A.C.', 38, 26);
-  
+
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
@@ -85,28 +111,43 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setDrawColor('#000000');
   doc.setLineWidth(0.8);
   doc.line(12, 45, largura - 12, 45);
-  doc.setLineWidth(0.1); // reset
+  doc.setLineWidth(0.1);
 
   y = 52;
 
-  // 2. Texto Principal (Box Azul Corporativo)
-  const boxAltura = 28;
+  // 2. Texto Principal (Box Azul Corporativo com altura adaptativa para múltiplas O.S.)
+  const xDivisor = largura - 70;
+  const maxLarguraTexto = xDivisor - 18 - 4;
+
+  const referenciaOS = formatarTextoReferenciaOS(ordensVinculadas);
+  const prefixoRef = referenciaOS ? referenciaOS.prefixo : 'referente aos ';
+  const textoRefValor = referenciaOS ? referenciaOS.destaque : 'serviços discriminados abaixo';
+
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  const wRef = doc.getTextWidth(prefixoRef);
+  doc.setFont('helvetica', 'bold');
+  const cabeNaMesmaLinha = wRef + doc.getTextWidth(textoRefValor) <= maxLarguraTexto;
+  const linhasRefWrap = cabeNaMesmaLinha
+    ? [textoRefValor]
+    : doc.splitTextToSize(`${prefixoRef}${textoRefValor}`, maxLarguraTexto);
+
+  const linhasExtrasRef = Math.max(0, linhasRefWrap.length - 1);
+  const boxAltura = 28 + linhasExtrasRef * 4.5;
+
   doc.setFillColor(AZUL_FUNDO);
   doc.roundedRect(12, y, largura - 24, boxAltura, 2, 2, 'F');
   doc.setDrawColor(AZUL_BRAND);
   doc.setLineWidth(1.2);
-  doc.line(12, y, 12, y + boxAltura); // Borda lateral azul
+  doc.line(12, y, 12, y + boxAltura);
   doc.setLineWidth(0.1);
 
   // Divisor vertical sutil separando os dados do valor
-  const xDivisor = largura - 70;
   doc.setDrawColor('#D0E2F5');
   doc.setLineWidth(0.3);
   doc.line(xDivisor, y + 4, xDivisor, y + boxAltura - 4);
   doc.setLineWidth(0.1);
 
-  // Textos da esquerda (Identificação do Cliente e Referência)
-  const maxLarguraTexto = xDivisor - 18 - 4;
   doc.setTextColor(ESCURO_BRAND);
 
   // Linha 1: Recebemos de [Nome]
@@ -114,8 +155,7 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setFont('helvetica', 'normal');
   doc.text('Recebemos de ', 18, y + 8);
   const wRecebemos = doc.getTextWidth('Recebemos de ');
-  
-  // Ajuste automático caso o nome do cliente seja longo
+
   const nomeClienteStr = (recibo.clienteNome || '').toUpperCase();
   let fontNome = 10;
   doc.setFont('helvetica', 'bold');
@@ -135,89 +175,89 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setFont('helvetica', 'bold');
   doc.text(recibo.clienteCPF || 'NÃO INFORMADO', 18 + wInscrito, y + 14.5);
 
-  // Linha 3: referente à [Ordem de Serviço # / Serviços descritos abaixo]
-  const numOS = numeroOS || (recibo as any).ordemNumero;
-  doc.setFont('helvetica', 'normal');
-  const prefixoRef = numOS ? 'referente à ' : 'referente aos ';
-  doc.text(prefixoRef, 18, y + 21);
-  const wRef = doc.getTextWidth(prefixoRef);
-  doc.setFont('helvetica', 'bold');
-  const textoRefValor = numOS 
-    ? `Ordem de Serviço #${String(numOS).padStart(4, '0')}` 
-    : 'serviços discriminados abaixo';
-  doc.text(textoRefValor, 18 + wRef, y + 21);
+  // Linha 3: referente à / às [Ordens de Serviço #...]
+  doc.setFontSize(10);
+  if (cabeNaMesmaLinha) {
+    doc.setFont('helvetica', 'normal');
+    doc.text(prefixoRef, 18, y + 21);
+    doc.setFont('helvetica', 'bold');
+    doc.text(textoRefValor, 18 + wRef, y + 21);
+  } else {
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(linhasRefWrap, 18, y + 21);
+  }
 
-  // Bloco da direita: Valor Recebido em Destaque
+  // Bloco da direita: Valor Recebido em Destaque (centralizado verticalmente no box)
   const centroDireita = (xDivisor + (largura - 12)) / 2;
+  const centroVerticalBox = y + boxAltura / 2;
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
-  doc.text('VALOR RECEBIDO', centroDireita, y + 9.5, { align: 'center' });
+  doc.text('VALOR RECEBIDO', centroDireita, centroVerticalBox - 4.5, { align: 'center' });
 
   doc.setTextColor(AZUL_BRAND);
   doc.setFontSize(18);
   doc.setFont('helvetica', 'bold');
-  doc.text(formatarMoeda(recibo.valorTotal), centroDireita, y + 19.5, { align: 'center' });
+  doc.text(formatarMoeda(recibo.valorTotal), centroDireita, centroVerticalBox + 5.5, { align: 'center' });
 
   y += boxAltura + 10;
 
-  // 3. Tabela de Servicos
+  // 3. Tabela de Serviços
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
   doc.text('DESCRIÇÃO DOS SERVIÇOS E PRODUTOS', 12, y);
   y += 5;
 
-  // Header Tabela
-  doc.setFillColor(ESCURO_BRAND);
-  doc.rect(12, y, largura - 24, 10, 'F');
-  doc.setTextColor('#FFFFFF');
-  doc.setFontSize(9);
-  doc.text('ITEM / SERVIÇO', 18, y + 6.5);
-  doc.text('VALOR UNITÁRIO', largura - 18, y + 6.5, { align: 'right' });
-  y += 10;
+  const desenharHeaderTabela = (continuacao = false) => {
+    doc.setFillColor(ESCURO_BRAND);
+    doc.rect(12, y, largura - 24, 10, 'F');
+    doc.setTextColor('#FFFFFF');
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text(continuacao ? 'ITEM / SERVIÇO (CONT.)' : 'ITEM / SERVIÇO', 18, y + 6.5);
+    doc.text('VALOR UNITÁRIO', largura - 18, y + 6.5, { align: 'right' });
+    y += 10;
+  };
 
-  // Linhas
-  doc.setTextColor(ESCURO_BRAND);
-  recibo.servicos.forEach((s) => {
-    // --- LOGICA DE QUEBRA DE PAGINA ---
-    let alturaNecessaria = 12;
-    const linhasNome = doc.splitTextToSize(s.nome.toUpperCase(), largura - 60);
-    alturaNecessaria += linhasNome.length * 5;
+  desenharHeaderTabela(false);
+
+  const calcularAlturaItem = (s: ReciboServicoItem, margemEsquerda: number): number => {
+    const larguraTexto = largura - margemEsquerda - 44;
+    let h = 10;
+    const linhasNome = doc.splitTextToSize(s.nome.toUpperCase(), larguraTexto);
+    h += linhasNome.length * 5;
     if (s.detalhes) {
-      alturaNecessaria += doc.splitTextToSize(s.detalhes, largura - 60).length * 4 + 2;
+      h += doc.splitTextToSize(s.detalhes, larguraTexto).length * 4 + 2;
     }
     if (s.armaModelo) {
-      alturaNecessaria += doc.splitTextToSize(`ARMA: ${s.armaModelo.toUpperCase()}`, largura - 60).length * 4 + 2;
+      h += doc.splitTextToSize(`ARMA: ${s.armaModelo.toUpperCase()}`, larguraTexto).length * 4 + 2;
     }
     if (s.protocolo) {
-      alturaNecessaria += doc.splitTextToSize(`PROTOCOLO: ${s.protocolo.toUpperCase()}`, largura - 60).length * 4 + 2;
+      h += doc.splitTextToSize(`PROTOCOLO: ${s.protocolo.toUpperCase()}`, larguraTexto).length * 4 + 2;
     }
+    return h;
+  };
 
-    if (y + alturaNecessaria > 215) { // Aumentado de 195 para 215 para melhor aproveitamento de página
+  const desenharItemServico = (s: ReciboServicoItem, margemEsquerda: number) => {
+    const larguraTexto = largura - margemEsquerda - 44;
+    const alturaNecessaria = calcularAlturaItem(s, margemEsquerda);
+
+    if (y + alturaNecessaria > 220) {
       doc.addPage();
       y = 25;
-      
-      // Reaplica header da tabela na nova página (opcional, mas recomendado para o layout não "morrer")
-      doc.setFillColor(ESCURO_BRAND);
-      doc.rect(12, y, largura - 24, 10, 'F');
-      doc.setTextColor('#FFFFFF');
-      doc.setFontSize(9);
-      doc.setFont('helvetica', 'bold');
-      doc.text('ITEM / SERVIÇO (CONT.)', 18, y + 6.5);
-      doc.text('VALOR UNITÁRIO', largura - 18, y + 6.5, { align: 'right' });
-      y += 12;
+      desenharHeaderTabela(true);
     }
 
-    // Nome em Negrito e Quebrado
-    doc.setTextColor(ESCURO_BRAND);
-    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(s.ehDesconto ? '#B45309' : ESCURO_BRAND);
+    doc.setFont('helvetica', s.ehDesconto ? 'bolditalic' : 'bold');
     doc.setFontSize(10);
-    const linhasNomeReal = doc.splitTextToSize(s.nome.toUpperCase(), largura - 60);
-    doc.text(linhasNomeReal, 18, y + 7);
+    const linhasNomeReal = doc.splitTextToSize(s.nome.toUpperCase(), larguraTexto);
+    doc.text(linhasNomeReal, margemEsquerda, y + 7);
     const alturaNome = linhasNomeReal.length * 5;
-    
-    // Valor à direita (alinhado com o topo do nome)
+
+    doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
     doc.text(formatarMoeda(s.valor), largura - 18, y + 7, { align: 'right' });
 
@@ -227,45 +267,86 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(CINZA_TEXTO);
-      const detalhes = doc.splitTextToSize(s.detalhes, largura - 60);
-      doc.text(detalhes, 18, y + 6 + alturaNome + yExtra);
+      const detalhes = doc.splitTextToSize(s.detalhes, larguraTexto);
+      doc.text(detalhes, margemEsquerda, y + 6 + alturaNome + yExtra);
       yExtra += (detalhes.length * 4) + 2;
     }
 
     if (s.armaModelo) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
-      doc.setTextColor('#B45309'); // Cor âmbar/marrom para armas
+      doc.setTextColor('#B45309');
       const textoArma = `ARMA: ${s.armaModelo.toUpperCase()}`;
-      const linhasArma = doc.splitTextToSize(textoArma, largura - 60);
-      doc.text(linhasArma, 18, y + 6 + alturaNome + yExtra);
+      const linhasArma = doc.splitTextToSize(textoArma, larguraTexto);
+      doc.text(linhasArma, margemEsquerda, y + 6 + alturaNome + yExtra);
       yExtra += (linhasArma.length * 4) + 2;
     }
 
     if (s.protocolo) {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
-      doc.setTextColor(AZUL_BRAND); // Cor azul da marca para protocolo
+      doc.setTextColor(AZUL_BRAND);
       const textoProt = `PROTOCOLO: ${s.protocolo.toUpperCase()}`;
-      const linhasProt = doc.splitTextToSize(textoProt, largura - 60);
-      doc.text(linhasProt, 18, y + 6 + alturaNome + yExtra);
+      const linhasProt = doc.splitTextToSize(textoProt, larguraTexto);
+      doc.text(linhasProt, margemEsquerda, y + 6 + alturaNome + yExtra);
       yExtra += (linhasProt.length * 4) + 2;
     }
 
-    if (yExtra > 0) {
-      y += alturaNome + yExtra + 2;
-    } else {
-      y += alturaNome + 2;
-    }
+    y += alturaNome + yExtra + 3;
 
     doc.setDrawColor(LINHA_LEVE);
+    doc.setLineWidth(0.2);
     doc.line(12, y, largura - 12, y);
-  });
+  };
 
+  const { agrupado, grupos } = agruparServicosPorOS(recibo.servicos, ordensVinculadas);
 
+  if (agrupado) {
+    grupos.forEach((grupo) => {
+      const alturaPrimeiroItem = grupo.servicos[0]
+        ? calcularAlturaItem(grupo.servicos[0], 21)
+        : 12;
+
+      // Evita cabeçalho de grupo órfão no fim da página
+      if (y + 9 + alturaPrimeiroItem > 220) {
+        doc.addPage();
+        y = 25;
+        desenharHeaderTabela(true);
+      }
+
+      // Barra de cabeçalho do grupo da O.S.
+      doc.setFillColor(AZUL_GRUPO);
+      doc.rect(12, y, largura - 24, 8.5, 'F');
+      doc.setDrawColor(AZUL_BRAND);
+      doc.setLineWidth(1);
+      doc.line(12, y, 12, y + 8.5);
+      doc.setLineWidth(0.1);
+
+      const tituloGrupo = grupo.ordemNumero
+        ? `OS ${formatarNumeroOS(grupo.ordemNumero)}${grupo.ordemData ? `  •  ${formatarData(grupo.ordemData)}` : ''}`
+        : 'OUTROS SERVIÇOS';
+
+      doc.setTextColor(AZUL_BRAND);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text(tituloGrupo, 16, y + 5.6);
+
+      doc.setTextColor(ESCURO_BRAND);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text(`SUBTOTAL: ${formatarMoeda(grupo.subtotal)}`, largura - 18, y + 5.6, { align: 'right' });
+
+      y += 8.5;
+
+      grupo.servicos.forEach(s => desenharItemServico(s, 21));
+    });
+  } else {
+    recibo.servicos.forEach(s => desenharItemServico(s, 18));
+  }
+
+  y += 4;
 
   // 4. Totais e Pagamento (Box Cinza/Claro)
-  // O box tem 32mm, observações ~25mm e as assinaturas precisam de mais uns 60mm
   const alturaTotalPendente = 32 + (recibo.observacoes ? 25 : 0) + 60;
   if (y + alturaTotalPendente > altura) {
     doc.addPage();
@@ -291,7 +372,7 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
   doc.setTextColor(CINZA_TEXTO);
   doc.text('VALOR TOTAL DO RECIBO', 18, y + 24);
   doc.setTextColor(AZUL_BRAND);
-  doc.setFontSize(22); // Aumentado para dar destaque
+  doc.setFontSize(22);
   doc.text(formatarMoeda(recibo.valorTotal), largura - 18, y + 26, { align: 'right' });
 
   y += 38;
@@ -309,12 +390,13 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
     const linhasObs = doc.splitTextToSize(recibo.observacoes, largura - 34);
     const alturaObsBox = Math.max(12, (linhasObs.length * 4.5) + 6);
     doc.roundedRect(12, y, largura - 24, alturaObsBox, 2, 2, 'S');
-    
+
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(ESCURO_BRAND);
     doc.text(linhasObs, 18, y + 7);
     y += alturaObsBox + 10;
   }
+
   const yAssIn = altura - 60;
 
   // 5.1 Assinatura (Apenas para empresa do Guilherme) - Desenhar primeiro para ficar por baixo
@@ -339,12 +421,11 @@ export async function gerarPdfReciboBlob(recibo: Recibo, numeroOS?: string | num
       if (assRes.ok) {
         const assBlob = await assRes.blob();
         const assBase64 = await blobParaBase64(assBlob);
-        // Maior: Width 80mm, Height 40mm. Centralizada (57.5 - 40 = 17.5) e sobrepondo a linha.
         doc.addImage(assBase64, 'PNG', 17.5, yAssIn - 32, 80, 40);
       }
     } catch { /* erro na rubrica */ }
   }
-  
+
   // 5.2 Linha e Textos (Por cima)
   doc.setLineWidth(1);
   doc.setDrawColor(ESCURO_BRAND);
@@ -397,8 +478,11 @@ async function blobParaBase64(blob: Blob): Promise<string> {
   });
 }
 
-export async function baixarPdfRecibo(recibo: Recibo, numeroOS?: string | number): Promise<void> {
-  const blob = await gerarPdfReciboBlob(recibo, numeroOS);
+export async function baixarPdfRecibo(
+  recibo: Recibo,
+  numeroOSOuOrdens?: string | number | ReciboOrdemVinculada[]
+): Promise<void> {
+  const blob = await gerarPdfReciboBlob(recibo, numeroOSOuOrdens);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

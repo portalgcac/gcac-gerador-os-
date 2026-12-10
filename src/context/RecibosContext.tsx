@@ -21,6 +21,9 @@ const mapFromDB = (row: any): Recibo => ({
   servicos: row.servicos || [],
   valorTotal: row.valor_total,
   ordemId: row.ordem_id || undefined,
+  ordensVinculadas: Array.isArray(row.ordens_vinculadas) && row.ordens_vinculadas.length > 0
+    ? row.ordens_vinculadas
+    : undefined,
   formaPagamento: row.forma_pagamento || 'PIX',
   observacoes: row.observacoes || '',
   emitenteNome: row.emitente_nome,
@@ -36,7 +39,8 @@ const mapToDB = (dados: any) => ({
   cliente_contato: dados.clienteContato || '',
   servicos: dados.servicos,
   valor_total: dados.valorTotal,
-  ordem_id: dados.ordemId || null,
+  ordem_id: dados.ordemId || (dados.ordensVinculadas?.[0]?.id ?? null),
+  ordens_vinculadas: dados.ordensVinculadas || [],
   forma_pagamento: dados.formaPagamento,
   observacoes: dados.observacoes,
   emitente_nome: dados.emitenteNome,
@@ -77,11 +81,23 @@ export function RecibosProvider({ children }: { children: React.ReactNode }) {
       empresa_id: usuario.empresaId
     };
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('recibos')
       .insert([payloadNovo])
       .select()
       .single();
+
+    // Fallback seguro caso a migration `ordens_vinculadas` ainda não tenha sido aplicada no banco
+    if (error && String(error.message || '').includes('ordens_vinculadas')) {
+      const { ordens_vinculadas: _ignorado, ...payloadSemColuna } = payloadNovo;
+      const retry = await supabase
+        .from('recibos')
+        .insert([payloadSemColuna])
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error || !data) throw error || new Error('Falha ao criar recibo');
     

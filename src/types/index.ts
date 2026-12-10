@@ -262,6 +262,27 @@ export interface Orcamento {
   atualizadoEm: string;
 }
 
+export interface ReciboOrdemVinculada {
+  id: string;
+  numero: number;
+  criadoEm?: string;
+  desconto?: number;
+}
+
+export interface ReciboServicoItem {
+  id: string;
+  nome: string;
+  valor: number;
+  detalhes?: string;
+  armaModelo?: string;
+  protocolo?: string;
+  ordemId?: string;
+  ordemNumero?: number;
+  ordemData?: string;
+  servicoOrigemId?: string;
+  ehDesconto?: boolean;
+}
+
 export interface Recibo {
   id: string;
   numero: number;
@@ -272,18 +293,12 @@ export interface Recibo {
   clienteContato?: string;
   
   // Valores e Serviços
-  servicos: {
-    id: string;
-    nome: string;
-    valor: number;
-    detalhes?: string;
-    armaModelo?: string;
-    protocolo?: string;
-  }[];
+  servicos: ReciboServicoItem[];
   valorTotal: number;
   
-  // Referência Opcional
+  // Referência Opcional (1 ou múltiplas O.S.)
   ordemId?: string;
+  ordensVinculadas?: ReciboOrdemVinculada[];
   formaPagamento: FormaPagamento;
   observacoes: string;
   criadoPorNome?: string;

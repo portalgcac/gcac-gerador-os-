@@ -27,6 +27,7 @@ import { BotaoConvidarCac } from './BotaoConvidarCac';
 import { supabase } from '../../db/supabase';
 import { buscarAcervoVinculado } from '../../services/vinculosService';
 import { obterJurisdicaoPorUf } from '../../utils/enderecoHelper';
+import { formatarListaNumerosOS, obterOrdensVinculadasRecibo } from '../../utils/reciboUtils';
 
 interface DetalheClienteProps {
   cliente: Cliente;
@@ -1212,15 +1213,21 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               )}
               {abaAtiva === 'recibos' && (
                 <HistoryList 
-                  items={recibosCliente.map(r => ({ 
-                    id: r.id, 
-                    title: `Recibo #${String(r.numero).padStart(4, '0')}`, 
-                    date: r.criadoEm, 
-                    value: r.valorTotal, 
-                    status: 'Pago',
-                    path: `/recibos/${r.id}`,
-                    servicos: r.servicos ? r.servicos.map(s => s.nome) : []
-                  }))} 
+                  items={recibosCliente.map(r => {
+                    const ordensVinc = obterOrdensVinculadasRecibo(r, ordens);
+                    const sufixoOS = ordensVinc.length > 0
+                      ? ` — ${ordensVinc.length === 1 ? 'OS' : 'O.S.'} ${formatarListaNumerosOS(ordensVinc)}`
+                      : '';
+                    return {
+                      id: r.id,
+                      title: `Recibo #${String(r.numero).padStart(4, '0')}${sufixoOS}`,
+                      date: r.criadoEm,
+                      value: r.valorTotal,
+                      status: 'Pago',
+                      path: `/recibos/${r.id}`,
+                      servicos: r.servicos ? r.servicos.map(s => s.nome) : []
+                    };
+                  })} 
                   emptyMsg="Nenhum recibo encontrado para este cliente."
                 />
               )}
