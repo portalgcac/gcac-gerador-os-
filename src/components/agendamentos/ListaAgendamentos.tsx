@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useAuth } from '../../context/AuthContext';
 import { CardAgendamento } from './CardAgendamento';
@@ -13,31 +13,63 @@ import { removerAcentos } from '../../utils/formatters';
 export function ListaAgendamentos() {
   const { usuario } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const { agendamentos, estaCarregando } = useAgendamentos();
   
+  const stateInicial = location.state as { clientePreDefinido?: { id?: string }; voltarPara?: string } | null;
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState<'pendente' | 'realizado'>('pendente');
   const [filtroTipo, setFiltroTipo] = useState<TipoAgendamento | 'Todos'>('Todos');
-  const [modo, setModo] = useState<'lista' | 'novo' | 'editar'>('lista');
+  const [modo, setModo] = useState<'lista' | 'novo' | 'editar'>(() =>
+    stateInicial?.clientePreDefinido ? 'novo' : 'lista'
+  );
   const [agendamentoEditando, setAgendamentoEditando] = useState<Agendamento | null>(null);
   const [agendamentoVisualizando, setAgendamentoVisualizando] = useState<Agendamento | null>(null);
   const [dataSelecionada, setDataSelecionada] = useState<string | null>(null);
   const [dataInicialForm, setDataInicialForm] = useState<string | undefined>(undefined);
   const [mostrarCalendario, setMostrarCalendario] = useState<boolean>(true);
+  const [voltarPara, setVoltarPara] = useState<string | null>(() => {
+    if (!stateInicial?.clientePreDefinido) return null;
+    return (
+      stateInicial.voltarPara ||
+      (stateInicial.clientePreDefinido.id ? `/clientes/${stateInicial.clientePreDefinido.id}` : null)
+    );
+  });
   
-  // Se vier do perfil do cliente, abre o formulário automático
+  // Se vier do perfil do cliente, abre o formulário automático e guarda a rota de retorno
   useEffect(() => {
-    const state = location.state as { clientePreDefinido?: any };
+    const state = location.state as { clientePreDefinido?: { id?: string }; voltarPara?: string } | null;
     if (state?.clientePreDefinido) {
+      const destinoRetorno =
+        state.voltarPara ||
+        (state.clientePreDefinido.id ? `/clientes/${state.clientePreDefinido.id}` : null);
       setDataInicialForm(undefined);
+      setAgendamentoEditando(null);
+      setVoltarPara(destinoRetorno);
       setModo('novo');
+    } else {
+      setVoltarPara(null);
+      setModo('lista');
     }
   }, [location]);
 
   const abrirNovoAgendamento = (dataPreDefinida?: string) => {
     setAgendamentoEditando(null);
     setDataInicialForm(dataPreDefinida);
+    setVoltarPara(null);
     setModo('novo');
+  };
+
+  const sairDoFormulario = () => {
+    setDataInicialForm(undefined);
+    setAgendamentoEditando(null);
+    if (voltarPara) {
+      const destino = voltarPara;
+      setVoltarPara(null);
+      navigate(destino);
+      return;
+    }
+    setModo('lista');
   };
 
   const agendamentosFiltrados = (agendamentos || []).filter(a => {
@@ -66,7 +98,8 @@ export function ListaAgendamentos() {
       <div className="max-w-2xl mx-auto py-2">
         <div className="flex items-center gap-4 mb-8">
           <button 
-            onClick={() => { setModo('lista'); setDataInicialForm(undefined); }}
+            onClick={sairDoFormulario}
+            title={voltarPara ? 'Voltar ao perfil do cliente' : 'Voltar para agendamentos'}
             className="p-3 bg-brand-dark-3 text-gray-400 hover:text-white hover:bg-brand-dark-4 rounded-xl transition-all border border-brand-dark-5"
           >
             <ArrowLeft size={20} />
@@ -83,8 +116,8 @@ export function ListaAgendamentos() {
         <FormularioAgendamento 
           agendamentoExistente={agendamentoEditando || undefined}
           dataInicial={dataInicialForm}
-          onSuccess={() => { setModo('lista'); setDataInicialForm(undefined); }}
-          onCancel={() => { setModo('lista'); setDataInicialForm(undefined); }}
+          onSuccess={sairDoFormulario}
+          onCancel={sairDoFormulario}
         />
       </div>
     );
@@ -268,7 +301,7 @@ export function ListaAgendamentos() {
                 <CardAgendamento 
                   key={a.id} 
                   agendamento={a} 
-                  onEdit={a => { setAgendamentoEditando(a); setModo('editar'); }}
+                  onEdit={a => { setAgendamentoEditando(a); setVoltarPara(null); setModo('editar'); }}
                   onView={a => setAgendamentoVisualizando(a)}
                 />
               ))}
@@ -296,7 +329,7 @@ export function ListaAgendamentos() {
                 <CardAgendamento 
                   key={a.id} 
                   agendamento={a} 
-                  onEdit={a => { setAgendamentoEditando(a); setModo('editar'); }}
+                  onEdit={a => { setAgendamentoEditando(a); setVoltarPara(null); setModo('editar'); }}
                   onView={a => setAgendamentoVisualizando(a)}
                 />
               ))}

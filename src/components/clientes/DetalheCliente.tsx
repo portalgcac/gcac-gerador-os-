@@ -774,7 +774,12 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     if (acao.onClick) {
       acao.onClick();
     } else {
-      navigate(acao.path, { state: { clientePreDefinido: cliente } });
+      navigate(acao.path, {
+        state: {
+          clientePreDefinido: cliente,
+          voltarPara: `/clientes/${cliente.id}`,
+        },
+      });
     }
   };
 
