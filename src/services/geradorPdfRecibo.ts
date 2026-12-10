@@ -225,17 +225,17 @@ export async function gerarPdfReciboBlob(
 
   const calcularAlturaItem = (s: ReciboServicoItem, margemEsquerda: number): number => {
     const larguraTexto = largura - margemEsquerda - 44;
-    let h = 10;
+    let h = 2.8;
     const linhasNome = doc.splitTextToSize(s.nome.toUpperCase(), larguraTexto);
-    h += linhasNome.length * 5;
+    h += linhasNome.length * 4.8;
     if (s.detalhes) {
-      h += doc.splitTextToSize(s.detalhes, larguraTexto).length * 4 + 2;
+      h += doc.splitTextToSize(s.detalhes, larguraTexto).length * 3.8 + 1.4;
     }
     if (s.armaModelo) {
-      h += doc.splitTextToSize(`ARMA: ${s.armaModelo.toUpperCase()}`, larguraTexto).length * 4 + 2;
+      h += doc.splitTextToSize(`ARMA: ${s.armaModelo.toUpperCase()}`, larguraTexto).length * 3.8 + 1.4;
     }
     if (s.protocolo) {
-      h += doc.splitTextToSize(`PROTOCOLO: ${s.protocolo.toUpperCase()}`, larguraTexto).length * 4 + 2;
+      h += doc.splitTextToSize(`PROTOCOLO: ${s.protocolo.toUpperCase()}`, larguraTexto).length * 3.8 + 1.4;
     }
     return h;
   };
@@ -254,12 +254,12 @@ export async function gerarPdfReciboBlob(
     doc.setFont('helvetica', s.ehDesconto ? 'bolditalic' : 'bold');
     doc.setFontSize(10);
     const linhasNomeReal = doc.splitTextToSize(s.nome.toUpperCase(), larguraTexto);
-    doc.text(linhasNomeReal, margemEsquerda, y + 7);
-    const alturaNome = linhasNomeReal.length * 5;
+    doc.text(linhasNomeReal, margemEsquerda, y + 5.8);
+    const alturaNome = linhasNomeReal.length * 4.8;
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
-    doc.text(formatarMoeda(s.valor), largura - 18, y + 7, { align: 'right' });
+    doc.text(formatarMoeda(s.valor), largura - 18, y + 5.8, { align: 'right' });
 
     let yExtra = 0;
 
@@ -268,8 +268,8 @@ export async function gerarPdfReciboBlob(
       doc.setFontSize(8);
       doc.setTextColor(CINZA_TEXTO);
       const detalhes = doc.splitTextToSize(s.detalhes, larguraTexto);
-      doc.text(detalhes, margemEsquerda, y + 6 + alturaNome + yExtra);
-      yExtra += (detalhes.length * 4) + 2;
+      doc.text(detalhes, margemEsquerda, y + 5.2 + alturaNome + yExtra);
+      yExtra += (detalhes.length * 3.8) + 1.4;
     }
 
     if (s.armaModelo) {
@@ -278,8 +278,8 @@ export async function gerarPdfReciboBlob(
       doc.setTextColor('#B45309');
       const textoArma = `ARMA: ${s.armaModelo.toUpperCase()}`;
       const linhasArma = doc.splitTextToSize(textoArma, larguraTexto);
-      doc.text(linhasArma, margemEsquerda, y + 6 + alturaNome + yExtra);
-      yExtra += (linhasArma.length * 4) + 2;
+      doc.text(linhasArma, margemEsquerda, y + 5.2 + alturaNome + yExtra);
+      yExtra += (linhasArma.length * 3.8) + 1.4;
     }
 
     if (s.protocolo) {
@@ -288,11 +288,11 @@ export async function gerarPdfReciboBlob(
       doc.setTextColor(AZUL_BRAND);
       const textoProt = `PROTOCOLO: ${s.protocolo.toUpperCase()}`;
       const linhasProt = doc.splitTextToSize(textoProt, larguraTexto);
-      doc.text(linhasProt, margemEsquerda, y + 6 + alturaNome + yExtra);
-      yExtra += (linhasProt.length * 4) + 2;
+      doc.text(linhasProt, margemEsquerda, y + 5.2 + alturaNome + yExtra);
+      yExtra += (linhasProt.length * 3.8) + 1.4;
     }
 
-    y += alturaNome + yExtra + 3;
+    y += alturaNome + yExtra + 2.8;
 
     doc.setDrawColor(LINHA_LEVE);
     doc.setLineWidth(0.2);
@@ -347,38 +347,55 @@ export async function gerarPdfReciboBlob(
   y += 4;
 
   // 4. Totais e Pagamento (Box Cinza/Claro)
-  const alturaTotalPendente = 32 + (recibo.observacoes ? 25 : 0) + 60;
-  if (y + alturaTotalPendente > altura) {
+  const alturaBoxTotais = 28;
+  const yAssIn = altura - 48; // 249mm em A4 (mantém espaço limpo acima da linha para a rubrica e abaixo para o rodapé)
+  const espacoAcimaLinhaAssinatura = 26; // ~20.5mm da assinatura + margem mínima de respiro
+
+  const temObs = Boolean(recibo.observacoes && recibo.observacoes.trim());
+  let linhasObs: string[] = [];
+  let alturaObsBox = 0;
+  let alturaObsTotal = 0;
+  if (temObs) {
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    linhasObs = doc.splitTextToSize(recibo.observacoes!.trim(), largura - 34);
+    alturaObsBox = Math.max(12, (linhasObs.length * 4.5) + 6);
+    alturaObsTotal = 6 + 3 + alturaObsBox;
+  }
+
+  // Garante que Totais + Observações + Assinatura nunca colidam no fim da página
+  if (y + alturaBoxTotais + alturaObsTotal + espacoAcimaLinhaAssinatura > yAssIn) {
     doc.addPage();
     y = 20;
   }
 
   doc.setFillColor('#F9F9F9');
-  doc.roundedRect(12, y, largura - 24, 32, 2, 2, 'F');
+  doc.roundedRect(12, y, largura - 24, alturaBoxTotais, 2, 2, 'F');
   doc.setDrawColor('#CCCCCC');
   doc.setLineWidth(0.2);
-  doc.roundedRect(12, y, largura - 24, 32, 2, 2, 'S');
+  doc.roundedRect(12, y, largura - 24, alturaBoxTotais, 2, 2, 'S');
 
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
-  doc.text('FORMA DE PAGAMENTO', 18, y + 10);
+  doc.text('FORMA DE PAGAMENTO', 18, y + 8.5);
   doc.setTextColor(ESCURO_BRAND);
-  doc.text(recibo.formaPagamento.toUpperCase(), largura - 18, y + 10, { align: 'right' });
+  doc.text(recibo.formaPagamento.toUpperCase(), largura - 18, y + 8.5, { align: 'right' });
 
   doc.setLineWidth(0.3);
-  doc.line(18, y + 15, largura - 18, y + 15);
+  doc.line(18, y + 13, largura - 18, y + 13);
 
   doc.setTextColor(CINZA_TEXTO);
-  doc.text('VALOR TOTAL DO RECIBO', 18, y + 24);
+  doc.text('VALOR TOTAL DO RECIBO', 18, y + 21.5);
   doc.setTextColor(AZUL_BRAND);
   doc.setFontSize(22);
-  doc.text(formatarMoeda(recibo.valorTotal), largura - 18, y + 26, { align: 'right' });
+  doc.text(formatarMoeda(recibo.valorTotal), largura - 18, y + 23.2, { align: 'right' });
 
-  y += 38;
+  let yFimConteudo = y + alturaBoxTotais;
 
   // 4.1 Observações Adicionais (Se houver)
-  if (recibo.observacoes && recibo.observacoes.trim()) {
+  if (temObs) {
+    y = yFimConteudo + 6;
     doc.setFontSize(8);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(CINZA_TEXTO);
@@ -387,17 +404,18 @@ export async function gerarPdfReciboBlob(
 
     doc.setDrawColor(LINHA_LEVE);
     doc.setLineWidth(0.5);
-    const linhasObs = doc.splitTextToSize(recibo.observacoes, largura - 34);
-    const alturaObsBox = Math.max(12, (linhasObs.length * 4.5) + 6);
     doc.roundedRect(12, y, largura - 24, alturaObsBox, 2, 2, 'S');
 
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(ESCURO_BRAND);
     doc.text(linhasObs, 18, y + 7);
-    y += alturaObsBox + 10;
+    yFimConteudo = y + alturaObsBox;
   }
 
-  const yAssIn = altura - 60;
+  // Salvaguarda caso observações muito extensas ainda invadam a área da assinatura
+  if (yFimConteudo + espacoAcimaLinhaAssinatura > yAssIn) {
+    doc.addPage();
+  }
 
   // 5.1 Assinatura (Apenas para empresa do Guilherme) - Desenhar primeiro para ficar por baixo
   let responsavelNome = '';
@@ -415,13 +433,20 @@ export async function gerarPdfReciboBlob(
     responsavelNome = ehEmpresaGuilherme ? 'GUILHERME GOMES' : '';
   }
 
+  const centroResponsavel = (20 + (largura / 2 - 10)) / 2;
+
   if (ehEmpresaGuilherme) {
     try {
       const assRes = await fetch('/assinatura_guilherme.png');
       if (assRes.ok) {
         const assBlob = await assRes.blob();
         const assBase64 = await blobParaBase64(assBlob);
-        doc.addImage(assBase64, 'PNG', 17.5, yAssIn - 32, 80, 40);
+        // assinatura_guilherme.png é 400x400 (1:1) com a tinta entre 17% e 62% da altura;
+        // manter proporção 1:1 e posicionar a 60% acima de yAssIn apoia a rubrica sobre a linha
+        const dimAss = 48;
+        const xAss = centroResponsavel - dimAss * 0.51;
+        const yAss = yAssIn - dimAss * 0.605;
+        doc.addImage(assBase64, 'PNG', xAss, yAss, dimAss, dimAss);
       }
     } catch { /* erro na rubrica */ }
   }
@@ -434,12 +459,12 @@ export async function gerarPdfReciboBlob(
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(8);
   doc.setFont('helvetica', 'bold');
-  doc.text('PELO RESPONSÁVEL / EMITENTE', (20 + (largura / 2 - 10)) / 2, yAssIn + 5, { align: 'center' });
+  doc.text('PELO RESPONSÁVEL / EMITENTE', centroResponsavel, yAssIn + 5, { align: 'center' });
   doc.setTextColor(ESCURO_BRAND);
   doc.setFontSize(11);
-  doc.text(responsavelNome.toUpperCase(), (20 + (largura / 2 - 10)) / 2, yAssIn + 12, { align: 'center' });
+  doc.text(responsavelNome.toUpperCase(), centroResponsavel, yAssIn + 11.5, { align: 'center' });
   doc.setFontSize(7);
-  doc.text(`CNPJ: ${recibo.emitenteCNPJ}`, (20 + (largura / 2 - 10)) / 2, yAssIn + 17, { align: 'center' });
+  doc.text(`CNPJ: ${recibo.emitenteCNPJ}`, centroResponsavel, yAssIn + 16, { align: 'center' });
 
   // Linha do Cliente (Destinatario)
   doc.line(largura / 2 + 10, yAssIn, largura - 20, yAssIn);
@@ -449,12 +474,12 @@ export async function gerarPdfReciboBlob(
   doc.text('PELO CLIENTE / BENEFICIÁRIO', (largura / 2 + 10 + largura - 20) / 2, yAssIn + 5, { align: 'center' });
   doc.setTextColor(ESCURO_BRAND);
   doc.setFontSize(11);
-  doc.text(recibo.clienteNome.toUpperCase(), (largura / 2 + 10 + largura - 20) / 2, yAssIn + 12, { align: 'center' });
+  doc.text(recibo.clienteNome.toUpperCase(), (largura / 2 + 10 + largura - 20) / 2, yAssIn + 11.5, { align: 'center' });
 
   // 6. Rodapé Final
   doc.setLineWidth(1);
   doc.setDrawColor(ESCURO_BRAND);
-  doc.line(12, altura - 30, largura - 12, altura - 30);
+  doc.line(12, altura - 25, largura - 12, altura - 25);
 
   doc.setTextColor(CINZA_TEXTO);
   doc.setFontSize(7);
@@ -462,8 +487,8 @@ export async function gerarPdfReciboBlob(
   const footer1 = 'ESTE RECIBO É UM DOCUMENTO DE QUITAÇÃO DE PAGAMENTO EMITIDO ELETRONICAMENTE PELA PLATAFORMA PORTAL G CAC.';
   const footer2 = `SISTEMAS PORTAL G CAC © ${new Date().getFullYear()} — TODOS OS DIREITOS RESERVADOS.`;
   const operador = recibo.criadoPorNome ? ` — OPERADOR: ${recibo.criadoPorNome.toUpperCase()}` : '';
-  doc.text(footer1, largura / 2, altura - 20, { align: 'center' });
-  doc.text(footer2 + operador, largura / 2, altura - 15, { align: 'center' });
+  doc.text(footer1, largura / 2, altura - 17, { align: 'center' });
+  doc.text(footer2 + operador, largura / 2, altura - 12.5, { align: 'center' });
 
   return doc.output('blob');
 }
