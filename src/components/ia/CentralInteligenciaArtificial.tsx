@@ -14,6 +14,7 @@ import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
 import { useAgendamentos } from '../../context/AgendamentosContext';
+import { useServicos } from '../../context/ServicosContext';
 import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA, formatarMensagemBoasVindas, obterSaudacaoPorHorario } from '../../services/geminiService';
 import { 
   verificarConexaoEvolution, 
@@ -40,7 +41,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const { usuario } = useAuth();
   const { clientes } = useClientes();
   const { ordens } = useOrdens();
-  const { profissionais } = useAgendamentos();
+  const { agendamentos, locais, profissionais } = useAgendamentos();
+  const { servicos } = useServicos();
   const { 
     configuracao, 
     salvarConfiguracao, 
@@ -949,7 +951,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               padroesAprovados: padroesFormatados,
               historicoRecente,
               menuOpcoes: opcoesMenu,
-              atendentes: listaAtendentes
+              atendentes: listaAtendentes,
+              ...montarDadosDinamicosParaIA(contexto.clienteEncontrado)
             },
             modeloSelecionado,
             0.5
@@ -1298,6 +1301,77 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     }
   }, [abaAtiva]);
 
+  const montarDadosDinamicosParaIA = (clienteEncontrado?: { nome?: string; cpf?: string; filiadoProTiro?: boolean; clubeFiliado?: string } | null) => {
+    const tabelaServicos = (servicos || []).map(s => ({
+      nome: s.nome,
+      valorPadrao: Number(s.valorPadrao) || 0,
+      valorFiliado: s.valorFiliado != null ? Number(s.valorFiliado) : undefined,
+      taxaPF: s.taxaPF != null ? Number(s.taxaPF) : undefined,
+      exigeGRU: s.exigeGRU,
+      categoria: s.categoria
+    }));
+
+    const tabelaLaudos = {
+      profissionais: (profissionais || [])
+        .filter(p => p.ativo !== false)
+        .map(p => ({
+          nome: p.nome,
+          tipo: p.tipo,
+          valorLaudo: Number(p.valorLaudo) || 0,
+          locaisNomes: (p.locaisIds || [])
+            .map(id => locais.find(l => l.id === id)?.nome)
+            .filter((n): n is string => Boolean(n))
+        })),
+      locais: (locais || [])
+        .filter(l => l.ativo !== false)
+        .map(l => ({
+          nome: l.nome,
+          taxaPistaDia: Number(l.taxaPistaDia) || 0
+        }))
+    };
+
+    let agendamentosCliente: Array<{
+      tipo: string;
+      data: string;
+      horario: string;
+      local: string;
+      profissional: string;
+      valor?: number;
+      confirmado?: boolean;
+      status?: string;
+    }> = [];
+
+    if (clienteEncontrado && (clienteEncontrado.cpf || clienteEncontrado.nome)) {
+      const cpfLimpo = (clienteEncontrado.cpf || '').replace(/\D/g, '');
+      const nomeNorm = normalizarNomeComparacao(clienteEncontrado.nome || '');
+      agendamentosCliente = (agendamentos || [])
+        .filter(ag => {
+          const cpfAg = (ag.clienteCPF || '').replace(/\D/g, '');
+          if (cpfLimpo.length === 11 && cpfAg.length === 11) return cpfLimpo === cpfAg;
+          return nomeNorm.length >= 4 && normalizarNomeComparacao(ag.clienteNome || '') === nomeNorm;
+        })
+        .slice(0, 6)
+        .map(ag => ({
+          tipo: ag.tipo,
+          data: ag.data,
+          horario: ag.horario,
+          local: ag.local,
+          profissional: ag.profissional,
+          valor: ag.valor,
+          confirmado: ag.confirmado,
+          status: ag.status
+        }));
+    }
+
+    return {
+      clienteFiliado: Boolean(clienteEncontrado?.filiadoProTiro || clienteEncontrado?.clubeFiliado),
+      clubeFiliado: clienteEncontrado?.clubeFiliado || (clienteEncontrado?.filiadoProTiro ? (usuario?.dadosEmpresa?.clubeParceiroPadrao || 'Clube Parceiro') : undefined),
+      tabelaServicos,
+      tabelaLaudos,
+      agendamentosCliente
+    };
+  };
+
   const handleGerarRespostaCopilotoLive = async () => {
     if (!chatSelecionado) return;
     const apiKey = chaveGemini.trim() || configuracao?.geminiApiKey;
@@ -1351,7 +1425,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           padroesAprovados: padroesFormatados,
           historicoRecente: historicoFormatado,
           menuOpcoes: opcoesMenu,
-          atendentes: listaAtendentes
+          atendentes: listaAtendentes,
+          ...montarDadosDinamicosParaIA(contexto.clienteEncontrado)
         },
         modeloSelecionado,
         configuracao?.temperatura || 0.6
@@ -1483,9 +1558,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         texto: m.texto
       }));
 
-      const clienteSimuladoCadastrado = clientes.some(
+      const clienteSimuladoObj = clientes.find(
         c => c.nome.toLowerCase().trim() === clienteSimuladoNome.toLowerCase().trim()
-      );
+      ) || null;
+      const clienteSimuladoCadastrado = Boolean(clienteSimuladoObj);
 
       const respostaIA = await gerarRespostaAtendimento(
         apiKey,
@@ -1502,7 +1578,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           padroesAprovados: padroesFormatados,
           historicoRecente,
           menuOpcoes: opcoesMenu,
-          atendentes: listaAtendentes
+          atendentes: listaAtendentes,
+          ...montarDadosDinamicosParaIA(clienteSimuladoObj)
         },
         modeloSelecionado,
         configuracao?.temperatura || 0.6
@@ -3886,23 +3963,67 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
                   <div className="space-y-3">
                     {padroesDetectados.map((item, idx) => (
-                      <div key={idx} className="p-3.5 bg-brand-dark-4 rounded-xl border border-brand-dark-5 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-brand-blue/20 text-brand-blue border border-brand-blue/30 uppercase">
-                            {item.categoria}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleAprovarPadraoDetectado(item)}
-                            className="btn-primary py-1 px-3 text-xs flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500"
-                          >
-                            <Check size={12} /> Aprovar Padrão
-                          </button>
+                      <div key={idx} className="p-3.5 bg-brand-dark-4 rounded-xl border border-brand-dark-5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <input
+                            type="text"
+                            value={item.categoria}
+                            onChange={e =>
+                              setPadroesDetectados(prev =>
+                                prev.map((p, i) => (i === idx ? { ...p, categoria: e.target.value } : p))
+                              )
+                            }
+                            className="text-[10px] font-bold px-2 py-1 rounded bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30 uppercase outline-none focus:border-brand-blue"
+                            title="Editar categoria"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setPadroesDetectados(prev => prev.filter((_, i) => i !== idx))}
+                              className="btn-ghost py-1 px-2.5 text-xs text-gray-400 hover:text-red-400 border border-brand-dark-5"
+                              title="Descartar este padrão"
+                            >
+                              Descartar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAprovarPadraoDetectado(item)}
+                              className="btn-primary py-1 px-3 text-xs flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500"
+                            >
+                              <Check size={12} /> Aprovar Padrão
+                            </button>
+                          </div>
                         </div>
-                        <p className="text-xs font-bold text-white">Pergunta: {item.perguntaGatilho}</p>
-                        <p className="text-xs text-gray-300 bg-brand-dark-3 p-2.5 rounded-lg border border-brand-dark-5 whitespace-pre-wrap">
-                          {item.respostaSugerida}
-                        </p>
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">
+                            Pergunta / Gatilho (editável)
+                          </label>
+                          <input
+                            type="text"
+                            value={item.perguntaGatilho}
+                            onChange={e =>
+                              setPadroesDetectados(prev =>
+                                prev.map((p, i) => (i === idx ? { ...p, perguntaGatilho: e.target.value } : p))
+                              )
+                            }
+                            className="input text-xs py-1.5 w-full font-semibold text-white"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">
+                            Resposta Padrão (editável antes de aprovar)
+                          </label>
+                          <textarea
+                            value={item.respostaSugerida}
+                            onChange={e =>
+                              setPadroesDetectados(prev =>
+                                prev.map((p, i) => (i === idx ? { ...p, respostaSugerida: e.target.value } : p))
+                              )
+                            }
+                            rows={3}
+                            className="input text-xs text-gray-200 p-2.5 w-full leading-relaxed"
+                          />
+                        </div>
                       </div>
                     ))}
                   </div>

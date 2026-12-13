@@ -83,6 +83,7 @@ const mapLocalFromDB = (row: any): LocalLaudo => ({
   id: row.id,
   empresaId: row.empresa_id,
   nome: row.nome,
+  taxaPistaDia: row.taxa_pista_dia != null ? Number(row.taxa_pista_dia) : 0,
   ativo: row.ativo,
   criadoEm: row.criado_em,
 });
@@ -90,6 +91,7 @@ const mapLocalFromDB = (row: any): LocalLaudo => ({
 const mapLocalToDB = (dados: Partial<LocalLaudo>) => {
   const payload: any = {};
   if (dados.nome !== undefined) payload.nome = String(dados.nome).toUpperCase();
+  if (dados.taxaPistaDia !== undefined) payload.taxa_pista_dia = Number(dados.taxaPistaDia) || 0;
   if (dados.ativo !== undefined) payload.ativo = dados.ativo;
   return payload;
 };
@@ -101,6 +103,7 @@ const mapProfissionalFromDB = (row: any): ProfissionalLaudo => ({
   nome: row.nome,
   tipo: row.tipo as 'Tiro' | 'Psicológico',
   locaisIds: row.locais_ids || [],
+  valorLaudo: row.valor_laudo != null ? Number(row.valor_laudo) : 0,
   ativo: row.ativo,
   criadoEm: row.criado_em,
 });
@@ -110,6 +113,7 @@ const mapProfissionalToDB = (dados: Partial<ProfissionalLaudo>) => {
   if (dados.nome !== undefined) payload.nome = String(dados.nome).toUpperCase();
   if (dados.tipo !== undefined) payload.tipo = dados.tipo;
   if (dados.locaisIds !== undefined) payload.locais_ids = dados.locaisIds;
+  if (dados.valorLaudo !== undefined) payload.valor_laudo = Number(dados.valorLaudo) || 0;
   if (dados.ativo !== undefined) payload.ativo = dados.ativo;
   return payload;
 };

@@ -35,6 +35,38 @@ export interface ContextoAtendimentoIA {
     setor: string;
     padrao?: boolean;
   }>;
+  clienteFiliado?: boolean;
+  clubeFiliado?: string;
+  tabelaServicos?: Array<{
+    nome: string;
+    valorPadrao: number;
+    valorFiliado?: number;
+    taxaPF?: number;
+    exigeGRU?: boolean;
+    categoria?: string;
+  }>;
+  tabelaLaudos?: {
+    profissionais: Array<{
+      nome: string;
+      tipo: 'Tiro' | 'Psicológico';
+      valorLaudo?: number;
+      locaisNomes: string[];
+    }>;
+    locais: Array<{
+      nome: string;
+      taxaPistaDia?: number;
+    }>;
+  };
+  agendamentosCliente?: Array<{
+    tipo: string;
+    data: string;
+    horario: string;
+    local: string;
+    profissional: string;
+    valor?: number;
+    confirmado?: boolean;
+    status?: string;
+  }>;
 }
 
 /**
@@ -563,11 +595,62 @@ ${contexto.regrasNegocio || `
 
   // Adiciona exemplos de treinamento (Few-Shot) caso existam
   if (contexto.padroesAprovados && contexto.padroesAprovados.length > 0) {
-    systemInstruction += '\n\nPADRÕES REAIS APROVADOS PELO ESCRITÓRIO (Tome como referência direta de resposta):\n';
+    systemInstruction += '\n\nPADRÕES REAIS APROVADOS PELO ESCRITÓRIO (Tome como referência direta de resposta; substitua quaisquer marcadores como [Valor] pelos dados reais das tabelas abaixo e NUNCA envie colchetes como [Valor] ou [Chave PIX] sem preencher):\n';
     contexto.padroesAprovados.slice(0, 10).forEach((p, idx) => {
       systemInstruction += `\n[Exemplo ${idx + 1}]
 Cliente pergunta: "${p.perguntaGatilho}"
 Como respondemos: "${p.respostaPadrao}"\n`;
+    });
+  }
+
+  // Tabela oficial de serviços e valores cadastrada no Portal G-CAC (dinâmica por empresa)
+  if (contexto.tabelaServicos && contexto.tabelaServicos.length > 0) {
+    const fmtBRL = (v?: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
+    systemInstruction += `\n\nTABELA OFICIAL DE SERVIÇOS E PREÇOS DESTE ESCRITÓRIO (FONTE ÚNICA DA VERDADE):
+- Status de filiação deste cliente: ${contexto.clienteFiliado ? `FILIADO${contexto.clubeFiliado ? ` (${contexto.clubeFiliado})` : ''} — priorize informar o Valor Filiado!` : 'Não identificado como filiado — informe o Valor Particular e mencione que filiados a clubes parceiros têm valor especial.'}
+- REGRA CRÍTICA DE PREÇOS: Use EXCLUSIVAMENTE os valores abaixo quando o cliente perguntar preços. NUNCA invente preços e NUNCA deixe "[Valor]" ou "[Chave PIX]" no texto. Se o serviço pedido não constar na tabela abaixo, informe educadamente que vai confirmar o valor exato com o responsável e retornar em instantes.\n`;
+    contexto.tabelaServicos.forEach(s => {
+      const temFiliado = s.valorFiliado != null && Number(s.valorFiliado) > 0 && Number(s.valorFiliado) !== Number(s.valorPadrao);
+      const temTaxa = s.exigeGRU !== false && Number(s.taxaPF || 0) > 0;
+      systemInstruction += `• ${s.nome}${s.categoria ? ` [${s.categoria}]` : ''}: Particular ${fmtBRL(s.valorPadrao)}${temFiliado ? ` | Filiado ${fmtBRL(s.valorFiliado)}` : ''}${temTaxa ? ` (+ Taxa oficial ${fmtBRL(s.taxaPF)})` : ''}\n`;
+    });
+  }
+
+  // Tabela oficial de Laudos (Profissionais + Taxa de Pista por Clube/Dia)
+  if (contexto.tabelaLaudos && (contexto.tabelaLaudos.profissionais.length > 0 || contexto.tabelaLaudos.locais.length > 0)) {
+    const fmtBRL = (v?: number) => `R$ ${(Number(v) || 0).toFixed(2).replace('.', ',')}`;
+    systemInstruction += `\n\nTABELA OFICIAL DE LAUDOS (TIRO E PSICOLÓGICO) & REGRA DE TAXA DE PISTA POR CLUBE:
+- REGRA DA TAXA DE USO DE PISTA (MUITO IMPORTANTE): Quando um clube/local cobra Taxa de Uso de Pista por dia, essa taxa é cobrada APENAS UMA VEZ POR DIA por candidato naquele clube, mesmo que ele realize 2, 3 ou mais laudos de tiro no mesmo dia!
+  • Fórmula para N laudos de tiro no mesmo dia no mesmo clube: Total = (N × Valor do Laudo do Instrutor) + Taxa de Pista do Clube (cobrada 1x no dia).
+  • Exemplo didático: Se o instrutor cobra R$ 300,00 por laudo e o clube cobra R$ 50,00 de pista/dia: 1 laudo = R$ 350,00; 3 laudos no mesmo dia = 1º R$ 350,00 + 2º R$ 300,00 + 3º R$ 300,00 = Total R$ 950,00.
+  • Se o clube tiver Taxa de Pista = R$ 0,00 (isento), não some taxa de pista.
+- REGRA OPERACIONAL PF: Os laudos psicológico e de tiro precisam ser repassados à Polícia Federal com 3 dias de antecedência. Normalmente o laudo de tiro é agendado cerca de 4 dias após o laudo psicológico.\n`;
+
+    if (contexto.tabelaLaudos.profissionais.length > 0) {
+      systemInstruction += `Profissionais credenciados cadastrados:\n`;
+      contexto.tabelaLaudos.profissionais.forEach(p => {
+        const valorTxt = Number(p.valorLaudo || 0) > 0 ? `${fmtBRL(p.valorLaudo)} por laudo (sem taxa de pista)` : 'valor sob consulta com a equipe';
+        const locaisTxt = p.locaisNomes.length > 0 ? ` | Locais: ${p.locaisNomes.join(', ')}` : '';
+        systemInstruction += `• ${p.nome} (${p.tipo}): ${valorTxt}${locaisTxt}\n`;
+      });
+    }
+
+    if (contexto.tabelaLaudos.locais.length > 0) {
+      systemInstruction += `Clubes e locais cadastrados:\n`;
+      contexto.tabelaLaudos.locais.forEach(l => {
+        const taxaTxt = Number(l.taxaPistaDia || 0) > 0
+          ? `Taxa de pista: ${fmtBRL(l.taxaPistaDia)} / dia (cobrada 1x por dia)`
+          : 'Sem taxa de pista (R$ 0,00)';
+        systemInstruction += `• ${l.nome}: ${taxaTxt}\n`;
+      });
+    }
+  }
+
+  // Agendamentos de laudos já registrados para este cliente
+  if (contexto.agendamentosCliente && contexto.agendamentosCliente.length > 0) {
+    systemInstruction += `\n\nAGENDAMENTOS DE LAUDOS REGISTRADOS PARA ESTE CLIENTE:\n`;
+    contexto.agendamentosCliente.slice(0, 6).forEach(ag => {
+      systemInstruction += `• Laudo ${ag.tipo}: Data ${ag.data || 'a definir'} às ${ag.horario || 'horário a confirmar'} | Local: ${ag.local} | Profissional: ${ag.profissional} | Status: ${ag.status || 'pendente'}${ag.confirmado ? ' (Confirmado)' : ' (Aguardando confirmação)'}\n`;
     });
   }
 

@@ -57,9 +57,9 @@ export function Configuracoes() {
   const [laudosExpandido, setLaudosExpandido] = useState(false);
   const [tabLaudosAtiva, setTabLaudosAtiva] = useState<'profissional' | 'local'>('profissional');
   const [modalLocalAberto, setModalLocalAberto] = useState(false);
-  const [localEditando, setLocalEditando] = useState<{ id?: string, nome: string, ativo: boolean } | null>(null);
+  const [localEditando, setLocalEditando] = useState<{ id?: string, nome: string, taxaPistaDia: number, ativo: boolean } | null>(null);
   const [modalProfissionalAberto, setModalProfissionalAberto] = useState(false);
-  const [profissionalEditando, setProfissionalEditando] = useState<{ id?: string, nome: string, tipo: 'Tiro' | 'Psicológico', locaisIds: string[], ativo: boolean } | null>(null);
+  const [profissionalEditando, setProfissionalEditando] = useState<{ id?: string, nome: string, tipo: 'Tiro' | 'Psicológico', locaisIds: string[], valorLaudo: number, ativo: boolean } | null>(null);
 
   const itensFila = ordens.filter(o => o.pendenteSincronizacao).length;
   
@@ -2259,7 +2259,7 @@ export function Configuracoes() {
                     <button
                       type="button"
                       onClick={() => {
-                        setLocalEditando({ nome: '', ativo: true });
+                        setLocalEditando({ nome: '', taxaPistaDia: 0, ativo: true });
                         setModalLocalAberto(true);
                       }}
                       className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 font-bold"
@@ -2279,6 +2279,7 @@ export function Configuracoes() {
                         <thead>
                           <tr className="bg-brand-dark-3 text-[10px] text-gray-500 font-bold uppercase tracking-wider border-b border-brand-dark-5">
                             <th className="p-3">Nome</th>
+                            <th className="p-3">Taxa Pista / Dia</th>
                             <th className="p-3">Status</th>
                             <th className="p-3 text-right">Ações</th>
                           </tr>
@@ -2287,6 +2288,15 @@ export function Configuracoes() {
                           {locais.map(item => (
                             <tr key={item.id} className="hover:bg-brand-dark-4 transition-colors">
                               <td className="p-3 text-xs text-white font-medium uppercase">{item.nome}</td>
+                              <td className="p-3 text-xs font-mono">
+                                {(item.taxaPistaDia || 0) > 0 ? (
+                                  <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
+                                    R$ {Number(item.taxaPistaDia).toFixed(2).replace('.', ',')} / dia
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-500">Isento (R$ 0,00)</span>
+                                )}
+                              </td>
                               <td className="p-3 text-xs">
                                 <span className={`px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider ${item.ativo ? 'bg-brand-green/10 text-brand-green border border-brand-green/20' : 'bg-red-500/10 text-red-400 border border-red-500/20'}`}>
                                   {item.ativo ? 'Ativo' : 'Inativo'}
@@ -2297,7 +2307,7 @@ export function Configuracoes() {
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      setLocalEditando({ id: item.id, nome: item.nome, ativo: item.ativo });
+                                      setLocalEditando({ id: item.id, nome: item.nome, taxaPistaDia: Number(item.taxaPistaDia) || 0, ativo: item.ativo });
                                       setModalLocalAberto(true);
                                     }}
                                     className="text-gray-400 hover:text-brand-blue-light transition-colors"
@@ -2340,7 +2350,7 @@ export function Configuracoes() {
                     <button
                       type="button"
                       onClick={() => {
-                        setProfissionalEditando({ nome: '', tipo: 'Tiro', locaisIds: [], ativo: true });
+                        setProfissionalEditando({ nome: '', tipo: 'Tiro', locaisIds: [], valorLaudo: 0, ativo: true });
                         setModalProfissionalAberto(true);
                       }}
                       className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 font-bold"
@@ -2361,6 +2371,7 @@ export function Configuracoes() {
                           <tr className="bg-brand-dark-3 text-[10px] text-gray-500 font-bold uppercase tracking-wider border-b border-brand-dark-5">
                             <th className="p-3">Nome</th>
                             <th className="p-3">Especialidade</th>
+                            <th className="p-3">Valor / Laudo</th>
                             <th className="p-3">Locais Atendidos</th>
                             <th className="p-3">Status</th>
                             <th className="p-3 text-right">Ações</th>
@@ -2381,6 +2392,15 @@ export function Configuracoes() {
                                     {item.tipo === 'Psicológico' ? 'Psicologia' : 'Armamento/Tiro'}
                                   </span>
                                 </td>
+                                <td className="p-3 text-xs font-mono">
+                                  {(item.valorLaudo || 0) > 0 ? (
+                                    <span className="text-emerald-400 font-bold">
+                                      R$ {Number(item.valorLaudo).toFixed(2).replace('.', ',')}
+                                    </span>
+                                  ) : (
+                                    <span className="text-gray-500 italic">A definir</span>
+                                  )}
+                                </td>
                                 <td className="p-3 text-xs text-gray-400 max-w-[200px] truncate uppercase font-medium" title={nomesLocais}>
                                   {nomesLocais || <span className="italic text-gray-600">Nenhum vinculado</span>}
                                 </td>
@@ -2399,6 +2419,7 @@ export function Configuracoes() {
                                           nome: item.nome,
                                           tipo: item.tipo,
                                           locaisIds: item.locaisIds,
+                                          valorLaudo: Number(item.valorLaudo) || 0,
                                           ativo: item.ativo
                                         });
                                         setModalProfissionalAberto(true);
@@ -2677,10 +2698,18 @@ export function Configuracoes() {
                 if (!localEditando.nome.trim()) return;
                 try {
                   if (localEditando.id) {
-                    await atualizarLocal(localEditando.id, { nome: localEditando.nome.trim(), ativo: localEditando.ativo });
+                    await atualizarLocal(localEditando.id, {
+                      nome: localEditando.nome.trim(),
+                      taxaPistaDia: Number(localEditando.taxaPistaDia) || 0,
+                      ativo: localEditando.ativo
+                    });
                     mostrar('sucesso', 'Local atualizado com sucesso!');
                   } else {
-                    await criarLocal({ nome: localEditando.nome.trim(), ativo: localEditando.ativo });
+                    await criarLocal({
+                      nome: localEditando.nome.trim(),
+                      taxaPistaDia: Number(localEditando.taxaPistaDia) || 0,
+                      ativo: localEditando.ativo
+                    });
                     mostrar('sucesso', 'Local cadastrado com sucesso!');
                   }
                   setModalLocalAberto(false);
@@ -2701,6 +2730,22 @@ export function Configuracoes() {
                   required
                   autoFocus
                 />
+              </div>
+
+              <div>
+                <label className="label">Taxa de Uso de Pista / Dia (R$)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="input font-mono"
+                  placeholder="0,00 (Ex: 50,00 para Pró-Tiro / Hunter)"
+                  value={localEditando.taxaPistaDia}
+                  onChange={e => setLocalEditando({ ...localEditando, taxaPistaDia: parseFloat(e.target.value) || 0 })}
+                />
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Cobrada apenas <strong>1 vez por dia</strong> por candidato neste clube, mesmo que ele faça vários laudos de tiro na mesma data. Deixe 0 se o clube não cobrar.
+                </p>
               </div>
 
               <div className="flex items-center gap-3">
@@ -2760,6 +2805,7 @@ export function Configuracoes() {
                       nome: profissionalEditando.nome.trim(),
                       tipo: profissionalEditando.tipo,
                       locaisIds: profissionalEditando.locaisIds,
+                      valorLaudo: Number(profissionalEditando.valorLaudo) || 0,
                       ativo: profissionalEditando.ativo
                     });
                     mostrar('sucesso', 'Profissional atualizado com sucesso!');
@@ -2768,6 +2814,7 @@ export function Configuracoes() {
                       nome: profissionalEditando.nome.trim(),
                       tipo: profissionalEditando.tipo,
                       locaisIds: profissionalEditando.locaisIds,
+                      valorLaudo: Number(profissionalEditando.valorLaudo) || 0,
                       ativo: profissionalEditando.ativo
                     });
                     mostrar('sucesso', 'Profissional cadastrado com sucesso!');
@@ -2803,6 +2850,22 @@ export function Configuracoes() {
                   <option value="Tiro">Armamento e Tiro (Instrutor)</option>
                   <option value="Psicológico">Aptidão Psicologia (Psicólogo(a))</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="label">Valor por Laudo (R$ — sem taxa de pista)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="input font-mono"
+                  placeholder="Ex: 300,00"
+                  value={profissionalEditando.valorLaudo}
+                  onChange={e => setProfissionalEditando({ ...profissionalEditando, valorLaudo: parseFloat(e.target.value) || 0 })}
+                />
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Informe apenas o honorário do profissional por laudo (ex.: R$ 300,00). A taxa de pista do clube é somada automaticamente 1x por dia quando aplicável.
+                </p>
               </div>
 
               <div>

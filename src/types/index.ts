@@ -559,6 +559,7 @@ export interface LocalLaudo {
   id: string;
   empresaId: string;
   nome: string;
+  taxaPistaDia?: number;
   ativo: boolean;
   criadoEm: string;
 }
@@ -569,6 +570,7 @@ export interface ProfissionalLaudo {
   nome: string;
   tipo: 'Tiro' | 'Psicológico';
   locaisIds: string[];
+  valorLaudo?: number;
   ativo: boolean;
   criadoEm: string;
 }

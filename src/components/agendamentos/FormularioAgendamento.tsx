@@ -31,7 +31,7 @@ const DEFAULTS = {
 export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuccess, onCancel }: FormularioAgendamentoProps) {
   const location = useLocation();
   const { 
-    criarAgendamento, atualizarAgendamento, buscarAgendamentoPorCPF,
+    agendamentos, criarAgendamento, atualizarAgendamento, buscarAgendamentoPorCPF,
     locais, profissionais 
   } = useAgendamentos();
   const { clientes } = useClientes();
@@ -88,10 +88,48 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     p => p.ativo && p.tipo === form.tipo
   );
 
-  // 2. Achar o profissional selecionado atualmente
+  // 2. Achar o profissional e o local selecionados atualmente
   const profissionalSelecionado = profissionais.find(
     p => p.nome.toUpperCase() === form.profissional.toUpperCase()
   );
+
+  const localSelecionado = locais.find(
+    l => l.nome.toUpperCase() === form.local.toUpperCase()
+  );
+
+  // Verifica se o mesmo candidato já possui outro laudo de Tiro na mesma data e mesmo clube
+  const jaTemTiroMesmoDiaMesmoLocal = Boolean(
+    form.tipo === 'Tiro' &&
+    form.data &&
+    form.local &&
+    (form.clienteCPF.replace(/\D/g, '').length >= 11 || form.clienteNome.trim().length >= 4) &&
+    agendamentos.some(a => {
+      if (agendamentoExistente && a.id === agendamentoExistente.id) return false;
+      if (a.tipo !== 'Tiro') return false;
+      if (a.data !== form.data) return false;
+      if ((a.local || '').trim().toUpperCase() !== form.local.trim().toUpperCase()) return false;
+      const cpfForm = form.clienteCPF.replace(/\D/g, '');
+      const cpfAg = (a.clienteCPF || '').replace(/\D/g, '');
+      if (cpfForm.length === 11 && cpfAg.length === 11) {
+        return cpfForm === cpfAg;
+      }
+      return removerAcentos(a.clienteNome || '').toLowerCase().trim() === removerAcentos(form.clienteNome || '').toLowerCase().trim();
+    })
+  );
+
+  const valorLaudoProf = Number(profissionalSelecionado?.valorLaudo || 0);
+  const taxaPistaLocal = form.tipo === 'Tiro' ? Number(localSelecionado?.taxaPistaDia || 0) : 0;
+  const taxaPistaAplicada = jaTemTiroMesmoDiaMesmoLocal ? 0 : taxaPistaLocal;
+
+  // Recalcula automaticamente o valor quando houver preço configurado no profissional ou taxa de pista no local
+  useEffect(() => {
+    if (agendamentoExistente) return;
+    if (valorLaudoProf > 0 || taxaPistaLocal > 0) {
+      const baseLaudo = valorLaudoProf > 0 ? valorLaudoProf : (form.tipo === 'Tiro' ? 300 : 300);
+      const totalAuto = baseLaudo + taxaPistaAplicada;
+      setForm(f => (f.valor === totalAuto ? f : { ...f, valor: totalAuto }));
+    }
+  }, [agendamentoExistente, valorLaudoProf, taxaPistaLocal, taxaPistaAplicada, form.tipo]);
 
   // 3. Filtrar locais ativos
   const locaisFiltrados = locais.filter(loc => {
@@ -598,6 +636,15 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
                 onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
               />
             </div>
+            {(valorLaudoProf > 0 || taxaPistaLocal > 0) && (
+              <p className={`text-[11px] mt-1.5 font-medium ${jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0 ? 'text-emerald-400' : 'text-gray-400'}`}>
+                {jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0
+                  ? `✓ Mesmo dia e clube: taxa de pista (R$ ${taxaPistaLocal.toFixed(2).replace('.', ',')}) já contabilizada no 1º laudo — cobrando apenas o laudo (R$ ${valorLaudoProf.toFixed(2).replace('.', ',')}).`
+                  : taxaPistaAplicada > 0
+                    ? `Cálculo automático: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (laudo) + R$ ${taxaPistaAplicada.toFixed(2).replace('.', ',')} (taxa de pista/dia) = R$ ${(valorLaudoProf + taxaPistaAplicada).toFixed(2).replace('.', ',')}.`
+                    : `Valor padrão do profissional: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (clube sem taxa de pista).`}
+              </p>
+            )}
           </div>
         </div>
 
