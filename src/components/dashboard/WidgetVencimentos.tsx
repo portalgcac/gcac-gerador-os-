@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ShieldAlert, Shield, ChevronRight, Calendar, User, Target, MapPin, ExternalLink, Info, X, Link2, FileClock, RotateCcw, Users } from 'lucide-react';
+import { ShieldAlert, Shield, ChevronRight, Calendar, User, Target, MapPin, ExternalLink, Info, X, Link2, FileClock, RotateCcw, Users, ChevronDown, ChevronUp, ClipboardList, Search } from 'lucide-react';
 import { buscarAlertasGlobais, buscarAlertasCacsVinculados, atualizarStatusRenovacao } from '../../services/vencimentosService';
 import { AlertaDocumento, obterClasseAlerta } from '../../utils/vencimentos';
 import { formatarData } from '../../utils/formatters';
@@ -18,6 +18,23 @@ export function WidgetVencimentos() {
   });
   const [usuarios, setUsuarios] = useState<{ id: string; nome: string; cpf?: string; empresa_id?: string }[]>([]);
   const [responsavelFiltro, setResponsavelFiltro] = useState<string>('todos');
+  const [coberturaRadar, setCoberturaRadar] = useState<{
+    totalClientes: number;
+    comCr: number;
+    comArmas: number;
+    armasSemGt: number;
+    pendentes: Array<{
+      id: string;
+      nome: string;
+      responsavelId?: string;
+      faltaCr: boolean;
+      faltaArmas: boolean;
+      armasSemGt: number;
+    }>;
+  } | null>(null);
+  const [filaAlimentacaoAberta, setFilaAlimentacaoAberta] = useState(false);
+  const [filtroPendenciaRadar, setFiltroPendenciaRadar] = useState<'todos' | 'sem_cr' | 'sem_armas' | 'sem_gt'>('todos');
+  const [buscaPendenciaRadar, setBuscaPendenciaRadar] = useState('');
 
   const fecharBanner = () => {
     localStorage.setItem('visualizou_alerta_inerte_v2', 'true');
@@ -58,8 +75,83 @@ export function WidgetVencimentos() {
       }
     }
 
+    async function carregarCoberturaRadar() {
+      if (!usuario?.empresaId || usuario?.tipoConta !== 'empresa') return;
+      try {
+        const [{ data: cliData }, { data: armasData }, { data: gtsData }] = await Promise.all([
+          supabase
+            .from('clientes')
+            .select('id, nome, vencimento_cr, responsavel_id')
+            .eq('empresa_id', usuario.empresaId)
+            .order('nome'),
+          supabase
+            .from('armas')
+            .select('id, cliente_id')
+            .eq('empresa_id', usuario.empresaId),
+          supabase
+            .from('guias_trafego')
+            .select('arma_id')
+            .eq('empresa_id', usuario.empresaId),
+        ]);
+
+        if (!cliData) return;
+        const armasPorCliente = new Map<string, string[]>();
+        (armasData || []).forEach((a: any) => {
+          const list = armasPorCliente.get(a.cliente_id) || [];
+          list.push(a.id);
+          armasPorCliente.set(a.cliente_id, list);
+        });
+        const armasComGtSet = new Set((gtsData || []).map((g: any) => g.arma_id));
+
+        let comCr = 0;
+        let comArmas = 0;
+        let totalArmasSemGt = 0;
+        const pendentes: Array<{
+          id: string;
+          nome: string;
+          responsavelId?: string;
+          faltaCr: boolean;
+          faltaArmas: boolean;
+          armasSemGt: number;
+        }> = [];
+
+        cliData.forEach((c: any) => {
+          const temCr = Boolean(c.vencimento_cr);
+          const armasCli = armasPorCliente.get(c.id) || [];
+          const temArmas = armasCli.length > 0;
+          const semGtCli = armasCli.filter((aid) => !armasComGtSet.has(aid)).length;
+
+          if (temCr) comCr++;
+          if (temArmas) comArmas++;
+          totalArmasSemGt += semGtCli;
+
+          if (!temCr || !temArmas || semGtCli > 0) {
+            pendentes.push({
+              id: c.id,
+              nome: c.nome,
+              responsavelId: c.responsavel_id || undefined,
+              faltaCr: !temCr,
+              faltaArmas: !temArmas,
+              armasSemGt: semGtCli,
+            });
+          }
+        });
+
+        setCoberturaRadar({
+          totalClientes: cliData.length,
+          comCr,
+          comArmas,
+          armasSemGt: totalArmasSemGt,
+          pendentes,
+        });
+      } catch (err) {
+        console.error('Erro ao calcular cobertura do radar:', err);
+      }
+    }
+
     carregar();
     carregarUsuarios();
+    carregarCoberturaRadar();
   }, [usuario?.empresaId, usuario?.tipoConta]);
 
   const obterNomeExibicaoResponsavel = (id?: string, nomePadrao?: string) => {
@@ -82,7 +174,8 @@ export function WidgetVencimentos() {
   });
 
   const totalAlertas = alertasDiretosFiltrados.length + alertasVinculadosFiltrados.length;
-  if (alertasDiretos.length + alertasVinculados.length === 0) return null;
+  const temCobertura = Boolean(coberturaRadar && coberturaRadar.totalClientes > 0);
+  if (alertasDiretos.length + alertasVinculados.length === 0 && !temCobertura) return null;
 
   const renderCardAlerta = (alerta: AlertaDocumento) => {
     const isIbamaCrVencido = alerta.tipo === 'IBAMA_CR' && alerta.diasRestantes < 0;
@@ -322,8 +415,146 @@ export function WidgetVencimentos() {
       </div>
       
       <div className="mt-4 pt-3 border-t border-brand-dark-5 flex justify-end">
-        <p className="text-[9px] text-gray-500 font-bold uppercase italic">* Baseado nas regras de alerta do SisGCorp e IBAMA</p>
+        <p className="text-[9px] text-gray-500 font-bold uppercase italic">* Baseado nas regras de alerta da PF e IBAMA</p>
       </div>
+
+      {/* Cobertura & Fila de Alimentação do Radar (para a equipe completar cadastros) */}
+      {usuario?.tipoConta === 'empresa' && coberturaRadar && coberturaRadar.totalClientes > 0 && (() => {
+        const pctCr = Math.round((coberturaRadar.comCr / coberturaRadar.totalClientes) * 100);
+        const pctArmas = Math.round((coberturaRadar.comArmas / coberturaRadar.totalClientes) * 100);
+        const pendentesFiltrados = coberturaRadar.pendentes.filter((p) => {
+          if (responsavelFiltro === 'sem_responsavel' && p.responsavelId) return false;
+          if (responsavelFiltro !== 'todos' && responsavelFiltro !== 'sem_responsavel' && p.responsavelId !== responsavelFiltro) return false;
+          if (filtroPendenciaRadar === 'sem_cr' && !p.faltaCr) return false;
+          if (filtroPendenciaRadar === 'sem_armas' && !p.faltaArmas) return false;
+          if (filtroPendenciaRadar === 'sem_gt' && p.armasSemGt === 0) return false;
+          if (buscaPendenciaRadar.trim() && !p.nome.toLowerCase().includes(buscaPendenciaRadar.toLowerCase().trim())) return false;
+          return true;
+        });
+
+        return (
+          <div className="mt-4 pt-4 border-t border-brand-dark-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ClipboardList size={15} className="text-brand-blue-light" />
+                <div>
+                  <h3 className="text-xs font-black text-white uppercase tracking-wider">
+                    Saúde & Alimentação do Radar ({coberturaRadar.totalClientes} clientes)
+                  </h3>
+                  <p className="text-[11px] text-gray-400">
+                    CR monitorado: <strong className="text-white">{coberturaRadar.comCr}/{coberturaRadar.totalClientes} ({pctCr}%)</strong> •
+                    Com armas: <strong className="text-white">{coberturaRadar.comArmas}/{coberturaRadar.totalClientes} ({pctArmas}%)</strong> •
+                    Armas sem GT: <strong className="text-amber-300">{coberturaRadar.armasSemGt}</strong>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFilaAlimentacaoAberta((prev) => !prev)}
+                className="btn-ghost py-1.5 px-3 text-xs border border-brand-blue/30 text-brand-blue-light hover:bg-brand-blue/10 flex items-center gap-1.5 w-fit"
+              >
+                <span>
+                  {filaAlimentacaoAberta
+                    ? 'Fechar Fila de Alimentação'
+                    : `Fila p/ Equipe Alimentar (${pendentesFiltrados.length})`}
+                </span>
+                {filaAlimentacaoAberta ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+              </button>
+            </div>
+
+            {/* Barra de cobertura visual */}
+            <div className="w-full h-2 bg-brand-dark-4 rounded-full overflow-hidden border border-brand-dark-5">
+              <div
+                className="h-full bg-gradient-to-r from-brand-blue to-emerald-400 transition-all"
+                style={{ width: `${Math.max(4, Math.round((pctCr + pctArmas) / 2))}%` }}
+              />
+            </div>
+
+            {filaAlimentacaoAberta && (
+              <div className="p-3 rounded-xl bg-brand-dark-4/70 border border-brand-dark-5 space-y-3">
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'todos', label: 'Todos Pendentes' },
+                        { id: 'sem_cr', label: 'Sem Venc. CR' },
+                        { id: 'sem_armas', label: 'Sem Armas/CRAF' },
+                        { id: 'sem_gt', label: 'Armas sem GT' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFiltroPendenciaRadar(f.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-colors ${
+                          filtroPendenciaRadar === f.id
+                            ? 'bg-brand-blue text-white'
+                            : 'bg-brand-dark-3 text-gray-400 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative sm:w-56">
+                    <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <input
+                      type="text"
+                      value={buscaPendenciaRadar}
+                      onChange={(e) => setBuscaPendenciaRadar(e.target.value)}
+                      placeholder="Buscar cliente..."
+                      className="input pl-7 py-1 text-xs w-full"
+                    />
+                  </div>
+                </div>
+
+                {pendentesFiltrados.length === 0 ? (
+                  <p className="text-xs text-emerald-400 text-center py-4 font-bold">
+                    ✓ Todos os clientes deste filtro estão com o Radar alimentado!
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                    {pendentesFiltrados.slice(0, 40).map((cli) => (
+                      <button
+                        key={cli.id}
+                        type="button"
+                        onClick={() => navigate(`/clientes/${cli.id}`, { state: { aba: 'documentos' } })}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-brand-dark-3 border border-brand-dark-5 hover:border-brand-blue/40 text-left transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">{cli.nome}</p>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {cli.faltaCr && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30 font-bold">
+                                Falta CR
+                              </span>
+                            )}
+                            {cli.faltaArmas && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">
+                                Sem Armas
+                              </span>
+                            )}
+                            {cli.armasSemGt > 0 && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">
+                                {cli.armasSemGt} arma(s) s/ GT
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold text-brand-blue-light shrink-0 flex items-center gap-0.5">
+                          Alimentar <ChevronRight size={12} />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

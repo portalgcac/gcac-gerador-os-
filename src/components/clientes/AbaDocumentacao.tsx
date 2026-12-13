@@ -14,6 +14,7 @@ import { fileToBase64, visualizarDocumentoBase64 } from '../../utils/fileUtils';
 import { useAuth } from '../../context/AuthContext';
 import { buscarAcervoVinculado } from '../../services/vinculosService';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
+import { ModalImportarLoteRadar } from './ModalImportarLoteRadar';
 import { normalizarTipoArma } from '../../data/catalogoArmas';
 
 export type TipoFiltroAcervo = 'todos' | 'tiro' | 'caca' | 'colecao';
@@ -82,6 +83,7 @@ export function AbaDocumentacao({ cliente, armaIdInicial, cacEmpresaId, podeEdit
   const [gtsPorArma, setGtsPorArma] = useState<Record<string, GuiaTrafego[]>>({});
   const [carregando, setCarregando] = useState(true);
   const [expandirArma, setExpandirArma] = useState<string | null>(armaIdInicial || null);
+  const [modalLoteRadarAberto, setModalLoteRadarAberto] = useState(false);
   const [alertasCriticos, setAlertasCriticos] = useState(0);
   const [alertasItens, setAlertasItens] = useState<{ id: string; tipo: string; nome: string; data: string }[]>([]);
 
@@ -492,7 +494,17 @@ export function AbaDocumentacao({ cliente, armaIdInicial, cacEmpresaId, podeEdit
           <h4 className="text-sm font-bold text-white">Exportação de Acervo</h4>
           <p className="text-[10px] text-gray-400">Gere relatórios impressos ou planilhas dos dados consolidados de armas, guias e manejos.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {podeEditar && (
+            <button
+              type="button"
+              onClick={() => setModalLoteRadarAberto(true)}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all border border-purple-500/40 bg-gradient-to-r from-purple-600/20 to-emerald-600/20 text-emerald-300 hover:from-purple-600/30 hover:to-emerald-600/30"
+              title="Arraste ou selecione vários PDFs do cliente (CR, CRAF, GT e Manejo) para alimentar o Radar de Vencimentos de uma só vez"
+            >
+              <Upload size={14} /> Alimentar Radar em Lote (PDFs)
+            </button>
+          )}
           <button
             onClick={() => {
               carregadoUmaVez.current = false;
@@ -1070,6 +1082,18 @@ export function AbaDocumentacao({ cliente, armaIdInicial, cacEmpresaId, podeEdit
           }}
         />
       )}
+
+      <ModalImportarLoteRadar
+        aberto={modalLoteRadarAberto}
+        onFechar={() => setModalLoteRadarAberto(false)}
+        cliente={cliente}
+        armasExistentes={armas}
+        cacEmpresaId={cacEmpresaId}
+        onConcluido={async () => {
+          carregadoUmaVez.current = false;
+          await carregarDados();
+        }}
+      />
     </div>
   );
 }
