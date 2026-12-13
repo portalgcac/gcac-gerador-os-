@@ -19,6 +19,8 @@ import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroe
 import { 
   verificarConexaoEvolution, 
   obterQrCodeEvolution,
+  consultarWebhookEvolution,
+  configurarWebhookEvolution,
   buscarConversasEvolution, 
   buscarMensagensChatEvolution, 
   enviarMensagemEvolution, 
@@ -103,6 +105,13 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [qrCodeBase64, setQrCodeBase64] = useState<string | null>(null);
   const [pairingCodeEvolution, setPairingCodeEvolution] = useState<string | null>(null);
   const [erroQrCode, setErroQrCode] = useState<string | null>(null);
+
+  // Estado do Webhook 24/7 na Nuvem (Supabase Edge Function)
+  const supabaseUrlBase = (import.meta.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+  const urlWebhookSupabase = supabaseUrlBase ? `${supabaseUrlBase}/functions/v1/whatsapp-webhook` : '';
+  const [webhookStatus, setWebhookStatus] = useState<{ ativo: boolean; url?: string; sincronizado?: boolean }>({ ativo: false });
+  const [configurandoWebhook, setConfigurandoWebhook] = useState(false);
+  const [feedbackWebhook, setFeedbackWebhook] = useState<{ ok: boolean; msg: string } | null>(null);
 
   // Importação de conversas reais do WhatsApp no Modal Extrator
   const [filtroExtratorWhatsApp, setFiltroExtratorWhatsApp] = useState<'todos' | 'profissionais' | 'clientes'>('todos');
@@ -718,9 +727,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   };
 
   // Auto-Responder Engine em background quando o modo é automático ou fora de expediente
+  // (Desativado automaticamente se o Webhook 24/7 na nuvem já estiver sincronizado, evitando respostas duplicadas)
   useEffect(() => {
     const modo = configuracao?.modoOperacao;
     if (modo !== 'automatico' && modo !== 'fora_expediente') return;
+    if (webhookStatus.ativo && webhookStatus.sincronizado) return;
 
     const interval = setInterval(async () => {
       const apiUrl = configuracao?.whatsappApiUrl?.trim();
@@ -1107,6 +1118,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     try {
       const res = await verificarConexaoEvolution(apiUrl, apiKey, instancia);
       setStatusEvolution({ conectado: res.conectado, state: res.state });
+      const wh = await consultarWebhookEvolution(apiUrl, apiKey, instancia);
+      if (wh.ok) {
+        setWebhookStatus({
+          ativo: wh.ativo,
+          url: wh.url,
+          sincronizado: Boolean(wh.ativo && urlWebhookSupabase && wh.url === urlWebhookSupabase)
+        });
+      }
       if (res.conectado) {
         setQrCodeBase64(null);
         setPairingCodeEvolution(null);
@@ -1117,6 +1136,49 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       setStatusEvolution({ conectado: false, state: 'error' });
     } finally {
       setTestandoEvolution(false);
+    }
+  };
+
+  const handleSincronizarWebhook247 = async (ativar: boolean) => {
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia || !urlWebhookSupabase) {
+      setFeedbackWebhook({ ok: false, msg: 'Verifique a conexão do WhatsApp e o VITE_SUPABASE_URL.' });
+      return;
+    }
+
+    setConfigurandoWebhook(true);
+    setFeedbackWebhook(null);
+    try {
+      // Primeiro garante que a configuração atual (chave Gemini, modo, etc.) está salva no Supabase
+      if (chaveGemini.trim() && chaveGemini.trim() !== (configuracao?.geminiApiKey || '').trim()) {
+        await salvarConfiguracao({
+          geminiApiKey: chaveGemini.trim(),
+          modeloGemini: modeloSelecionado
+        });
+      }
+
+      const res = await configurarWebhookEvolution(apiUrl, apiKey, instancia, urlWebhookSupabase, ativar);
+      if (res.ok) {
+        setWebhookStatus({
+          ativo: ativar,
+          url: ativar ? urlWebhookSupabase : '',
+          sincronizado: ativar
+        });
+        setFeedbackWebhook({
+          ok: true,
+          msg: ativar
+            ? 'Webhook 24/7 sincronizado na Evolution API! Lembre-se de garantir que a função whatsapp-webhook já foi publicada no Supabase.'
+            : 'Webhook 24/7 desativado na Evolution API.'
+        });
+      } else {
+        setFeedbackWebhook({ ok: false, msg: res.error || 'Falha ao configurar webhook na Evolution API.' });
+      }
+    } catch (err: any) {
+      setFeedbackWebhook({ ok: false, msg: err?.message || 'Erro ao sincronizar webhook.' });
+    } finally {
+      setConfigurandoWebhook(false);
     }
   };
 
@@ -3686,6 +3748,68 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                     <Smartphone size={14} />
                     <span>Ver Conversas ao Vivo & O.S.</span>
                   </button>
+                </div>
+
+                {/* Bloco 2B: Motor 24/7 na Nuvem (Webhook Supabase) */}
+                <div className="p-4 rounded-xl bg-brand-dark-4 border border-brand-dark-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <ShieldCheck size={15} className={webhookStatus.sincronizado ? 'text-emerald-400' : 'text-brand-blue'} />
+                        Automação 24/7 na Nuvem (Webhook Supabase)
+                      </h4>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Mantém o atendimento (Copiloto, Fora de Expediente ou Automático) funcionando <strong>mesmo com o navegador ou PC fechados</strong>, consultando sua Tabela de Preços e Laudos em tempo real.
+                      </p>
+                    </div>
+                    <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border shrink-0 w-fit ${
+                      webhookStatus.sincronizado
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        : 'bg-gray-500/10 text-gray-400 border-gray-500/20'
+                    }`}>
+                      {webhookStatus.sincronizado ? '☁️ Ativo 24/7' : 'Desativado na Nuvem'}
+                    </span>
+                  </div>
+
+                  {urlWebhookSupabase && (
+                    <div className="text-[11px] font-mono bg-brand-dark-3 px-3 py-2 rounded-lg border border-brand-dark-5 text-gray-300 break-all">
+                      Endpoint: <span className="text-brand-blue-light">{urlWebhookSupabase}</span>
+                    </div>
+                  )}
+
+                  {feedbackWebhook && (
+                    <div className={`p-2.5 rounded-lg border text-xs flex items-center gap-2 ${
+                      feedbackWebhook.ok
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                        : 'bg-red-500/10 border-red-500/30 text-red-300'
+                    }`}>
+                      {feedbackWebhook.ok ? <CheckCircle2 size={14} className="shrink-0" /> : <AlertCircle size={14} className="shrink-0" />}
+                      <span>{feedbackWebhook.msg}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={configurandoWebhook || !urlWebhookSupabase}
+                      onClick={() => handleSincronizarWebhook247(true)}
+                      className="btn-primary py-1.5 px-3.5 text-xs flex items-center gap-1.5 bg-gradient-to-r from-brand-blue to-purple-600"
+                    >
+                      {configurandoWebhook ? <RefreshCw size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                      <span>{webhookStatus.sincronizado ? 'Re-sincronizar Webhook 24/7' : 'Ativar Webhook 24/7 na Evolution API'}</span>
+                    </button>
+
+                    {webhookStatus.ativo && (
+                      <button
+                        type="button"
+                        disabled={configurandoWebhook}
+                        onClick={() => handleSincronizarWebhook247(false)}
+                        className="btn-ghost py-1.5 px-3 text-xs border border-red-500/30 text-red-300 hover:bg-red-500/10"
+                      >
+                        Desativar Webhook
+                      </button>
+                    )}
+                  </div>
                 </div>
               </>
             ) : (

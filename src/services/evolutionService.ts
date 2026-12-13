@@ -112,6 +112,108 @@ export async function obterQrCodeEvolution(
   }
 }
 
+export interface WebhookEvolutionStatus {
+  ok: boolean;
+  ativo: boolean;
+  url?: string;
+  events?: string[];
+  error?: string;
+}
+
+export async function consultarWebhookEvolution(
+  apiUrl: string,
+  apiKey: string,
+  instancia: string
+): Promise<WebhookEvolutionStatus> {
+  try {
+    const cleanUrl = apiUrl.replace(/\/$/, '');
+    const res = await fetch(`${cleanUrl}/webhook/find/${instancia}`, {
+      method: 'GET',
+      headers: {
+        apikey: apiKey.trim(),
+        'Content-Type': 'application/json'
+      }
+    });
+    if (!res.ok) {
+      return { ok: false, ativo: false, error: `HTTP ${res.status}` };
+    }
+    const data = await res.json().catch(() => ({}));
+    const wh = data?.webhook || data || {};
+    const url = wh?.url || '';
+    const enabled = Boolean(wh?.enabled);
+    const events: string[] = Array.isArray(wh?.events) ? wh.events : [];
+    return {
+      ok: true,
+      ativo: enabled && Boolean(url),
+      url,
+      events
+    };
+  } catch (err: any) {
+    return { ok: false, ativo: false, error: err?.message || 'Erro ao consultar webhook.' };
+  }
+}
+
+export async function configurarWebhookEvolution(
+  apiUrl: string,
+  apiKey: string,
+  instancia: string,
+  webhookUrl: string,
+  ativo: boolean = true
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const cleanUrl = apiUrl.replace(/\/$/, '');
+    // Evolution API v2 aceita { webhook: { enabled, url, webhookByEvents, webhookBase64, events } }
+    const payloadV2 = {
+      webhook: {
+        enabled: ativo,
+        url: webhookUrl,
+        webhookByEvents: false,
+        webhookBase64: false,
+        events: ['MESSAGES_UPSERT']
+      }
+    };
+
+    let res = await fetch(`${cleanUrl}/webhook/set/${instancia}`, {
+      method: 'POST',
+      headers: {
+        apikey: apiKey.trim(),
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payloadV2)
+    });
+
+    // Fallback para versões da Evolution API que esperam campos na raiz
+    if (!res.ok && res.status === 400) {
+      res = await fetch(`${cleanUrl}/webhook/set/${instancia}`, {
+        method: 'POST',
+        headers: {
+          apikey: apiKey.trim(),
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          enabled: ativo,
+          url: webhookUrl,
+          webhook_by_events: false,
+          webhook_base64: false,
+          events: ['MESSAGES_UPSERT']
+        })
+      });
+    }
+
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => null);
+      return {
+        ok: false,
+        error: errJson?.response?.message || errJson?.message || `Erro HTTP ${res.status}`
+      };
+    }
+
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Erro ao configurar webhook.' };
+  }
+}
+
 export async function buscarConversasEvolution(
   apiUrl: string,
   apiKey: string,
