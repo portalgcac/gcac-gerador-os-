@@ -76,6 +76,7 @@ import { PainelAlertasRegulatorios } from '../admin/PainelAlertasRegulatorios';
 
 interface GestaoUsuariosProps {
   abaInicial?: 'empresas' | 'cacs' | 'equipe_interna' | 'faturamento' | 'leads' | 'monitor_cacs' | 'broadcast' | 'site' | 'vinculos' | 'chamados' | 'socios' | 'relatorios' | 'regulatorio';
+  modo?: 'escritorio' | 'portal_saas';
 }
 
 const PROMPTS_RAPIDOS = [
@@ -183,10 +184,15 @@ const parseGeminiResponse = (text: string) => {
   };
 };
 
-export function GestaoUsuarios({ abaInicial }: GestaoUsuariosProps = {}) {
+export function GestaoUsuarios({ abaInicial, modo }: GestaoUsuariosProps = {}) {
   const { usuario, contextoAtivo } = useAuth();
-  // No contexto do Escritório (Despachante), renderiza diretamente a gestão da equipe local do escritório
-  const isMasterAdmin = (usuario?.email === 'gui.gomesassis@gmail.com' || Boolean(usuario?.ehSocioPortal)) && contextoAtivo !== 'escritorio';
+  const podeAdminGlobal = usuario?.email === 'gui.gomesassis@gmail.com' || Boolean(usuario?.ehSocioPortal);
+  // Se modo='escritorio' for passado (ex.: /equipe ou Configurações), trava estritamente na equipe do escritório
+  const isMasterAdmin = modo === 'escritorio'
+    ? false
+    : modo === 'portal_saas'
+      ? podeAdminGlobal
+      : (podeAdminGlobal && contextoAtivo !== 'escritorio');
 
   // Sub-painel ativo para Master Admin / Sócios Portal
   const [subPainelAtivo, setSubPainelAtivo] = useState<'empresas' | 'cacs' | 'equipe_interna' | 'faturamento' | 'leads' | 'monitor_cacs' | 'broadcast' | 'site' | 'vinculos' | 'chamados' | 'socios' | 'relatorios' | 'regulatorio'>(
@@ -762,7 +768,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
         .from('empresas')
         .insert([{
           nome: nomeEmpresa,
-          tipo_conta: lead.tipo_usuario || 'despachante',
+          tipo_conta: isCac ? 'cac_individual' : 'empresa',
           plano: ativacaoPlano,
           recursos_liberados: isCac 
             ? [
@@ -922,13 +928,14 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
 
   useEffect(() => {
     if (usuario) {
+      setUsuarios([]);
       carregarUsuarios();
       if (isMasterAdmin) {
         carregarEmpresas();
         carregarLeads();
       }
     }
-  }, [usuario]);
+  }, [usuario, isMasterAdmin]);
 
   useEffect(() => {
     if (isMasterAdmin && subPainelAtivo === 'leads') {
@@ -1517,7 +1524,18 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   };
 
   // Filtros de dados com base na aba ou empresa ativa
-  const empresasClientes = empresas.filter(e => e.tipo_conta === 'empresa' && e.id !== '00000000-0000-0000-0000-000000000001');
+  const isEmpresaB2B = (e: any) => e.tipo_conta === 'empresa' || e.tipo_conta === 'despachante';
+  const EMPRESA_CASA_ID = '00000000-0000-0000-0000-000000000001';
+  // Lista de gestão B2B inclui a própria GCAC Despachante Bélico como tenant/cliente da plataforma (no topo)
+  const empresasB2BGestao = empresas
+    .filter(e => isEmpresaB2B(e))
+    .sort((a, b) => {
+      if (a.id === EMPRESA_CASA_ID) return -1;
+      if (b.id === EMPRESA_CASA_ID) return 1;
+      return (a.nome || '').localeCompare(b.nome || '');
+    });
+  // Lista comercial (faturamento / MRR) mantém apenas assinantes externos (exclui conta da casa)
+  const empresasClientes = empresas.filter(e => isEmpresaB2B(e) && e.id !== EMPRESA_CASA_ID);
   const cacsClientes = empresas.filter(e => e.tipo_conta === 'cac_individual');
 
   const calcularMRR = () => {
@@ -1972,7 +1990,8 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   const getUsuariosExibidos = () => {
     let baseLista: UsuarioAutorizado[] = [];
     if (!isMasterAdmin) {
-      baseLista = usuarios;
+      // Blindagem estrita: garante que no modo Escritório jamais apareçam usuários de outras empresas ou CACs
+      baseLista = usuarios.filter(u => !usuario?.empresaId || u.empresa_id === usuario.empresaId);
     } else if (empresaGerenciada) {
       baseLista = usuarios.filter(u => u.empresa_id === empresaGerenciada.id);
     } else if (subPainelAtivo === 'cacs') {
@@ -2184,7 +2203,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 <div className="text-center py-8">
                   <div className="w-6 h-6 border-2 border-brand-blue border-t-transparent rounded-full animate-spin mx-auto" />
                 </div>
-              ) : empresasClientes.length === 0 ? (
+              ) : empresasB2BGestao.length === 0 ? (
                 <p className="text-sm text-gray-500 italic py-4">Nenhuma empresa B2B cadastrada.</p>
               ) : (
                 <div className="overflow-x-auto rounded-2xl border border-brand-dark-5">
@@ -2199,13 +2218,15 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-brand-dark-5">
-                       {empresasClientes.map(e => {
+                       {empresasB2BGestao.map(e => {
+                         const ehContaDaCasa = e.id === EMPRESA_CASA_ID;
                          const hoje = new Date();
                          hoje.setHours(0, 0, 0, 0);
                          const dataVenc = e.data_vencimento ? new Date(e.data_vencimento + 'T00:00:00') : null;
-                         const ehExpirado = dataVenc && dataVenc < hoje && !e.is_gratis;
+                         const ehExpirado = dataVenc && dataVenc < hoje && !e.is_gratis && !ehContaDaCasa;
                          
                          const obterPrecoEstilizado = () => {
+                           if (ehContaDaCasa) return 'Conta Interna';
                            if (e.is_gratis) return 'Isento';
                            if (e.valor_assinatura_personalizado != null) return `R$ ${parseFloat(e.valor_assinatura_personalizado).toFixed(2)}`;
                            if (e.plano === '.22LR') return 'R$ 30,00';
@@ -2215,19 +2236,26 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                          };
                          
                          const obterFrequenciaLabel = () => {
+                           if (ehContaDaCasa) return 'Escritório Matriz';
                            if (e.frequencia_pagamento === 'semestral') return 'Semestral';
                            if (e.frequencia_pagamento === 'anual') return 'Anual';
                            return 'Mensal';
                          };
 
                          return (
-                           <tr key={e.id} className="bg-brand-dark-4/40 hover:bg-brand-dark-4 transition-colors">
+                           <tr key={e.id} className={`transition-colors ${ehContaDaCasa ? 'bg-emerald-500/5 hover:bg-emerald-500/10' : 'bg-brand-dark-4/40 hover:bg-brand-dark-4'}`}>
                              <td className="px-3 py-3">
-                               <div className="flex items-center gap-1.5">
-                                 <p className="font-bold text-white text-sm truncate max-w-[150px]" title={e.nome}>{e.nome}</p>
-                                 <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                                   B2B
-                                 </span>
+                               <div className="flex items-center gap-1.5 flex-wrap">
+                                 <p className="font-bold text-white text-sm truncate max-w-[180px]" title={e.nome}>{e.nome}</p>
+                                 {ehContaDaCasa ? (
+                                   <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                     Cliente Interno • Casa
+                                   </span>
+                                 ) : (
+                                   <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                                     B2B
+                                   </span>
+                                 )}
                                </div>
                                <p className="text-[10px] text-gray-500 font-mono mt-0.5 select-all truncate max-w-[120px]" title={e.id}>{e.id.substring(0, 8)}...</p>
                              </td>
@@ -2299,13 +2327,15 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                                  >
                                    <Edit2 size={14} />
                                  </button>
-                                 <button 
-                                   onClick={() => setConfirmandoDeleteEmpresa({ id: e.id, nome: e.nome })}
-                                   className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-brand-dark-3 rounded-xl transition-all"
-                                   title="Excluir Empresa"
-                                 >
-                                   <Trash2 size={14} />
-                                 </button>
+                                 {!ehContaDaCasa && (
+                                   <button 
+                                     onClick={() => setConfirmandoDeleteEmpresa({ id: e.id, nome: e.nome })}
+                                     className="p-1.5 text-gray-400 hover:text-red-400 hover:bg-brand-dark-3 rounded-xl transition-all"
+                                     title="Excluir Empresa"
+                                   >
+                                     <Trash2 size={14} />
+                                   </button>
+                                 )}
                                </div>
                              </td>
                            </tr>
@@ -4191,9 +4221,9 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                     onChange={e => setFormData({ ...formData, empresa_id: e.target.value })}
                     className="input w-full text-sm"
                   >
-                    {empresas.map(emp => (
+                    {empresasB2BGestao.map(emp => (
                       <option key={emp.id} value={emp.id} className="bg-brand-dark-2 text-white text-xs">
-                        {emp.nome}
+                        {emp.nome}{emp.id === EMPRESA_CASA_ID ? ' (Cliente Interno • Casa)' : ''}
                       </option>
                     ))}
                   </select>

@@ -1768,7 +1768,7 @@ export function Configuracoes() {
           </div>
           {usuariosExpandido && (
             <div className="animate-slide-down pt-2 border-t border-brand-dark-5">
-              <GestaoUsuarios />
+              <GestaoUsuarios modo="escritorio" />
             </div>
           )}
         </div>

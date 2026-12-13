@@ -375,7 +375,7 @@ export default function App() {
                                         </p>
                                       </div>
                                     </div>
-                                    <GestaoUsuarios />
+                                    <GestaoUsuarios modo="escritorio" />
                                   </div>
                                 </RotaProtegida>
                               } />
