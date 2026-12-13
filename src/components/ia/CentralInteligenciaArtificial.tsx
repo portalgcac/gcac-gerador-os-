@@ -1666,9 +1666,19 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             {chaveGemini ? 'Gemini Conectado' : 'Chave Pendente'}
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 flex items-center gap-2 text-xs font-bold text-emerald-400">
-            <span className="w-2 h-2 rounded-full bg-emerald-400" />
-            WhatsApp Conectado (Railway)
+          <div className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 text-xs font-bold ${
+            whatsappConfigurado && statusEvolution?.conectado
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+              : 'border-amber-500/30 bg-amber-500/10 text-amber-400'
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${
+              whatsappConfigurado && statusEvolution?.conectado ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+            }`} />
+            {whatsappConfigurado && statusEvolution?.conectado
+              ? 'WhatsApp Conectado'
+              : whatsappConfigurado
+                ? 'WhatsApp Desconectado'
+                : 'WhatsApp Pendente'}
           </div>
 
           <div className="flex items-center gap-1.5 bg-brand-dark-3 border border-brand-dark-5 rounded-xl px-2.5 py-1.5 text-xs shadow-sm">
@@ -1698,10 +1708,11 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       <div className="flex gap-2 border-b border-brand-dark-5 pb-px overflow-x-auto">
         {[
           { id: 'whatsapp_live', label: `💬 Chat WhatsApp (${chatsWhatsApp.length > 0 ? chatsWhatsApp.length : '400+'})`, icon: Smartphone },
-          { id: 'menu_ura', label: `📋 Menu & URA em Cascata (${opcoesMenu.length} Opções)`, icon: ListOrdered },
-          { id: 'atendentes', label: `👥 Equipe de Atendentes (${listaAtendentes.length})`, icon: Users },
-          { id: 'base_conhecimento', label: `🧠 Conhecimento & Regras IA (${listaConhecimentos.length})`, icon: BookOpen },
-          { id: 'conexoes', label: '⚙️ Conexões & Status', icon: Settings2 },
+          { id: 'padroes', label: `✨ Aprender Padrões (${padroes.length})`, icon: Wand2 },
+          { id: 'menu_ura', label: `📋 Menu & URA (${opcoesMenu.length})`, icon: ListOrdered },
+          { id: 'atendentes', label: `👥 Atendentes (${listaAtendentes.length})`, icon: Users },
+          { id: 'base_conhecimento', label: `🧠 Conhecimento (${listaConhecimentos.length})`, icon: BookOpen },
+          { id: 'conexoes', label: '⚙️ Conexões', icon: Settings2 },
         ].map(tab => {
           const Icon = tab.icon;
           const ativo = abaAtiva === tab.id;
@@ -1738,7 +1749,18 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAbaAtiva('padroes');
+                  setModalExtratorAberto(true);
+                }}
+                className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 bg-gradient-to-r from-purple-600 to-brand-blue"
+              >
+                <Wand2 size={13} />
+                <span>Aprender Padrões do WhatsApp</span>
+              </button>
               <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
                 <CheckCircle2 size={12} />
                 IBAMA & SIMAF 100% Integrados
@@ -3096,10 +3118,10 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               <button
                 type="button"
                 onClick={() => setModalExtratorAberto(true)}
-                className="btn-ghost py-2 px-3 text-xs flex items-center gap-1.5 border border-brand-dark-5 text-gray-300 hover:text-white"
+                className="btn-primary py-2 px-3 text-xs flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 shadow-md"
               >
-                <Copy size={14} />
-                <span>Colar Texto de Chat</span>
+                <Wand2 size={14} />
+                <span>Puxar Conversas (Clientes / Instrutores)</span>
               </button>
 
               <button
