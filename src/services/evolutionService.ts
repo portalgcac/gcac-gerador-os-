@@ -119,19 +119,44 @@ export async function buscarConversasEvolution(
 ): Promise<WhatsAppChat[]> {
   try {
     const cleanUrl = apiUrl.replace(/\/$/, '');
-    const res = await fetch(`${cleanUrl}/chat/findChats/${instancia}`, {
-      method: 'POST',
-      headers: {
-        apikey: apiKey.trim(),
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({})
-    });
-    if (!res.ok) return [];
-    const chatsRaw = await res.json();
+    const headers = {
+      apikey: apiKey.trim(),
+      'Content-Type': 'application/json'
+    };
+
+    const [resChats, resContacts] = await Promise.all([
+      fetch(`${cleanUrl}/chat/findChats/${instancia}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({})
+      }),
+      fetch(`${cleanUrl}/chat/findContacts/${instancia}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({})
+      }).catch(() => null)
+    ]);
+
+    if (!resChats.ok) return [];
+    const chatsRaw = await resChats.json();
     if (!Array.isArray(chatsRaw)) return [];
 
-    return chatsRaw.map((c: any) => {
+    // Mapa de nomes reais vindos da lista de contatos da Evolution API (resolve pushName vazio ou "Você")
+    const mapaNomesContatos = new Map<string, string>();
+    if (resContacts && resContacts.ok) {
+      const contactsRaw = await resContacts.json().catch(() => []);
+      if (Array.isArray(contactsRaw)) {
+        for (const ct of contactsRaw) {
+          const jid = ct?.remoteJid || ct?.id;
+          const nome = (ct?.pushName || ct?.name || ct?.verifiedName || '').trim();
+          if (jid && nome && nome.toLowerCase() !== 'você' && nome.toLowerCase() !== 'voce') {
+            mapaNomesContatos.set(jid, nome);
+          }
+        }
+      }
+    }
+
+    const chatsFormatados: WhatsAppChat[] = chatsRaw.map((c: any) => {
       const msgObj = c.lastMessage?.message;
       let texto = '';
       if (typeof msgObj?.conversation === 'string') {
@@ -146,9 +171,18 @@ export async function buscarConversasEvolution(
         texto = `📄 Documento: ${msgObj.documentMessage.fileName || 'Arquivo'}`;
       }
 
+      const rawPush = (c.pushName || '').trim();
+      const rawLastPush = !c.lastMessage?.key?.fromMe ? (c.lastMessage?.pushName || '').trim() : '';
+      const nomeContato = mapaNomesContatos.get(c.remoteJid) || '';
+      const pushValido =
+        (rawPush && rawPush.toLowerCase() !== 'você' && rawPush.toLowerCase() !== 'voce' ? rawPush : '') ||
+        nomeContato ||
+        (rawLastPush && rawLastPush.toLowerCase() !== 'você' && rawLastPush.toLowerCase() !== 'voce' ? rawLastPush : '') ||
+        rawPush;
+
       return {
         remoteJid: c.remoteJid,
-        pushName: c.pushName || c.lastMessage?.pushName || '',
+        pushName: pushValido,
         profilePicUrl: c.profilePicUrl || '',
         unreadCount: c.unreadCount || 0,
         updatedAt: c.updatedAt,
@@ -160,6 +194,15 @@ export async function buscarConversasEvolution(
         }
       };
     });
+
+    // Ordenar sempre pelas conversas mais recentes primeiro
+    chatsFormatados.sort((a, b) => {
+      const tsA = Number(a.lastMessage?.timestamp || 0) || (a.updatedAt ? new Date(a.updatedAt).getTime() / 1000 : 0);
+      const tsB = Number(b.lastMessage?.timestamp || 0) || (b.updatedAt ? new Date(b.updatedAt).getTime() / 1000 : 0);
+      return tsB - tsA;
+    });
+
+    return chatsFormatados;
   } catch (err) {
     console.error('Erro ao buscar conversas da Evolution API:', err);
     return [];

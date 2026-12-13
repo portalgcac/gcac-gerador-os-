@@ -104,6 +104,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
   // Importação de conversas reais do WhatsApp no Modal Extrator
   const [filtroExtratorWhatsApp, setFiltroExtratorWhatsApp] = useState<'todos' | 'profissionais' | 'clientes'>('todos');
+  const [buscaExtratorWhatsApp, setBuscaExtratorWhatsApp] = useState('');
   const [chatsSelecionadosExtrator, setChatsSelecionadosExtrator] = useState<string[]>([]);
   const [importandoChatsExtrator, setImportandoChatsExtrator] = useState(false);
 
@@ -1183,16 +1184,30 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       .replace(/\s+/g, ' ')
       .trim();
 
+  const obterNomeExibicaoChat = (chat: WhatsAppChat): string => {
+    const cli = identificarClienteEOS(chat.remoteJid, clientes, ordens).clienteEncontrado;
+    if (cli?.nome) return cli.nome;
+    const push = (chat.pushName || '').trim();
+    if (push && push.toLowerCase() !== 'você' && push.toLowerCase() !== 'voce') return push;
+    return chat.remoteJid.replace(/@.*/, '');
+  };
+
   const chatPertenceAProfissional = (chat: WhatsAppChat): { match: boolean; tipo?: 'Tiro' | 'Psicológico'; nomeProf?: string } => {
-    const pushNorm = normalizarNomeComparacao(chat.pushName || '');
+    const pushNorm = normalizarNomeComparacao(obterNomeExibicaoChat(chat));
     if (!pushNorm || pushNorm.length < 3) return { match: false };
+    const stopWords = new Set(['dr', 'dra', 'doutor', 'doutora', 'psicologo', 'psicologa', 'psi', 'instrutor', 'instrutora', 'prof', 'iat', 'tiro', 'clube', 'de', 'da', 'do', 'dos', 'das']);
+    const tokensChat = pushNorm.split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stopWords.has(t));
+
     const ativos = (profissionais || []).filter(p => p.ativo !== false && p.nome);
     for (const p of ativos) {
       const profNorm = normalizarNomeComparacao(p.nome);
-      const primeiroNomeProf = profNorm.split(' ')[0];
+      const tokensProf = profNorm.split(/[^a-z0-9]+/).filter(t => t.length >= 3 && !stopWords.has(t));
+      const primeiroTokenProf = tokensProf[0] || '';
+
       if (
         (profNorm.length >= 3 && (pushNorm.includes(profNorm) || profNorm.includes(pushNorm))) ||
-        (primeiroNomeProf.length >= 4 && pushNorm.split(' ').includes(primeiroNomeProf))
+        (primeiroTokenProf.length >= 4 && tokensChat.includes(primeiroTokenProf)) ||
+        (tokensProf.length >= 2 && tokensProf.filter(t => tokensChat.includes(t)).length >= 2)
       ) {
         return { match: true, tipo: p.tipo, nomeProf: p.nome };
       }
@@ -3626,7 +3641,19 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                         </button>
                       </div>
 
+                      <div className="relative">
+                        <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-500" />
+                        <input
+                          type="text"
+                          value={buscaExtratorWhatsApp}
+                          onChange={e => setBuscaExtratorWhatsApp(e.target.value)}
+                          placeholder="Buscar conversa por nome, psicólogo, instrutor ou telefone..."
+                          className="input pl-8 py-1.5 text-xs w-full"
+                        />
+                      </div>
+
                       {(() => {
+                        const termo = normalizarNomeComparacao(buscaExtratorWhatsApp);
                         const filtrados = chatsWhatsApp
                           .filter(c => !c.remoteJid.includes('@g.us'))
                           .filter(c => {
@@ -3638,22 +3665,51 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                             }
                             return true;
                           })
-                          .slice(0, 20);
+                          .filter(c => {
+                            if (!termo) return true;
+                            const nomeExib = normalizarNomeComparacao(obterNomeExibicaoChat(c));
+                            const jidLimpo = c.remoteJid.replace(/@.*/, '');
+                            return nomeExib.includes(termo) || jidLimpo.includes(termo);
+                          });
 
                         if (filtrados.length === 0) {
                           return (
                             <p className="text-[11px] text-gray-500 italic py-2">
-                              Nenhuma conversa encontrada nesse filtro. Clique em "Carregar Conversas" ou troque para "Todas as Conversas".
+                              Nenhuma conversa encontrada nesse filtro. Tente buscar pelo nome acima ou troque para "Todas as Conversas".
                             </p>
                           );
                         }
 
                         return (
                           <div className="space-y-2">
-                            <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                            <div className="flex items-center justify-between text-[11px] text-gray-400">
+                              <span>Exibindo <strong>{filtrados.length}</strong> conversa(s) do WhatsApp</span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setChatsSelecionadosExtrator(filtrados.slice(0, 15).map(c => c.remoteJid))}
+                                  className="text-brand-blue-light hover:underline font-bold"
+                                  title="Seleciona as 15 conversas mais recentes desta lista"
+                                >
+                                  Selecionar 15 recentes
+                                </button>
+                                {chatsSelecionadosExtrator.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setChatsSelecionadosExtrator([])}
+                                    className="text-gray-400 hover:text-white"
+                                  >
+                                    Limpar
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
                               {filtrados.map(c => {
                                 const selecionado = chatsSelecionadosExtrator.includes(c.remoteJid);
                                 const prof = chatPertenceAProfissional(c);
+                                const nomeExibicao = obterNomeExibicaoChat(c);
                                 return (
                                   <button
                                     key={c.remoteJid}
@@ -3671,8 +3727,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                                         : 'bg-brand-dark-3 border-brand-dark-5 text-gray-300 hover:border-gray-600'
                                     }`}
                                   >
-                                    <span className="truncate font-medium">
-                                      {c.pushName || c.remoteJid.replace(/@.*/, '')}
+                                    <span className="truncate font-medium" title={nomeExibicao}>
+                                      {nomeExibicao}
                                     </span>
                                     {prof.match && (
                                       <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 shrink-0 uppercase font-bold">
