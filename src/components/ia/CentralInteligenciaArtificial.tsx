@@ -1,5 +1,5 @@
 // src/components/ia/CentralInteligenciaArtificial.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { 
   Bot, Sparkles, MessageSquare, Settings2, ShieldCheck, Check, 
@@ -107,6 +107,9 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const [buscaExtratorWhatsApp, setBuscaExtratorWhatsApp] = useState('');
   const [chatsSelecionadosExtrator, setChatsSelecionadosExtrator] = useState<string[]>([]);
   const [importandoChatsExtrator, setImportandoChatsExtrator] = useState(false);
+  const [progressoImportacaoExtrator, setProgressoImportacaoExtrator] = useState<{ atual: number; total: number } | null>(null);
+  const [progressoAnaliseIA, setProgressoAnaliseIA] = useState<{ atual: number; total: number } | null>(null);
+  const cancelarImportacaoRef = useRef(false);
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
@@ -1229,23 +1232,51 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     }
 
     setImportandoChatsExtrator(true);
+    cancelarImportacaoRef.current = false;
+    const total = chatsSelecionadosExtrator.length;
+    setProgressoImportacaoExtrator({ atual: 0, total });
+
     try {
       const blocos: string[] = [];
-      for (const jid of chatsSelecionadosExtrator) {
-        const chatInfo = chatsWhatsApp.find(c => c.remoteJid === jid);
-        const profMatch = chatInfo ? chatPertenceAProfissional(chatInfo) : { match: false };
-        const rotuloContato = profMatch.match
-          ? `${profMatch.nomeProf} (${profMatch.tipo === 'Psicológico' ? 'Psicólogo' : 'Instrutor de Tiro'})`
-          : (chatInfo?.pushName || jid.replace(/@.*/, ''));
+      const limiteMsgsPorChat = total > 40 ? 10 : 25;
+      const tamanhoLote = 5;
+      let processados = 0;
 
-        const msgs = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, jid, 25);
-        const linhas = msgs
-          .filter(m => m.texto && !m.texto.startsWith('📷') && !m.texto.startsWith('🎤'))
-          .map(m => `${m.fromMe ? responsavelAtual : rotuloContato}: ${m.texto}`);
+      for (let i = 0; i < total; i += tamanhoLote) {
+        if (cancelarImportacaoRef.current) break;
+        const lote = chatsSelecionadosExtrator.slice(i, i + tamanhoLote);
 
-        if (linhas.length > 0) {
-          blocos.push(`=== CONVERSA COM ${rotuloContato.toUpperCase()} ===\n${linhas.join('\n')}`);
+        const resultadosLote = await Promise.all(
+          lote.map(async jid => {
+            try {
+              const chatInfo = chatsWhatsApp.find(c => c.remoteJid === jid);
+              const profMatch = chatInfo ? chatPertenceAProfissional(chatInfo) : { match: false };
+              const nomeBase = chatInfo ? obterNomeExibicaoChat(chatInfo) : jid.replace(/@.*/, '');
+              const rotuloContato = profMatch.match
+                ? `${profMatch.nomeProf} (${profMatch.tipo === 'Psicológico' ? 'Psicólogo' : 'Instrutor de Tiro'})`
+                : nomeBase;
+
+              const msgs = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, jid, limiteMsgsPorChat);
+              const linhas = msgs
+                .filter(m => m.texto && !m.texto.startsWith('📷') && !m.texto.startsWith('🎤'))
+                .map(m => `${m.fromMe ? responsavelAtual : rotuloContato}: ${m.texto}`);
+
+              if (linhas.length > 0) {
+                return `=== CONVERSA COM ${rotuloContato.toUpperCase()} ===\n${linhas.join('\n')}`;
+              }
+              return null;
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        for (const bloco of resultadosLote) {
+          if (bloco) blocos.push(bloco);
         }
+
+        processados = Math.min(total, i + lote.length);
+        setProgressoImportacaoExtrator({ atual: processados, total });
       }
 
       if (blocos.length === 0) {
@@ -1257,6 +1288,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       alert(`Erro ao importar conversas: ${err?.message || 'Falha de comunicação'}`);
     } finally {
       setImportandoChatsExtrator(false);
+      setProgressoImportacaoExtrator(null);
     }
   };
 
@@ -1512,10 +1544,45 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     }
 
     setAnalisandoConversa(true);
+    setProgressoAnaliseIA(null);
     try {
-      const detectados = await analisarConversaParaPadroes(apiKey, textoConversaReal, modeloSelecionado);
-      setPadroesDetectados(detectados);
-      if (detectados.length === 0) {
+      // Se o texto importado for muito grande (várias conversas), divide automaticamente em lotes seguros para o Gemini
+      const MAX_CHARS_LOTE = 25000;
+      const blocosConversa = textoConversaReal.split(/\n\n(?==== CONVERSA COM )/);
+      const lotesTexto: string[] = [];
+      let loteAtual = '';
+
+      for (const bloco of blocosConversa) {
+        if (loteAtual && (loteAtual.length + bloco.length + 2) > MAX_CHARS_LOTE) {
+          lotesTexto.push(loteAtual);
+          loteAtual = bloco.slice(0, MAX_CHARS_LOTE);
+        } else {
+          loteAtual = loteAtual ? `${loteAtual}\n\n${bloco}` : bloco.slice(0, MAX_CHARS_LOTE);
+        }
+      }
+      if (loteAtual) lotesTexto.push(loteAtual);
+
+      // Limita a no máximo 10 lotes por rodada para proteger a cota gratuita do Gemini
+      const lotesExecucao = lotesTexto.slice(0, 10);
+      setProgressoAnaliseIA({ atual: 0, total: lotesExecucao.length });
+
+      const acumulados: PadraoDetectadoIA[] = [];
+      const chavesVistas = new Set<string>();
+
+      for (let i = 0; i < lotesExecucao.length; i++) {
+        setProgressoAnaliseIA({ atual: i + 1, total: lotesExecucao.length });
+        const detectadosLote = await analisarConversaParaPadroes(apiKey, lotesExecucao[i], modeloSelecionado);
+        for (const item of detectadosLote) {
+          const chave = normalizarNomeComparacao(item.perguntaGatilho || '').slice(0, 60);
+          if (chave && !chavesVistas.has(chave)) {
+            chavesVistas.add(chave);
+            acumulados.push(item);
+          }
+        }
+      }
+
+      setPadroesDetectados(acumulados);
+      if (acumulados.length === 0) {
         alert('Nenhum padrão evidente encontrado. Tente colar um trecho maior da conversa.');
       }
     } catch (err: any) {
@@ -1523,6 +1590,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       alert(`Erro na análise: ${err?.message || 'Falha ao processar texto'}`);
     } finally {
       setAnalisandoConversa(false);
+      setProgressoAnaliseIA(null);
     }
   };
 
@@ -3684,14 +3752,14 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                           <div className="space-y-2">
                             <div className="flex items-center justify-between text-[11px] text-gray-400">
                               <span>Exibindo <strong>{filtrados.length}</strong> conversa(s) do WhatsApp</span>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2.5">
                                 <button
                                   type="button"
-                                  onClick={() => setChatsSelecionadosExtrator(filtrados.slice(0, 15).map(c => c.remoteJid))}
+                                  onClick={() => setChatsSelecionadosExtrator(filtrados.map(c => c.remoteJid))}
                                   className="text-brand-blue-light hover:underline font-bold"
-                                  title="Seleciona as 15 conversas mais recentes desta lista"
+                                  title="Seleciona todas as conversas exibidas nesta lista"
                                 >
-                                  Selecionar 15 recentes
+                                  Selecionar Tudo ({filtrados.length})
                                 </button>
                                 {chatsSelecionadosExtrator.length > 0 && (
                                   <button
@@ -3739,19 +3807,32 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
                                 );
                               })}
                             </div>
-                            <div className="flex items-center justify-between pt-1">
+                            <div className="flex items-center justify-between gap-2 pt-1">
                               <span className="text-[11px] text-gray-400">
-                                {chatsSelecionadosExtrator.length} conversa(s) selecionada(s)
+                                {progressoImportacaoExtrator
+                                  ? `Lendo conversas: ${progressoImportacaoExtrator.atual} de ${progressoImportacaoExtrator.total}...`
+                                  : `${chatsSelecionadosExtrator.length} conversa(s) selecionada(s)`}
                               </span>
-                              <button
-                                type="button"
-                                disabled={importandoChatsExtrator || chatsSelecionadosExtrator.length === 0}
-                                onClick={handleImportarConversasParaExtrator}
-                                className="btn-primary py-1.5 px-3 text-[11px] flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500"
-                              >
-                                {importandoChatsExtrator ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
-                                <span>Importar Texto p/ Análise</span>
-                              </button>
+                              <div className="flex items-center gap-2">
+                                {importandoChatsExtrator && (
+                                  <button
+                                    type="button"
+                                    onClick={() => { cancelarImportacaoRef.current = true; }}
+                                    className="btn-ghost py-1.5 px-2.5 text-[11px] border border-red-500/30 text-red-300 hover:bg-red-500/10"
+                                  >
+                                    Parar
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={importandoChatsExtrator || chatsSelecionadosExtrator.length === 0}
+                                  onClick={handleImportarConversasParaExtrator}
+                                  className="btn-primary py-1.5 px-3 text-[11px] flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500"
+                                >
+                                  {importandoChatsExtrator ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
+                                  <span>{importandoChatsExtrator ? 'Importando...' : 'Importar Texto p/ Análise'}</span>
+                                </button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -3777,15 +3858,19 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               />
 
               <div className="flex justify-end">
-                <button
-                  type="button"
-                  disabled={analisandoConversa || !textoConversaReal.trim()}
-                  onClick={handleAnalisarConversaReal}
-                  className="btn-primary py-2 px-5 text-xs flex items-center gap-2 bg-gradient-to-r from-purple-600 to-brand-blue"
-                >
-                  {analisandoConversa ? <RefreshCw size={14} className="animate-spin" /> : <Wand2 size={14} />}
-                  <span>Analisar Conversa com Gemini</span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={analisandoConversa || !textoConversaReal.trim()}
+                    onClick={handleAnalisarConversaReal}
+                    className="btn-primary py-2 px-5 text-xs flex items-center gap-2 bg-gradient-to-r from-purple-600 to-brand-blue"
+                  >
+                    {analisandoConversa ? <RefreshCw size={14} className="animate-spin" /> : <Wand2 size={14} />}
+                    <span>
+                      {progressoAnaliseIA
+                        ? `Analisando lote ${progressoAnaliseIA.atual} de ${progressoAnaliseIA.total} com Gemini...`
+                        : 'Analisar Conversa com Gemini'}
+                    </span>
+                  </button>
               </div>
 
               {/* Padrões detectados */}
