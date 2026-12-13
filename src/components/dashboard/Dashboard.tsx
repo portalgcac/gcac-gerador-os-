@@ -17,6 +17,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useStatusConexao } from '../../hooks/useStatusConexao';
 import { useFinanceiro } from '../../context/FinanceiroContext';
 import { BriefingDiario } from './BriefingDiario';
+import { ResumoOperacionalCard } from './ResumoOperacionalCard';
 import { WidgetLembretes } from './WidgetLembretes';
 import { WidgetVencimentos } from './WidgetVencimentos';
 import { WidgetAlertasRegulatorios } from './WidgetAlertasRegulatorios';
@@ -262,6 +263,11 @@ export function Dashboard() {
             <ChevronRight size={14} />
           </div>
         </div>
+      )}
+
+      {/* ── Resumo Diário & Semanal de Estatísticas + Gargalos ── */}
+      {usuario?.tipoConta !== 'cac_individual' && (temAcessoRecurso('dash_atencao_diaria') || temAcessoRecurso('dash_resumo_os')) && (
+        <ResumoOperacionalCard />
       )}
 
       {/* ── Widget de Lembretes e Vencimentos ── */}
