@@ -13,9 +13,11 @@ import { useIA, ATENDENTES_PADRAO, MENU_OPCOES_PADRAO, MENSAGEM_BOAS_VINDAS_PADR
 import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useOrdens } from '../../context/OrdensContext';
+import { useAgendamentos } from '../../context/AgendamentosContext';
 import { testarChaveGemini, gerarRespostaAtendimento, analisarConversaParaPadroes, PadraoDetectadoIA, formatarMensagemBoasVindas, obterSaudacaoPorHorario } from '../../services/geminiService';
 import { 
   verificarConexaoEvolution, 
+  obterQrCodeEvolution,
   buscarConversasEvolution, 
   buscarMensagensChatEvolution, 
   enviarMensagemEvolution, 
@@ -38,6 +40,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const { usuario } = useAuth();
   const { clientes } = useClientes();
   const { ordens } = useOrdens();
+  const { profissionais } = useAgendamentos();
   const { 
     configuracao, 
     salvarConfiguracao, 
@@ -91,9 +94,18 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
   const whatsappConfigurado = Boolean(configuracao?.whatsappApiUrl && configuracao?.whatsappApiKey && configuracao?.whatsappInstancia);
 
   const [statusEvolution, setStatusEvolution] = useState<{ conectado: boolean; state: string } | null>(
-    ehEmpresaPrincipal ? { conectado: true, state: 'open' } : { conectado: false, state: 'unconfigured' }
+    whatsappConfigurado ? { conectado: false, state: 'checking' } : { conectado: false, state: 'unconfigured' }
   );
   const [testandoEvolution, setTestandoEvolution] = useState(false);
+  const [gerandoQrCode, setGerandoQrCode] = useState(false);
+  const [qrCodeBase64, setQrCodeBase64] = useState<string | null>(null);
+  const [pairingCodeEvolution, setPairingCodeEvolution] = useState<string | null>(null);
+  const [erroQrCode, setErroQrCode] = useState<string | null>(null);
+
+  // Importação de conversas reais do WhatsApp no Modal Extrator
+  const [filtroExtratorWhatsApp, setFiltroExtratorWhatsApp] = useState<'todos' | 'profissionais' | 'clientes'>('todos');
+  const [chatsSelecionadosExtrator, setChatsSelecionadosExtrator] = useState<string[]>([]);
+  const [importandoChatsExtrator, setImportandoChatsExtrator] = useState(false);
 
   // Estado da Chave Gemini e Teste
   const [chaveGemini, setChaveGemini] = useState(configuracao?.geminiApiKey || '');
@@ -633,7 +645,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         return;
       }
 
-      const detectados = await analisarConversaParaPadroes(apiKey, textoParaAnalise, configuracao?.regrasNegocio);
+      const detectados = await analisarConversaParaPadroes(apiKey, textoParaAnalise, modeloSelecionado);
       if (detectados.length === 0) {
         alert('A IA analisou as conversas mas não encontrou novos padrões.');
         return;
@@ -1089,12 +1101,147 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
       const res = await verificarConexaoEvolution(apiUrl, apiKey, instancia);
       setStatusEvolution({ conectado: res.conectado, state: res.state });
       if (res.conectado) {
+        setQrCodeBase64(null);
+        setPairingCodeEvolution(null);
+        setErroQrCode(null);
         carregarChatsWhatsApp();
       }
     } catch (err) {
       setStatusEvolution({ conectado: false, state: 'error' });
     } finally {
       setTestandoEvolution(false);
+    }
+  };
+
+  const handleGerarQrCodeEvolution = async () => {
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia) {
+      setErroQrCode('Instância WhatsApp não configurada.');
+      return;
+    }
+
+    setGerandoQrCode(true);
+    setErroQrCode(null);
+    setQrCodeBase64(null);
+    setPairingCodeEvolution(null);
+
+    try {
+      const res = await obterQrCodeEvolution(apiUrl, apiKey, instancia);
+      if (res.conectado) {
+        setStatusEvolution({ conectado: true, state: 'open' });
+        carregarChatsWhatsApp();
+      } else if (res.ok && (res.base64 || res.pairingCode)) {
+        setQrCodeBase64(res.base64 || null);
+        setPairingCodeEvolution(res.pairingCode || null);
+        setStatusEvolution({ conectado: false, state: 'connecting' });
+      } else {
+        setErroQrCode(res.error || 'Não foi possível gerar o QR Code.');
+      }
+    } catch (err: any) {
+      setErroQrCode(err?.message || 'Falha ao solicitar QR Code.');
+    } finally {
+      setGerandoQrCode(false);
+    }
+  };
+
+  // Verifica status real da Evolution API ao montar / carregar config
+  useEffect(() => {
+    if (!whatsappConfigurado) {
+      setStatusEvolution({ conectado: false, state: 'unconfigured' });
+      return;
+    }
+    handleTestarConexaoEvolution();
+  }, [configuracao?.whatsappApiUrl, configuracao?.whatsappApiKey, configuracao?.whatsappInstancia]);
+
+  // Enquanto o QR Code estiver exibido na tela, verifica a cada 5s se o celular já pareou
+  useEffect(() => {
+    if (!qrCodeBase64 && !pairingCodeEvolution) return;
+    const timer = setInterval(async () => {
+      const apiUrl = configuracao?.whatsappApiUrl?.trim();
+      const apiKey = configuracao?.whatsappApiKey?.trim();
+      const instancia = configuracao?.whatsappInstancia?.trim();
+      if (!apiUrl || !apiKey || !instancia) return;
+      const res = await verificarConexaoEvolution(apiUrl, apiKey, instancia);
+      if (res.conectado) {
+        setStatusEvolution({ conectado: true, state: 'open' });
+        setQrCodeBase64(null);
+        setPairingCodeEvolution(null);
+        setErroQrCode(null);
+        carregarChatsWhatsApp();
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [qrCodeBase64, pairingCodeEvolution, configuracao?.whatsappApiUrl, configuracao?.whatsappApiKey, configuracao?.whatsappInstancia]);
+
+  const normalizarNomeComparacao = (valor: string) =>
+    (valor || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const chatPertenceAProfissional = (chat: WhatsAppChat): { match: boolean; tipo?: 'Tiro' | 'Psicológico'; nomeProf?: string } => {
+    const pushNorm = normalizarNomeComparacao(chat.pushName || '');
+    if (!pushNorm || pushNorm.length < 3) return { match: false };
+    const ativos = (profissionais || []).filter(p => p.ativo !== false && p.nome);
+    for (const p of ativos) {
+      const profNorm = normalizarNomeComparacao(p.nome);
+      const primeiroNomeProf = profNorm.split(' ')[0];
+      if (
+        (profNorm.length >= 3 && (pushNorm.includes(profNorm) || profNorm.includes(pushNorm))) ||
+        (primeiroNomeProf.length >= 4 && pushNorm.split(' ').includes(primeiroNomeProf))
+      ) {
+        return { match: true, tipo: p.tipo, nomeProf: p.nome };
+      }
+    }
+    return { match: false };
+  };
+
+  const handleImportarConversasParaExtrator = async () => {
+    const apiUrl = configuracao?.whatsappApiUrl?.trim();
+    const apiKey = configuracao?.whatsappApiKey?.trim();
+    const instancia = configuracao?.whatsappInstancia?.trim();
+    if (!apiUrl || !apiKey || !instancia) {
+      alert('Conecte sua instância do WhatsApp na aba Conexões primeiro.');
+      return;
+    }
+    if (chatsSelecionadosExtrator.length === 0) {
+      alert('Selecione pelo menos uma conversa acima para importar.');
+      return;
+    }
+
+    setImportandoChatsExtrator(true);
+    try {
+      const blocos: string[] = [];
+      for (const jid of chatsSelecionadosExtrator) {
+        const chatInfo = chatsWhatsApp.find(c => c.remoteJid === jid);
+        const profMatch = chatInfo ? chatPertenceAProfissional(chatInfo) : { match: false };
+        const rotuloContato = profMatch.match
+          ? `${profMatch.nomeProf} (${profMatch.tipo === 'Psicológico' ? 'Psicólogo' : 'Instrutor de Tiro'})`
+          : (chatInfo?.pushName || jid.replace(/@.*/, ''));
+
+        const msgs = await buscarMensagensChatEvolution(apiUrl, apiKey, instancia, jid, 25);
+        const linhas = msgs
+          .filter(m => m.texto && !m.texto.startsWith('📷') && !m.texto.startsWith('🎤'))
+          .map(m => `${m.fromMe ? responsavelAtual : rotuloContato}: ${m.texto}`);
+
+        if (linhas.length > 0) {
+          blocos.push(`=== CONVERSA COM ${rotuloContato.toUpperCase()} ===\n${linhas.join('\n')}`);
+        }
+      }
+
+      if (blocos.length === 0) {
+        alert('Nenhuma mensagem de texto encontrada nas conversas selecionadas.');
+      } else {
+        setTextoConversaReal(blocos.join('\n\n'));
+      }
+    } catch (err: any) {
+      alert(`Erro ao importar conversas: ${err?.message || 'Falha de comunicação'}`);
+    } finally {
+      setImportandoChatsExtrator(false);
     }
   };
 
@@ -1664,6 +1811,33 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
       {/* ── ABA 0: COPILOTO WHATSAPP AO VIVO ───────────────────────────── */}
       {abaAtiva === 'whatsapp_live' && (
+        <div className="space-y-4">
+          {whatsappConfigurado && statusEvolution && !statusEvolution.conectado && statusEvolution.state !== 'checking' && (
+            <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertCircle size={18} className="text-amber-400 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <p className="font-bold text-amber-200">
+                    WhatsApp desconectado no servidor (status: {statusEvolution.state})
+                  </p>
+                  <p className="text-amber-200/80 mt-0.5">
+                    Escaneie o QR Code na aba Conexões para carregar as conversas ao vivo e ativar o Copiloto IA.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setAbaAtiva('conexoes');
+                  handleGerarQrCodeEvolution();
+                }}
+                className="btn-primary py-2 px-4 text-xs shrink-0 flex items-center gap-1.5 bg-amber-600 hover:bg-amber-500"
+              >
+                <Smartphone size={14} />
+                <span>Conectar QR Code Agora</span>
+              </button>
+            </div>
+          )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[720px]">
           {/* Coluna 1: Lista de Conversas (4 colunas) */}
           <div className="lg:col-span-4 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
@@ -2198,6 +2372,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 
@@ -3190,10 +3365,22 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border flex items-center gap-1.5 ${
                 whatsappConfigurado && statusEvolution?.conectado
                   ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
-                  : 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20'
+                  : whatsappConfigurado
+                    ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                    : 'bg-gray-500/10 text-gray-400 border-gray-500/20'
               }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${whatsappConfigurado && statusEvolution?.conectado ? 'bg-emerald-400 animate-pulse' : 'bg-yellow-400'}`} />
-                {whatsappConfigurado && statusEvolution?.conectado ? 'Conectado & Ativo' : 'Não Configurado'}
+                <span className={`w-1.5 h-1.5 rounded-full ${
+                  whatsappConfigurado && statusEvolution?.conectado
+                    ? 'bg-emerald-400 animate-pulse'
+                    : whatsappConfigurado
+                      ? 'bg-amber-400'
+                      : 'bg-gray-500'
+                }`} />
+                {whatsappConfigurado && statusEvolution?.conectado
+                  ? 'Conectado & Ativo'
+                  : whatsappConfigurado
+                    ? (statusEvolution?.state === 'checking' ? 'Verificando...' : 'Desconectado (Escanear QR)')
+                    : 'Não Configurado'}
               </span>
             </div>
 
@@ -3217,16 +3404,75 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
                   <div className="bg-brand-dark-4 p-3 rounded-xl border border-brand-dark-5 space-y-1">
                     <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Status Operacional:</span>
-                    <p className="text-xs font-bold text-emerald-400 flex items-center gap-1">
-                      <CheckCircle2 size={13} />
-                      {statusEvolution?.conectado ? 'Sessão Ativa (State: Open)' : 'Aguardando verificação'}
+                    <p className={`text-xs font-bold flex items-center gap-1 ${statusEvolution?.conectado ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      {statusEvolution?.conectado ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+                      {statusEvolution?.conectado
+                        ? 'Sessão Ativa (State: Open)'
+                        : statusEvolution?.state === 'checking'
+                          ? 'Consultando servidor...'
+                          : `Desconectado (${statusEvolution?.state || 'close'})`}
                     </p>
                     <p className="text-[10px] text-gray-400">Conexão exclusiva da sua empresa</p>
                   </div>
                 </div>
 
+                {(qrCodeBase64 || pairingCodeEvolution || erroQrCode) && (
+                  <div className="p-4 rounded-xl bg-brand-dark-4 border border-emerald-500/30 space-y-3">
+                    {erroQrCode ? (
+                      <div className="flex items-center gap-2 text-xs text-red-300">
+                        <AlertCircle size={15} className="shrink-0" />
+                        <span>{erroQrCode}</span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row items-center gap-5">
+                        {qrCodeBase64 && (
+                          <div className="bg-white p-3 rounded-xl shadow-lg shrink-0">
+                            <img
+                              src={qrCodeBase64}
+                              alt="QR Code WhatsApp Evolution API"
+                              className="w-52 h-52 object-contain"
+                            />
+                          </div>
+                        )}
+                        <div className="space-y-2 text-xs text-gray-300">
+                          <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                            <Smartphone size={15} className="text-emerald-400" />
+                            Escaneie o QR Code no seu WhatsApp
+                          </h4>
+                          <ol className="list-decimal list-inside space-y-1 text-gray-300">
+                            <li>Abra o <strong>WhatsApp</strong> no celular do escritório;</li>
+                            <li>Toque em <strong>Dispositivos conectados</strong> → <strong>Conectar dispositivo</strong>;</li>
+                            <li>Aponte a câmera para o QR Code ao lado.</li>
+                          </ol>
+                          {pairingCodeEvolution && (
+                            <p className="text-xs bg-brand-dark-3 px-3 py-1.5 rounded-lg border border-brand-dark-5 font-mono text-emerald-300 inline-block">
+                              Código de pareamento: <strong>{pairingCodeEvolution}</strong>
+                            </p>
+                          )}
+                          <p className="text-[11px] text-emerald-400/90 flex items-center gap-1.5">
+                            <RefreshCw size={12} className="animate-spin" />
+                            Aguardando leitura... a tela atualiza sozinha assim que conectar.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-brand-dark-5">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!statusEvolution?.conectado && (
+                      <button
+                        type="button"
+                        disabled={gerandoQrCode}
+                        onClick={handleGerarQrCodeEvolution}
+                        className="btn-primary py-2 px-3.5 text-xs flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500"
+                      >
+                        <Smartphone size={13} className={gerandoQrCode ? 'animate-pulse' : ''} />
+                        <span>{gerandoQrCode ? 'Gerando QR Code...' : 'Gerar QR Code / Conectar'}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       disabled={testandoEvolution}
@@ -3293,8 +3539,152 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
             </div>
 
             <div className="p-5 overflow-y-auto space-y-4">
+              {whatsappConfigurado && (
+                <div className="p-3.5 rounded-xl bg-brand-dark-4 border border-brand-dark-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <Smartphone size={14} className="text-emerald-400" />
+                        Puxar Conversas Direto do WhatsApp (API)
+                      </h4>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        Filtre conversas de <strong>Clientes</strong> ou dos <strong>Instrutores e Psicólogos cadastrados no app</strong> para mapear dúvidas de CR e queixas de agendamentos.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={carregandoChats}
+                      onClick={carregarChatsWhatsApp}
+                      className="btn-ghost py-1.5 px-3 text-[11px] border border-brand-dark-5 flex items-center gap-1.5 shrink-0"
+                    >
+                      <RefreshCw size={12} className={carregandoChats ? 'animate-spin' : ''} />
+                      <span>{chatsWhatsApp.length > 0 ? 'Atualizar Lista' : 'Carregar Conversas'}</span>
+                    </button>
+                  </div>
+
+                  {!statusEvolution?.conectado ? (
+                    <p className="text-[11px] text-amber-300">
+                      ⚠️ WhatsApp desconectado no momento. Escaneie o QR Code na aba <strong>Conexões</strong> para puxar automaticamente, ou cole o texto manualmente abaixo.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setFiltroExtratorWhatsApp('todos')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                            filtroExtratorWhatsApp === 'todos'
+                              ? 'bg-brand-blue text-white'
+                              : 'bg-brand-dark-3 text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          Todas as Conversas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFiltroExtratorWhatsApp('profissionais')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                            filtroExtratorWhatsApp === 'profissionais'
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-brand-dark-3 text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          Instrutores & Psicólogos ({profissionais.filter(p => p.ativo !== false).length} cadastrados)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFiltroExtratorWhatsApp('clientes')}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                            filtroExtratorWhatsApp === 'clientes'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-brand-dark-3 text-gray-400 hover:text-white'
+                          }`}
+                        >
+                          Clientes Cadastrados
+                        </button>
+                      </div>
+
+                      {(() => {
+                        const filtrados = chatsWhatsApp
+                          .filter(c => !c.remoteJid.includes('@g.us'))
+                          .filter(c => {
+                            if (filtroExtratorWhatsApp === 'profissionais') {
+                              return chatPertenceAProfissional(c).match;
+                            }
+                            if (filtroExtratorWhatsApp === 'clientes') {
+                              return Boolean(identificarClienteEOS(c.remoteJid, clientes, ordens).clienteEncontrado);
+                            }
+                            return true;
+                          })
+                          .slice(0, 20);
+
+                        if (filtrados.length === 0) {
+                          return (
+                            <p className="text-[11px] text-gray-500 italic py-2">
+                              Nenhuma conversa encontrada nesse filtro. Clique em "Carregar Conversas" ou troque para "Todas as Conversas".
+                            </p>
+                          );
+                        }
+
+                        return (
+                          <div className="space-y-2">
+                            <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 pr-1">
+                              {filtrados.map(c => {
+                                const selecionado = chatsSelecionadosExtrator.includes(c.remoteJid);
+                                const prof = chatPertenceAProfissional(c);
+                                return (
+                                  <button
+                                    key={c.remoteJid}
+                                    type="button"
+                                    onClick={() =>
+                                      setChatsSelecionadosExtrator(prev =>
+                                        prev.includes(c.remoteJid)
+                                          ? prev.filter(id => id !== c.remoteJid)
+                                          : [...prev, c.remoteJid]
+                                      )
+                                    }
+                                    className={`text-left px-2.5 py-1.5 rounded-lg border text-[11px] transition-colors flex items-center justify-between gap-2 ${
+                                      selecionado
+                                        ? 'bg-brand-blue/20 border-brand-blue text-white'
+                                        : 'bg-brand-dark-3 border-brand-dark-5 text-gray-300 hover:border-gray-600'
+                                    }`}
+                                  >
+                                    <span className="truncate font-medium">
+                                      {c.pushName || c.remoteJid.replace(/@.*/, '')}
+                                    </span>
+                                    {prof.match && (
+                                      <span className="text-[9px] px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 shrink-0 uppercase font-bold">
+                                        {prof.tipo}
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="flex items-center justify-between pt-1">
+                              <span className="text-[11px] text-gray-400">
+                                {chatsSelecionadosExtrator.length} conversa(s) selecionada(s)
+                              </span>
+                              <button
+                                type="button"
+                                disabled={importandoChatsExtrator || chatsSelecionadosExtrator.length === 0}
+                                onClick={handleImportarConversasParaExtrator}
+                                className="btn-primary py-1.5 px-3 text-[11px] flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500"
+                              >
+                                {importandoChatsExtrator ? <RefreshCw size={12} className="animate-spin" /> : <Check size={12} />}
+                                <span>Importar Texto p/ Análise</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </>
+                  )}
+                </div>
+              )}
+
               <p className="text-xs text-gray-300 leading-relaxed">
-                Cole aqui uma cópia de uma conversa real entre você e um cliente no WhatsApp. A IA vai ler a conversa, extrair as perguntas mais comuns e propor padrões prontos para você aprovar:
+                Ou cole aqui uma cópia de uma conversa real entre você e um cliente no WhatsApp. A IA vai ler a conversa, extrair as perguntas mais comuns e propor padrões prontos para você aprovar:
               </p>
 
               <textarea

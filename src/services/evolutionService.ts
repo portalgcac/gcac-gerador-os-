@@ -50,6 +50,68 @@ export async function verificarConexaoEvolution(
   }
 }
 
+export interface QrCodeEvolutionResult {
+  ok: boolean;
+  conectado?: boolean;
+  base64?: string;
+  pairingCode?: string;
+  code?: string;
+  error?: string;
+}
+
+export async function obterQrCodeEvolution(
+  apiUrl: string,
+  apiKey: string,
+  instancia: string
+): Promise<QrCodeEvolutionResult> {
+  try {
+    const cleanUrl = apiUrl.replace(/\/$/, '');
+    const res = await fetch(`${cleanUrl}/instance/connect/${instancia}`, {
+      method: 'GET',
+      headers: {
+        apikey: apiKey.trim(),
+        'Content-Type': 'application/json'
+      }
+    });
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => null);
+      return {
+        ok: false,
+        error: errJson?.response?.message || errJson?.message || `Erro HTTP ${res.status}`
+      };
+    }
+    const data = await res.json();
+    const state = data?.instance?.state || data?.state;
+    if (state === 'open') {
+      return { ok: true, conectado: true };
+    }
+
+    const rawBase64: string | undefined = data?.base64 || data?.qrcode?.base64;
+    const base64 = rawBase64
+      ? rawBase64.startsWith('data:image')
+        ? rawBase64
+        : `data:image/png;base64,${rawBase64}`
+      : undefined;
+
+    if (!base64 && !data?.pairingCode && !data?.code) {
+      return {
+        ok: false,
+        error: 'A instância não retornou QR Code. Tente novamente em alguns segundos ou abra o Gerenciador Web.'
+      };
+    }
+
+    return {
+      ok: true,
+      conectado: false,
+      base64,
+      pairingCode: data?.pairingCode || undefined,
+      code: data?.code || undefined
+    };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Falha ao conectar com a Evolution API.' };
+  }
+}
+
 export async function buscarConversasEvolution(
   apiUrl: string,
   apiKey: string,

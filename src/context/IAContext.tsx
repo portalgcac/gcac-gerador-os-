@@ -219,7 +219,7 @@ const CONFIG_PADRAO_GCAC: Omit<ConfiguracaoIA, 'id' | 'empresaId'> = {
   geminiApiKey: '',
   modeloGemini: 'gemini-3.5-flash-lite',
   temperatura: 0.7,
-  whatsappStatus: 'conectado',
+  whatsappStatus: 'desconectado',
   whatsappInstancia: 'gcac',
   whatsappApiUrl: 'https://evolution-api-production-5ee0fec4.up.railway.app',
   whatsappApiKey: '312C406D7B56-4393-95DA-594FC837D723',
