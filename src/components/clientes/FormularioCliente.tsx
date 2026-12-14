@@ -23,14 +23,6 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const isPsicologa = usuario?.tipoConta === 'psicologa';
   const [usuarios, setUsuarios] = useState<{ id: string; nome: string; cpf?: string; empresa_id?: string }[]>([]);
 
-  const despachantesSugeridos = Array.from(
-    new Set(
-      clientes
-        .map(c => c.despachanteIndicador?.trim().toUpperCase())
-        .filter((d): d is string => Boolean(d))
-    )
-  ).sort();
-
   useEffect(() => {
     const carregarUsuarios = async () => {
       if (!usuario?.empresaId || isPsicologa) return;
@@ -349,27 +341,6 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
                   onChange={e => handleTelefone(e.target.value)}
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="label">Despachante que Encaminhou o Candidato</label>
-              <input
-                type="text"
-                list="lista-despachantes-indicadores"
-                className="input uppercase"
-                placeholder="EX: GCAC / GUILHERME, OU PARTICULAR"
-                value={form.despachanteIndicador}
-                onChange={e => atualizar('despachanteIndicador', e.target.value)}
-              />
-              <datalist id="lista-despachantes-indicadores">
-                <option value="PARTICULAR — CLIENTE DIRETO" />
-                {despachantesSugeridos.map(d => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
-              <p className="text-[11px] text-gray-500 mt-1">
-                Informe o nome do despachante ou escritório parceiro (ou deixe em branco para Particular).
-              </p>
             </div>
 
             <div className="flex gap-3 pt-4">

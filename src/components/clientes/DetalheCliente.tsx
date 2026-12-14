@@ -1000,16 +1000,6 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   <p className="text-white font-medium">{formatarTelefone(cliente.contato)}</p>
                 </div>
               </div>
-              {isPsicologa && (
-                <div className="pt-2 border-t border-brand-dark-5">
-                  <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">
-                    Despachante que Encaminhou
-                  </p>
-                  <p className="text-purple-300 font-semibold uppercase text-sm">
-                    {cliente.despachanteIndicador || 'PARTICULAR / CLIENTE DIRETO'}
-                  </p>
-                </div>
-              )}
               {!isPsicologa && cliente.dataNascimento && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Data de Nascimento</p>

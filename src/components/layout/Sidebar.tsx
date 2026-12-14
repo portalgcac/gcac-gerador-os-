@@ -215,7 +215,7 @@ const getLinkLabel = (link: typeof LINKS_MENU_BASE[0], usuario: any) => {
     if (link.slug === 'agendamentos') return 'Agendamentos';
     if (link.slug === 'clientes') return 'Clientes / Candidatos';
     if (link.slug === 'financeiro') return 'Financeiro';
-    if (link.slug === 'config') return 'Minha Clínica';
+    if (link.slug === 'config') return 'Configurações';
   }
   return link.label;
 };
@@ -631,7 +631,7 @@ export function NavegacaoInferior({ onAbrirMenu }: NavegacaoInferiorProps = {}) 
     if (label === 'Agenda / Lembretes') return 'Lembretes';
     if (label === 'Ordens de Serviço') return 'Ordens';
     if (label === 'Meus Clientes' || label === 'Clientes / Candidatos') return 'Clientes';
-    if (label === 'Configurações' || label === 'Minha Clínica') return 'Clínica';
+    if (label === 'Configurações' || label === 'Minha Clínica') return 'Config';
     if (label === 'Agendamentos' || label === 'Agendamentos de Laudos') return 'Agenda';
     if (label === 'Equipe do Escritório') return 'Equipe';
     return label;

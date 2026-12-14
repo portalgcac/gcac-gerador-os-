@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
-import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, Clock, Info, CheckCircle } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, Clock, Info, CheckCircle, Settings } from 'lucide-react';
 import { Agendamento, TipoAgendamento, Cliente } from '../../types';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { removerAcentos } from '../../utils/formatters';
+import { lerDespachantesLocais } from '../config/ConfiguracoesPsicologa';
 
 interface FormularioAgendamentoProps {
   agendamentoExistente?: Agendamento;
@@ -30,6 +31,7 @@ const DEFAULTS = {
 
 export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuccess, onCancel }: FormularioAgendamentoProps) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { 
     agendamentos, criarAgendamento, atualizarAgendamento, buscarAgendamentoPorCPF,
     locais, profissionais 
@@ -55,12 +57,15 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
   const [foiSalvo, setFoiSalvo] = useState(false);
   const [ultimoTipoSalvo, setUltimoTipoSalvo] = useState<TipoAgendamento | null>(null);
 
-  const despachantesSugeridosPsico = Array.from(
-    new Set([
-      ...clientes.map(c => c.despachanteIndicador?.trim().toUpperCase()),
-      ...agendamentos.map(a => a.despachante?.trim().toUpperCase()),
-    ].filter((d): d is string => Boolean(d)))
-  ).sort();
+  const despachantesPreCadastrados = React.useMemo(() => {
+    const doBanco = usuario?.dadosEmpresa?.despachantesParceiros || [];
+    const lista = doBanco.length > 0 ? doBanco : lerDespachantesLocais(usuario?.empresaId);
+    return Array.from(
+      new Set(lista.map(d => d.nome.trim().toUpperCase()).filter(Boolean))
+    ).sort();
+  }, [usuario?.dadosEmpresa?.despachantesParceiros, usuario?.empresaId]);
+
+  const [despachanteOutroModo, setDespachanteOutroModo] = useState(false);
 
   const [form, setForm] = useState({
     tipo:               (isPsicologa ? 'Psicológico' : (agendamentoExistente?.tipo ?? 'Psicológico')) as TipoAgendamento,
@@ -74,7 +79,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     local:              agendamentoExistente?.local             ?? (isPsicologa ? localPsicologaPadrao : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : '')),
     profissional:       agendamentoExistente?.profissional      ?? (isPsicologa ? profissionalPsicologaPadrao : (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : ''))),
     valor:              agendamentoExistente?.valor             ?? (isPsicologa ? valorPsicologaPadrao : DEFAULTS['Psicológico'].valor),
-    despachante:        agendamentoExistente?.despachante       ?? despachantePadrao,
+    despachante:        agendamentoExistente?.despachante       ?? (isPsicologa ? 'PARTICULAR — CLIENTE DIRETO' : despachantePadrao),
     dataPsicologico:    agendamentoExistente?.dataPsicologico    ?? '',
     horarioPsicologico: agendamentoExistente?.horarioPsicologico ?? '',
   });
@@ -89,8 +94,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
         clienteNome: c.nome,
         clienteCPF: c.cpf,
         clienteContato: c.contato,
-        clienteEndereco: c.endereco || '',
-        despachante: isPsicologa ? (c.despachanteIndicador || f.despachante || '') : f.despachante
+        clienteEndereco: c.endereco || ''
       }));
       // Limpar o estado para não repetir o preenchimento
       window.history.replaceState({}, document.title);
@@ -238,7 +242,6 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
       clienteCPF: c.cpf,
       clienteContato: c.contato,
       clienteEndereco: c.endereco || '',
-      despachante: isPsicologa ? (c.despachanteIndicador || f.despachante || '') : f.despachante,
     }));
     setFocoNome(false);
   };
@@ -505,25 +508,73 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
           </div>
 
           {isPsicologa ? (
-            <div>
-              <label className="label text-purple-300 font-bold">Despachante que Encaminhou</label>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="label text-purple-300 font-bold mb-0">Despachante que Encaminhou</label>
+                <button
+                  type="button"
+                  onClick={() => navigate('/configuracoes')}
+                  className="text-[11px] font-bold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition-colors"
+                >
+                  <Settings size={12} />
+                  Gerenciar despachantes
+                </button>
+              </div>
               <div className="relative">
                 <Users size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                <select
+                  className="input pl-10 bg-brand-dark-3 uppercase"
+                  value={
+                    despachanteOutroModo
+                      ? '__OUTRO__'
+                      : form.despachante &&
+                        form.despachante.toUpperCase() !== 'PARTICULAR — CLIENTE DIRETO' &&
+                        !despachantesPreCadastrados.includes(form.despachante.toUpperCase())
+                        ? form.despachante.toUpperCase()
+                        : (form.despachante ? form.despachante.toUpperCase() : 'PARTICULAR — CLIENTE DIRETO')
+                  }
+                  onChange={e => {
+                    const val = e.target.value;
+                    if (val === '__OUTRO__') {
+                      setDespachanteOutroModo(true);
+                      atualizar('despachante', '');
+                    } else {
+                      setDespachanteOutroModo(false);
+                      atualizar('despachante', val);
+                    }
+                  }}
+                >
+                  <option value="PARTICULAR — CLIENTE DIRETO">PARTICULAR — CLIENTE DIRETO</option>
+                  {despachantesPreCadastrados.map(d => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                  {form.despachante &&
+                    form.despachante.toUpperCase() !== 'PARTICULAR — CLIENTE DIRETO' &&
+                    !despachantesPreCadastrados.includes(form.despachante.toUpperCase()) && (
+                      <option value={form.despachante.toUpperCase()}>
+                        {form.despachante.toUpperCase()} (Não pré-cadastrado)
+                      </option>
+                    )}
+                  <option value="__OUTRO__">+ Outro (digitar manualmente)</option>
+                </select>
+              </div>
+
+              {despachanteOutroModo && (
                 <input
                   type="text"
-                  className="input pl-10 uppercase"
-                  list="lista-despachantes-psico"
-                  placeholder="EX: GCAC / GUILHERME (OU PARTICULAR)"
+                  className="input uppercase text-sm"
+                  placeholder="DIGITE O NOME DO DESPACHANTE"
                   value={form.despachante}
                   onChange={e => atualizar('despachante', e.target.value)}
+                  autoFocus
                 />
-                <datalist id="lista-despachantes-psico">
-                  <option value="PARTICULAR — CLIENTE DIRETO" />
-                  {despachantesSugeridosPsico.map(d => (
-                    <option key={d} value={d} />
-                  ))}
-                </datalist>
-              </div>
+              )}
+
+              {despachantesPreCadastrados.length === 0 && (
+                <p className="text-[11px] text-gray-500">
+                  Dica: cadastre seus despachantes parceiros em <strong className="text-purple-300">Configurações</strong> para selecioná-los aqui rapidamente.
+                </p>
+              )}
             </div>
           ) : (
             <div>

@@ -184,6 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               cnpj: empData.cnpj,
               crp: empData.crp || '',
               valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+              despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -217,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               cnpj: empData.cnpj,
               crp: empData.crp || '',
               valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+              despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -301,7 +303,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         u.contextoAtivo !== (ehSocio ? contextoAtivo : 'escritorio')
       ) {
         setUsuario(usuarioAtualizado);
-        localStorage.setItem('gcac_usuario', JSON.stringify(usuarioAtualizado));
+        try {
+          localStorage.setItem('gcac_usuario', JSON.stringify(usuarioAtualizado));
+        } catch (storageErr) {
+          console.warn('[DEBUG Auth] Aviso ao persistir gcac_usuario no localStorage:', storageErr);
+        }
       }
       // Registra o último acesso (não-bloqueante)
       registrarAcesso(u.email).catch(() => {});
@@ -439,6 +445,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             cnpj: empData.cnpj,
             crp: empData.crp || '',
             valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+            despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
             recursosLiberados: empData.recursos_liberados || [],
             logoUrl: empData.logo_url || undefined,
             mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -496,7 +503,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
 
       setUsuario(novoUsuario);
-      localStorage.setItem('gcac_usuario', JSON.stringify(novoUsuario));
+      try {
+        localStorage.setItem('gcac_usuario', JSON.stringify(novoUsuario));
+      } catch (storageErr) {
+        console.warn('[DEBUG Auth] Aviso ao persistir novoUsuario no localStorage:', storageErr);
+      }
       if (googleAccessToken) {
         sessionStorage.setItem('gcac_token', googleAccessToken);
       }

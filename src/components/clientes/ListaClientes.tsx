@@ -261,7 +261,7 @@ export function ListaClientes() {
           <input
             type="text"
             className="input pl-10"
-            placeholder={isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
+            placeholder="Buscar por nome ou CPF..."
             value={busca}
             onChange={e => setBusca(e.target.value)}
           />
@@ -281,9 +281,9 @@ export function ListaClientes() {
                 <tr>
                   <th className="px-4 py-3 rounded-l-lg font-semibold whitespace-nowrap">Nome / CPF</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Contato</th>
-                  <th className="px-4 py-3 font-semibold whitespace-nowrap">
-                    {isPsicologa ? 'Despachante que Encaminhou' : 'Clube Filiado'}
-                  </th>
+                  {!isPsicologa && (
+                    <th className="px-4 py-3 font-semibold whitespace-nowrap">Clube Filiado</th>
+                  )}
                   <th className="px-4 py-3 rounded-r-lg font-semibold text-right whitespace-nowrap">Ações</th>
                 </tr>
               </thead>
@@ -324,18 +324,9 @@ export function ListaClientes() {
                     <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
                       {formatarTelefone(cliente.contato)}
                     </td>
+                    {!isPsicologa && (
                     <td className="px-4 py-3 whitespace-nowrap">
-                      {isPsicologa ? (
-                        cliente.despachanteIndicador ? (
-                          <span className="bg-purple-500/15 text-purple-300 border border-purple-500/30 px-2.5 py-1 rounded-full text-xs font-semibold uppercase whitespace-nowrap">
-                            {cliente.despachanteIndicador}
-                          </span>
-                        ) : (
-                          <span className="text-gray-500 text-xs uppercase font-medium whitespace-nowrap">
-                            Particular / Direto
-                          </span>
-                        )
-                      ) : cliente.filiadoProTiro ? (
+                      {cliente.filiadoProTiro ? (
                         <span className="bg-brand-green/20 text-brand-green border border-brand-green/30 px-2.5 py-1 rounded-full text-xs font-semibold uppercase whitespace-nowrap" title={usuario?.dadosEmpresa?.clubeParceiroPadrao || 'CLUBE DE TIRO E CAÇA PRÓ TIRO'}>
                           {usuario?.dadosEmpresa?.clubeParceiroPadrao 
                             ? (usuario.dadosEmpresa.clubeParceiroPadrao.length > 20 ? usuario.dadosEmpresa.clubeParceiroPadrao.substring(0, 17) + '...' : usuario.dadosEmpresa.clubeParceiroPadrao) 
@@ -349,6 +340,7 @@ export function ListaClientes() {
                         </span>
                       )}
                     </td>
+                    )}
                     <td className="px-4 py-3 text-right flex items-center justify-end gap-1 whitespace-nowrap">
                       <button
                         onClick={() => navigate(`/clientes/${cliente.id}`)}

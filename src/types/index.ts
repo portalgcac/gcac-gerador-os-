@@ -329,6 +329,12 @@ export interface CategoriaServico {
 
 export type TipoConta = 'empresa' | 'cac_individual' | 'psicologa';
 
+export interface DespachanteParceiro {
+  id: string;
+  nome: string;
+  contato?: string;
+}
+
 export interface DadosEmpresa {
   id: string;
   nome: string;
@@ -342,6 +348,7 @@ export interface DadosEmpresa {
   cnpj?: string;
   crp?: string;
   valorLaudoPadrao?: number;
+  despachantesParceiros?: DespachanteParceiro[];
   recursosLiberados?: string[];
   logoUrl?: string;
   mensagemAlertaCraf?: string;
