@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Agendamento } from '../../types';
 import { formatarDataParaWhatsApp } from '../../utils/agendamentoFormatador';
-import { MapPin, User, Phone, Crosshair, Calendar, Clock, CheckCircle, Circle, Trash2, Edit2, Eye, Users, DollarSign } from 'lucide-react';
+import { MapPin, User, Phone, Crosshair, Calendar, Clock, CheckCircle, Circle, Trash2, Edit2, Eye, Users, DollarSign, UserX, RefreshCw } from 'lucide-react';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useAuth } from '../../context/AuthContext';
 import { ModalFinalizarLaudoPsicologa } from './ModalFinalizarLaudoPsicologa';
@@ -10,12 +10,13 @@ interface CardAgendamentoProps {
   agendamento: Agendamento;
   onEdit: (a: Agendamento) => void;
   onView: (a: Agendamento) => void;
+  onReagendar?: (a: Agendamento) => void;
 }
 
-export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamentoProps) {
+export function CardAgendamento({ agendamento, onEdit, onView, onReagendar }: CardAgendamentoProps) {
   const { usuario } = useAuth();
   const isPsicologa = usuario?.tipoConta === 'psicologa';
-  const { confirmarAgendamento, finalizarLaudo, registrarPagamentoAgendamento, deletarAgendamento } = useAgendamentos();
+  const { confirmarAgendamento, finalizarLaudo, marcarNaoCompareceu, registrarPagamentoAgendamento, deletarAgendamento } = useAgendamentos();
   const [modalFinalizarAberto, setModalFinalizarAberto] = useState(false);
   const [modoApenasPagamento, setModoApenasPagamento] = useState(false);
 
@@ -110,6 +111,27 @@ export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamento
         </div>
       </div>
 
+      {isPsicologa && agendamento.status === 'nao_compareceu' && (
+        <div className="flex items-center justify-between gap-2 pb-2 text-[10px]">
+          <span className="px-2 py-0.5 rounded-full font-black uppercase bg-red-500/15 text-red-400 border border-red-500/30 flex items-center gap-1">
+            <UserX size={10} /> Não Compareceu
+          </span>
+          {onReagendar && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onReagendar(agendamento);
+              }}
+              className="text-[10px] font-bold text-purple-300 hover:text-purple-200 flex items-center gap-1"
+            >
+              <RefreshCw size={11} />
+              Reagendar
+            </button>
+          )}
+        </div>
+      )}
+
       {isPsicologa && agendamento.status === 'realizado' && (
         <div className="flex items-center justify-between gap-2 pb-2 text-[10px]">
           <span className={`px-2 py-0.5 rounded-full font-black uppercase ${
@@ -141,14 +163,28 @@ export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamento
       )}
       
       <div className="flex justify-between items-center bg-brand-dark-3 -mx-3 -mb-3 p-2 rounded-b-xl border-t border-brand-dark-5">
-        <span className="text-brand-blue-light font-black text-xs">
+        <span className={`font-black text-xs ${agendamento.status === 'nao_compareceu' ? 'text-gray-500 line-through' : 'text-brand-blue-light'}`}>
           {(agendamento.status === 'realizado' && agendamento.statusPagamento === 'pago' && agendamento.valorPago
             ? agendamento.valorPago
             : agendamento.valor
           ).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
         </span>
 
-        <div className="flex gap-2">
+        <div className="flex gap-1.5">
+          {agendamento.status === 'pendente' && isPsicologa && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                if (window.confirm(`Confirmar que ${agendamento.clienteNome} NÃO COMPARECEU?`)) {
+                  marcarNaoCompareceu(agendamento.id);
+                }
+              }}
+              className="px-2 py-1 bg-red-500/15 text-red-300 border border-red-500/30 rounded text-[9px] font-black uppercase hover:bg-red-500/25 transition-all"
+              title="Marcar que o candidato não compareceu"
+            >
+              Faltou
+            </button>
+          )}
           {agendamento.status === 'pendente' && (
             <button 
               onClick={(e) => {

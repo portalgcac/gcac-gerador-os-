@@ -1,12 +1,23 @@
 name: Enviar Push Notifications Diárias
 
 on:
-  # Roda todo dia às 12:00 UTC = 09:00 horário de Brasília (GMT-3)
   schedule:
+    # 12:00 UTC = 09:00 horário de Brasília (Vencimentos CR/CRAF/GT/Manejo)
     - cron: '0 12 * * *'
+    # 21:30 UTC = 18:30 horário de Brasília (Fechamento do Dia — Psicólogas PF)
+    - cron: '30 21 * * *'
 
   # Permite executar manualmente pelo painel do GitHub (para testes)
   workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Modo do disparo (vencimentos ou fechamento_psicologa)'
+        required: false
+        default: 'vencimentos'
+        type: choice
+        options:
+          - vencimentos
+          - fechamento_psicologa
 
 jobs:
   enviar-push:
@@ -52,11 +63,23 @@ jobs:
           # Remover barra no final da URL se houver
           URL=$(echo "$URL" | sed 's/\/$//')
 
+          # Determina o modo de disparo (09:00 = vencimentos, 18:30 = fechamento_psicologa)
+          MODO="${{ github.event.inputs.modo }}"
+          if [ -z "$MODO" ]; then
+            if [ "${{ github.event.schedule }}" = "30 21 * * *" ]; then
+              MODO="fechamento_psicologa"
+            else
+              MODO="vencimentos"
+            fi
+          fi
+          echo "📌 Modo de disparo selecionado: $MODO"
+
           # Executar chamada HTTP para a Edge Function
           RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
             "$URL/functions/v1/enviar-push-diario" \
             -H "Authorization: Bearer $KEY" \
-            -H "Content-Type: application/json")
+            -H "Content-Type: application/json" \
+            -d "{\"modo\":\"$MODO\"}")
 
           CURL_EXIT=$?
           if [ $CURL_EXIT -ne 0 ]; then

@@ -5,8 +5,9 @@ import { useAuth } from '../../context/AuthContext';
 import { CardAgendamento } from './CardAgendamento';
 import { FormularioAgendamento } from './FormularioAgendamento';
 import { ModalConfirmacaoAgendamento } from './ModalConfirmacaoAgendamento';
+import { ModalFechamentoDiaPsicologa } from './ModalFechamentoDiaPsicologa';
 import { CalendarioAgendamentos } from './CalendarioAgendamentos';
-import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X } from 'lucide-react';
+import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X, ClipboardCheck } from 'lucide-react';
 import { Agendamento, TipoAgendamento } from '../../types';
 import { removerAcentos } from '../../utils/formatters';
 
@@ -20,6 +21,8 @@ export function ListaAgendamentos() {
   const stateInicial = location.state as { clientePreDefinido?: { id?: string }; voltarPara?: string } | null;
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState<'pendente' | 'realizado'>('pendente');
+  const [subFiltroHistorico, setSubFiltroHistorico] = useState<'todos' | 'realizado' | 'nao_compareceu'>('todos');
+  const [modalFechamentoAberto, setModalFechamentoAberto] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState<TipoAgendamento | 'Todos'>('Todos');
   const [modo, setModo] = useState<'lista' | 'novo' | 'editar'>(() =>
     stateInicial?.clientePreDefinido ? 'novo' : 'lista'
@@ -73,6 +76,42 @@ export function ListaAgendamentos() {
     setModo('lista');
   };
 
+  const hojeIso = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  })();
+
+  const pendentesFechamento = isPsicologa
+    ? (agendamentos || []).filter(
+        a => a.tipo === 'Psicológico' && a.status === 'pendente' && a.data && a.data <= hojeIso
+      )
+    : [];
+
+  // Abrir Fechamento do Dia automaticamente quando vier da notificação Push (?fechamento=1)
+  useEffect(() => {
+    if (!isPsicologa || estaCarregando) return;
+    const params = new URLSearchParams(location.search);
+    if (params.get('fechamento') === '1' && pendentesFechamento.length > 0) {
+      setModalFechamentoAberto(true);
+      navigate('/agendamentos', { replace: true });
+    }
+  }, [isPsicologa, estaCarregando, location.search, pendentesFechamento.length, navigate]);
+
+  const handleReagendarFalta = (a: Agendamento) => {
+    // Abre um novo agendamento pré-preenchido com os dados do candidato
+    navigate('/agendamentos', {
+      state: {
+        clientePreDefinido: {
+          nome: a.clienteNome,
+          cpf: a.clienteCPF,
+          contato: a.clienteContato,
+          endereco: a.clienteEndereco || '',
+        },
+        despachantePreDefinido: a.despachante || '',
+      },
+    });
+  };
+
   const agendamentosFiltrados = (agendamentos || []).filter(a => {
     const termoNorm = removerAcentos(busca.toLowerCase());
     const matchBusca =
@@ -80,7 +119,16 @@ export function ListaAgendamentos() {
       a.clienteCPF.includes(busca) ||
       (isPsicologa && a.despachante ? removerAcentos(a.despachante.toLowerCase()).includes(termoNorm) : false);
     
-    if (a.status !== statusFiltro) return false;
+    if (statusFiltro === 'pendente') {
+      if (a.status !== 'pendente') return false;
+    } else {
+      if (isPsicologa) {
+        if (a.status !== 'realizado' && a.status !== 'nao_compareceu') return false;
+        if (subFiltroHistorico !== 'todos' && a.status !== subFiltroHistorico) return false;
+      } else if (a.status !== 'realizado') {
+        return false;
+      }
+    }
 
     if (isPsicologa && a.tipo !== 'Psicológico') return false;
 
@@ -169,6 +217,33 @@ export function ListaAgendamentos() {
         </div>
       </div>
 
+      {/* Banner de Fechamento do Dia (Psicóloga) */}
+      {isPsicologa && pendentesFechamento.length > 0 && (
+        <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-600/20 via-amber-500/10 to-brand-dark-2 border border-purple-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
+              <ClipboardCheck size={20} />
+            </div>
+            <div>
+              <p className="text-sm font-black text-white">
+                Fechamento do Dia — {pendentesFechamento.length} {pendentesFechamento.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'}
+              </p>
+              <p className="text-xs text-gray-300">
+                Informe quem concluiu o laudo e quem não compareceu para manter sua agenda e financeiro em dia.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setModalFechamentoAberto(true)}
+            className="btn-primary bg-purple-600 hover:bg-purple-500 text-xs px-4 py-2.5 shrink-0 justify-center"
+          >
+            <ClipboardCheck size={16} />
+            Fazer Fechamento do Dia
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-col md:flex-row gap-4 items-center">
         <div className="flex bg-brand-dark-2 p-1 rounded-2xl border border-brand-dark-5 w-fit">
           <button 
@@ -205,6 +280,29 @@ export function ListaAgendamentos() {
             />
           </div>
           
+          {isPsicologa && statusFiltro === 'realizado' && (
+            <div className="flex items-center gap-1 pr-2">
+              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
+              {([
+                { id: 'todos', label: 'Todos' },
+                { id: 'realizado', label: 'Concluídos' },
+                { id: 'nao_compareceu', label: 'Faltas' },
+              ] as const).map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setSubFiltroHistorico(f.id)}
+                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all ${
+                    subFiltroHistorico === f.id
+                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {!isPsicologa && (
             <div className="flex items-center gap-2 pr-2">
               <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
@@ -229,7 +327,13 @@ export function ListaAgendamentos() {
       {/* Calendário Interativo de Laudos */}
       {mostrarCalendario && (
         <CalendarioAgendamentos
-          agendamentos={(agendamentos || []).filter(a => a.status === statusFiltro && (!isPsicologa || a.tipo === 'Psicológico'))}
+          agendamentos={(agendamentos || []).filter(a => {
+            if (isPsicologa && a.tipo !== 'Psicológico') return false;
+            if (statusFiltro === 'pendente') return a.status === 'pendente';
+            return isPsicologa
+              ? (a.status === 'realizado' || a.status === 'nao_compareceu')
+              : a.status === 'realizado';
+          })}
           dataSelecionada={dataSelecionada}
           onSelectData={setDataSelecionada}
           onNovoAgendamentoNaData={abrirNovoAgendamento}
@@ -322,6 +426,7 @@ export function ListaAgendamentos() {
                 agendamento={a}
                 onEdit={ag => { setAgendamentoEditando(ag); setVoltarPara(null); setModo('editar'); }}
                 onView={ag => setAgendamentoVisualizando(ag)}
+                onReagendar={handleReagendarFalta}
               />
             ))}
           </div>
@@ -390,6 +495,18 @@ export function ListaAgendamentos() {
         <ModalConfirmacaoAgendamento 
           agendamento={agendamentoVisualizando} 
           onClose={() => setAgendamentoVisualizando(null)} 
+        />
+      )}
+
+      {modalFechamentoAberto && (
+        <ModalFechamentoDiaPsicologa
+          agendamentosPendentes={pendentesFechamento}
+          onClose={() => setModalFechamentoAberto(false)}
+          onReagendar={(ag) => {
+            setAgendamentoEditando(ag);
+            setVoltarPara(null);
+            setModo('editar');
+          }}
         />
       )}
     </div>

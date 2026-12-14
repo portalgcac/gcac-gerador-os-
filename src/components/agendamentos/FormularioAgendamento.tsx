@@ -86,7 +86,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
 
   // Preenchimento automático vindo do perfil do cliente
   useEffect(() => {
-    const state = location.state as { clientePreDefinido?: Cliente };
+    const state = location.state as { clientePreDefinido?: Cliente; despachantePreDefinido?: string };
     if (state?.clientePreDefinido && !agendamentoExistente) {
       const c = state.clientePreDefinido;
       setForm(f => ({
@@ -94,7 +94,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
         clienteNome: c.nome,
         clienteCPF: c.cpf,
         clienteContato: c.contato,
-        clienteEndereco: c.endereco || ''
+        clienteEndereco: c.endereco || '',
+        despachante: state.despachantePreDefinido || f.despachante,
       }));
       // Limpar o estado para não repetir o preenchimento
       window.history.replaceState({}, document.title);

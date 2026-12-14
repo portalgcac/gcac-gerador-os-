@@ -138,7 +138,21 @@ export function FinanceiroPsicologa() {
   // Agendados ainda pendentes dentro do período
   const agendadosPendentesPeriodo = useMemo(() => {
     return laudosPsico.filter(a => {
-      if (a.status === 'realizado') return false;
+      if (a.status !== 'pendente') return false;
+      if (!a.data) return false;
+      try {
+        const dt = parseISO(a.data);
+        return isWithinInterval(dt, { start: dataInicio, end: dataFim });
+      } catch {
+        return false;
+      }
+    });
+  }, [laudosPsico, dataInicio, dataFim]);
+
+  // Faltas (não compareceram) dentro do período
+  const faltasPeriodo = useMemo(() => {
+    return laudosPsico.filter(a => {
+      if (a.status !== 'nao_compareceu') return false;
       if (!a.data) return false;
       try {
         const dt = parseISO(a.data);
@@ -170,12 +184,12 @@ export function FinanceiroPsicologa() {
     let qtdCortesia = 0;
 
     const porFormaPgto: Record<string, { total: number; qtd: number }> = {};
-    const porDespachante: Record<string, { nome: string; qtd: number; recebido: number; pendente: number }> = {};
+    const porDespachante: Record<string, { nome: string; qtd: number; faltas: number; recebido: number; pendente: number }> = {};
 
     atendimentosPeriodo.forEach(a => {
       const despNome = (a.despachante || 'PARTICULAR — CLIENTE DIRETO').trim().toUpperCase();
       if (!porDespachante[despNome]) {
-        porDespachante[despNome] = { nome: despNome, qtd: 0, recebido: 0, pendente: 0 };
+        porDespachante[despNome] = { nome: despNome, qtd: 0, faltas: 0, recebido: 0, pendente: 0 };
       }
       porDespachante[despNome].qtd += 1;
 
@@ -199,6 +213,14 @@ export function FinanceiroPsicologa() {
       }
     });
 
+    faltasPeriodo.forEach(a => {
+      const despNome = (a.despachante || 'PARTICULAR — CLIENTE DIRETO').trim().toUpperCase();
+      if (!porDespachante[despNome]) {
+        porDespachante[despNome] = { nome: despNome, qtd: 0, faltas: 0, recebido: 0, pendente: 0 };
+      }
+      porDespachante[despNome].faltas += 1;
+    });
+
     const totalDespesas = despesasPeriodo.reduce((acc, d) => acc + (Number(d.valor) || 0), 0);
     const lucroLiquido = totalRecebido - totalDespesas;
     const ticketMedio = qtdPagos > 0 ? totalRecebido / qtdPagos : 0;
@@ -216,13 +238,14 @@ export function FinanceiroPsicologa() {
       qtdPendentesPgto,
       qtdCortesia,
       totalAtendidos: atendimentosPeriodo.length,
+      totalFaltas: faltasPeriodo.length,
       totalDespesas,
       lucroLiquido,
       ticketMedio,
       listaFormas,
       rankingDespachantes,
     };
-  }, [atendimentosPeriodo, despesasPeriodo]);
+  }, [atendimentosPeriodo, faltasPeriodo, despesasPeriodo]);
 
   const extratoFiltrado = useMemo(() => {
     const termo = removerAcentos(busca.toLowerCase());
@@ -483,8 +506,11 @@ export function FinanceiroPsicologa() {
           </div>
           <p className="text-2xl font-black text-white">{metricas.totalAtendidos}</p>
           <p className="text-[11px] text-gray-400 mt-1">
-            {agendadosPendentesPeriodo.length} agendado(s) no período
-            {metricas.qtdCortesia > 0 ? ` • ${metricas.qtdCortesia} cortesia/reteste` : ''}
+            {agendadosPendentesPeriodo.length} agendado(s)
+            {metricas.totalFaltas > 0 ? (
+              <> • <span className="text-red-400 font-semibold">{metricas.totalFaltas} falta(s)</span></>
+            ) : null}
+            {metricas.qtdCortesia > 0 ? ` • ${metricas.qtdCortesia} cortesia` : ''}
           </p>
         </div>
 
@@ -571,7 +597,8 @@ export function FinanceiroPsicologa() {
                     <thead className="text-[10px] uppercase text-gray-500 border-b border-brand-dark-5">
                       <tr>
                         <th className="py-2 pr-2">Despachante / Origem</th>
-                        <th className="py-2 px-2 text-center">Qtd</th>
+                        <th className="py-2 px-2 text-center">Atend.</th>
+                        <th className="py-2 px-2 text-center">Faltas</th>
                         <th className="py-2 px-2 text-right">Recebido</th>
                         <th className="py-2 pl-2 text-right">Pendente</th>
                       </tr>
@@ -584,6 +611,15 @@ export function FinanceiroPsicologa() {
                             <span className="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 font-black">
                               {d.qtd}
                             </span>
+                          </td>
+                          <td className="py-2.5 px-2 text-center">
+                            {d.faltas > 0 ? (
+                              <span className="px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 font-black">
+                                {d.faltas}
+                              </span>
+                            ) : (
+                              <span className="text-gray-600">-</span>
+                            )}
                           </td>
                           <td className="py-2.5 px-2 text-right font-bold text-emerald-400">
                             {formatarMoeda(d.recebido)}

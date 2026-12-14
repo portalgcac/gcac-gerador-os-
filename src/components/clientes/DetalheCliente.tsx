@@ -1293,9 +1293,15 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
                                 a.status === 'realizado'
                                   ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                  : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                                  : a.status === 'nao_compareceu'
+                                    ? 'bg-red-500/15 text-red-400 border border-red-500/30'
+                                    : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
                               }`}>
-                                {a.status === 'realizado' ? 'Realizado' : 'Agendado'}
+                                {a.status === 'realizado'
+                                  ? 'Realizado'
+                                  : a.status === 'nao_compareceu'
+                                    ? 'Não Compareceu'
+                                    : 'Agendado'}
                               </span>
                               {a.status === 'realizado' && (
                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${

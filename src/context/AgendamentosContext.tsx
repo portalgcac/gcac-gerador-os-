@@ -19,6 +19,7 @@ interface AgendamentosContextType {
     dataPagamento?: string;
     observacaoPagamento?: string;
   }) => Promise<void>;
+  marcarNaoCompareceu: (id: string, motivo?: string) => Promise<void>;
   registrarPagamentoAgendamento: (id: string, dadosPagamento: {
     statusPagamento: StatusPagamentoAgendamento;
     formaPagamento: string;
@@ -341,6 +342,36 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
     await carregarAgendamentos();
   }, [carregarAgendamentos]);
 
+  const marcarNaoCompareceu = useCallback(async (id: string, motivo?: string) => {
+    const updatePayload: any = {
+      status: 'nao_compareceu',
+      status_pagamento: 'pendente',
+      valor_pago: 0,
+      forma_pagamento: '',
+      data_pagamento: null,
+      observacao_pagamento: motivo?.trim() || 'Candidato não compareceu',
+      concluido_em: new Date().toISOString(),
+    };
+
+    const { error } = await supabase
+      .from('agendamentos')
+      .update(updatePayload)
+      .eq('id', id);
+
+    if (error) {
+      if (error.message?.includes('column') || error.code === '42703') {
+        const { error: fallbackErr } = await supabase
+          .from('agendamentos')
+          .update({ status: 'nao_compareceu' })
+          .eq('id', id);
+        if (fallbackErr) throw fallbackErr;
+      } else {
+        throw error;
+      }
+    }
+    await carregarAgendamentos();
+  }, [carregarAgendamentos]);
+
   const registrarPagamentoAgendamento = useCallback(async (
     id: string,
     dadosPagamento: {
@@ -450,6 +481,7 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       confirmarAgendamento,
       confirmarAgendamentoColaborador,
       finalizarLaudo,
+      marcarNaoCompareceu,
       registrarPagamentoAgendamento,
       buscarAgendamentoPorCPF,
       

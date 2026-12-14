@@ -17,12 +17,24 @@ import {
   Check,
   X,
   Loader2,
+  Bell,
+  BellOff,
+  Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../db/supabase';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { compressImage, fileToBase64 } from '../../utils/fileUtils';
 import { DespachanteParceiro } from '../../types';
+import {
+  ativarNotificacoesPush,
+  desativarNotificacoesPush,
+  verificarSubscriptionAtiva,
+  suportaPushNotification,
+  enviarNotificacaoTeste,
+  isIOS,
+  isPWAInstalado,
+} from '../../services/pushNotificationService';
 
 export const getChaveDespachantesLocal = (empresaId?: string) =>
   `gcac_despachantes_parceiros_${empresaId || 'default'}`;
@@ -75,6 +87,52 @@ export function ConfiguracoesPsicologa() {
   const [editandoDespId, setEditandoDespId] = useState<string | null>(null);
   const [editandoDespNome, setEditandoDespNome] = useState('');
   const [editandoDespContato, setEditandoDespContato] = useState('');
+
+  // Notificações Push (Lembrete de fim do dia)
+  const [pushAtivo, setPushAtivo] = useState(false);
+  const [carregandoPush, setCarregandoPush] = useState(false);
+  const [testandoPush, setTestandoPush] = useState(false);
+  const ehIOS = isIOS();
+  const pwaInstalado = isPWAInstalado();
+  const suportaPush = suportaPushNotification();
+
+  useEffect(() => {
+    verificarSubscriptionAtiva().then(setPushAtivo).catch(() => {});
+  }, []);
+
+  const handleTogglePush = async () => {
+    if (!usuario?.empresaId) return;
+    setCarregandoPush(true);
+    try {
+      if (pushAtivo) {
+        await desativarNotificacoesPush(usuario.empresaId);
+        setPushAtivo(false);
+        mostrar('info', 'Notificações desativadas neste aparelho.');
+      } else {
+        const res = await ativarNotificacoesPush(usuario.empresaId);
+        if (res.sucesso) {
+          setPushAtivo(true);
+          mostrar('sucesso', 'Notificações ativadas! Você receberá o lembrete diário às 18h30 se houver agendamentos sem baixa.');
+        } else {
+          mostrar('erro', res.erro || 'Não foi possível ativar as notificações.');
+        }
+      }
+    } finally {
+      setCarregandoPush(false);
+    }
+  };
+
+  const handleTestarPush = async () => {
+    setTestandoPush(true);
+    try {
+      await enviarNotificacaoTeste();
+      mostrar('sucesso', 'Notificação de teste enviada!');
+    } catch {
+      mostrar('erro', 'Não foi possível enviar a notificação de teste.');
+    } finally {
+      setTestandoPush(false);
+    }
+  };
 
   useEffect(() => {
     if (usuario?.dadosEmpresa) {
@@ -555,6 +613,78 @@ export function ConfiguracoesPsicologa() {
             ))}
           </div>
         )}
+      </div>
+
+      {/* Card 3: App no Celular (iPhone / Android) e Lembrete de Fim do Dia */}
+      <div className="card space-y-4 border-purple-500/20">
+        <div>
+          <h2 className="text-base font-bold text-white flex items-center gap-2">
+            <Bell size={18} className="text-purple-400" />
+            App no Celular & Lembrete de Fim do Dia (18h30)
+          </h2>
+          <p className="text-xs text-gray-400 mt-1">
+            Ative as notificações para receber um lembrete automático todo dia às <strong className="text-white">18h30</strong> caso algum agendamento do dia ainda não tenha recebido baixa (Concluído ou Não Compareceu).
+          </p>
+        </div>
+
+        {ehIOS && !pwaInstalado && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">
+            <p className="font-bold text-amber-300">📱 Usando iPhone?</p>
+            <p>
+              Para ativar notificações no iPhone, primeiro salve o Portal G CAC na <strong>Tela de Início</strong> pelo Safari (botão <strong>Compartilhar ↑ → Adicionar à Tela de Início</strong>) e abra o app pelo ícone criado.
+            </p>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {suportaPush ? (
+            <button
+              type="button"
+              disabled={carregandoPush}
+              onClick={handleTogglePush}
+              className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2 transition-all border ${
+                pushAtivo
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                  : 'bg-purple-600 hover:bg-purple-500 text-white border-purple-500/40'
+              }`}
+            >
+              {pushAtivo ? <BellOff size={15} /> : <Bell size={15} />}
+              {carregandoPush
+                ? 'Processando...'
+                : pushAtivo
+                  ? 'Notificações Ativas (Clique p/ Desativar)'
+                  : 'Ativar Lembrete no Celular'}
+            </button>
+          ) : (
+            <span className="text-xs text-gray-400 bg-brand-dark-3 px-3 py-2 rounded-xl border border-brand-dark-5">
+              {ehIOS
+                ? 'Instale na Tela de Início pelo Safari para liberar notificações neste iPhone.'
+                : 'Este navegador não suporta notificações push.'}
+            </span>
+          )}
+
+          {pushAtivo && (
+            <button
+              type="button"
+              disabled={testandoPush}
+              onClick={handleTestarPush}
+              className="btn-ghost text-xs border border-brand-dark-5 py-2.5 px-3.5"
+            >
+              {testandoPush ? 'Enviando...' : 'Testar Notificação'}
+            </button>
+          )}
+
+          {!pwaInstalado && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('gcac-abrir-instalar-pwa'))}
+              className="btn-ghost text-xs border border-purple-500/30 text-purple-300 hover:text-white py-2.5 px-3.5 flex items-center gap-1.5"
+            >
+              <Smartphone size={14} />
+              Como Instalar no iPhone / Android
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Conta conectada */}

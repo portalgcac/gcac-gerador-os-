@@ -215,7 +215,17 @@ Deno.serve(async (req) => {
   }
 
   try {
-    console.log('🔔 Iniciando envio de push notifications diárias...');
+    let modo = 'vencimentos';
+    try {
+      const body = await req.json();
+      if (body?.modo === 'fechamento_psicologa') {
+        modo = 'fechamento_psicologa';
+      }
+    } catch {
+      // Requisição sem JSON body usa modo padrão 'vencimentos'
+    }
+
+    console.log(`🔔 Iniciando envio de push notifications (modo: ${modo})...`);
 
     // Buscar todas as subscriptions ativas
     const { data: subscriptions, error } = await supabase
@@ -224,7 +234,7 @@ Deno.serve(async (req) => {
 
     if (error) throw error;
     if (!subscriptions || subscriptions.length === 0) {
-      return new Response(JSON.stringify({ ok: true, enviados: 0, msg: 'Nenhuma subscription ativa.' }), {
+      return new Response(JSON.stringify({ ok: true, modo, enviados: 0, msg: 'Nenhuma subscription ativa.' }), {
         headers: { 'Content-Type': 'application/json' },
       });
     }
@@ -235,6 +245,72 @@ Deno.serve(async (req) => {
       .select('id, nome, tipo_conta');
     
     const empresaMap = new Map((todasEmpresas || []).map(e => [e.id, e]));
+
+    // Agrupar subscriptions por empresa_id
+    const porEmpresa = subscriptions.reduce((acc: Record<string, PushSubscription[]>, sub) => {
+      if (!acc[sub.empresa_id]) acc[sub.empresa_id] = [];
+      acc[sub.empresa_id].push(sub);
+      return acc;
+    }, {});
+
+    // ─── Modo 2: Lembrete de Fim do Dia para Psicólogas Credenciadas PF ──────
+    if (modo === 'fechamento_psicologa') {
+      // Data atual no fuso de Brasília (UTC-3)
+      const agoraUtc = new Date();
+      const agoraBrasilia = new Date(agoraUtc.getTime() - 3 * 60 * 60 * 1000);
+      const hojeBrasilia = agoraBrasilia.toISOString().split('T')[0];
+
+      let totalEnviadosPsico = 0;
+      let totalPsicologasNotificadas = 0;
+
+      for (const [empresaId, subs] of Object.entries(porEmpresa)) {
+        const empInfo = empresaMap.get(empresaId);
+        if (empInfo?.tipo_conta !== 'psicologa') continue;
+
+        const { data: pendentes } = await supabase
+          .from('agendamentos')
+          .select('id, data, cliente_nome')
+          .eq('empresa_id', empresaId)
+          .eq('tipo', 'Psicológico')
+          .eq('status', 'pendente')
+          .lte('data', hojeBrasilia);
+
+        const lista = pendentes || [];
+        if (lista.length === 0) {
+          console.log(`✅ Psicóloga ${empInfo.nome}: todos os agendamentos já receberam baixa.`);
+          continue;
+        }
+
+        const deHoje = lista.filter(a => a.data === hojeBrasilia).length;
+        const atrasados = lista.length - deHoje;
+        const detalhe =
+          deHoje > 0 && atrasados > 0
+            ? `${deHoje} de hoje e ${atrasados} anterior(es)`
+            : deHoje > 0
+              ? `${deHoje} de hoje`
+              : `${atrasados} de dia(s) anterior(es)`;
+
+        const titulo = `📋 Fechamento do Dia — Portal G CAC`;
+        const corpo = `Você tem ${lista.length} ${lista.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'} (${detalhe}). Toque para marcar concluídos ou faltas.`;
+
+        totalPsicologasNotificadas++;
+        for (const sub of subs) {
+          const ok = await enviarPush(sub, titulo, corpo, '/agendamentos?fechamento=1');
+          if (ok) totalEnviadosPsico++;
+        }
+      }
+
+      console.log(`✅ Fechamento psicóloga: ${totalEnviadosPsico} push enviados para ${totalPsicologasNotificadas} clínica(s).`);
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          modo,
+          enviados: totalEnviadosPsico,
+          clinicasNotificadas: totalPsicologasNotificadas,
+        }),
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+    }
 
     // Buscar vínculos ativos de despachantes com CACs
     const { data: todosVinculos } = await supabase
@@ -248,13 +324,6 @@ Deno.serve(async (req) => {
       return acc;
     }, {});
 
-    // Agrupar subscriptions por empresa_id
-    const porEmpresa = subscriptions.reduce((acc: Record<string, PushSubscription[]>, sub) => {
-      if (!acc[sub.empresa_id]) acc[sub.empresa_id] = [];
-      acc[sub.empresa_id].push(sub);
-      return acc;
-    }, {});
-
     let totalEnviados = 0;
     let totalEmpresasComAlerta = 0;
 
@@ -263,6 +332,7 @@ Deno.serve(async (req) => {
 
     for (const [empresaId, subs] of Object.entries(porEmpresa)) {
       const empInfo = empresaMap.get(empresaId);
+      if (empInfo?.tipo_conta === 'psicologa') continue;
       const isCacIndividual = empInfo?.tipo_conta === 'cac_individual';
       const empresaNome = empInfo?.nome || '';
 

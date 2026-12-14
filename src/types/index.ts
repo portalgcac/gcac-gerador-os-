@@ -495,7 +495,7 @@ export interface Agendamento {
   confirmadoColaborador?: boolean;
   despachante?: string;
   usuarioId?: string;
-  status?: 'pendente' | 'realizado';
+  status?: 'pendente' | 'realizado' | 'nao_compareceu';
   statusPagamento?: StatusPagamentoAgendamento;
   formaPagamento?: string;
   valorPago?: number;
