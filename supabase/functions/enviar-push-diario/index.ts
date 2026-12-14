@@ -3,14 +3,34 @@
 // Deno runtime
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import webpush from 'https://esm.sh/web-push';
+import webpush from 'npm:web-push@3.6.7';
 
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
-const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY')!;
-const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY')!;
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
+const SUPABASE_SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const VAPID_PUBLIC_KEY = Deno.env.get('VAPID_PUBLIC_KEY') || '';
+const VAPID_PRIVATE_KEY = Deno.env.get('VAPID_PRIVATE_KEY') || '';
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_KEY);
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
+};
+
+let vapidConfigurado = false;
+function garantirVapidConfigurado() {
+  if (vapidConfigurado) return;
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
+    throw new Error('Secrets VAPID_PUBLIC_KEY ou VAPID_PRIVATE_KEY não configurados no Supabase.');
+  }
+  webpush.setVapidDetails(
+    'mailto:contato@gcac.com.br',
+    VAPID_PUBLIC_KEY,
+    VAPID_PRIVATE_KEY
+  );
+  vapidConfigurado = true;
+}
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -28,17 +48,11 @@ interface AlertaItem {
   nivel: 'CRITICO' | 'AVISO' | 'VENCIDO';
 }
 
-// Configurar detalhes do VAPID para o envio de push
-webpush.setVapidDetails(
-  'mailto:contato@gcac.com.br',
-  VAPID_PUBLIC_KEY,
-  VAPID_PRIVATE_KEY
-);
-
 // ─── Enviar Push Criptografado ──────────────────────────────────────────────
 
 async function enviarPush(sub: PushSubscription, titulo: string, corpo: string, url: string): Promise<boolean> {
   try {
+    garantirVapidConfigurado();
     const pushSubscription = {
       endpoint: sub.endpoint,
       keys: {
@@ -211,7 +225,7 @@ function montarMensagem(alertas: AlertaItem[]): { titulo: string; corpo: string 
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: { 'Access-Control-Allow-Origin': '*' } });
+    return new Response('ok', { headers: corsHeaders });
   }
 
   try {
