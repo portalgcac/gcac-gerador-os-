@@ -203,8 +203,8 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (salvandoRef.current) return;
-    if (!form.nome.trim() || !form.cpf.trim() || !form.contato.trim()) {
-      alert('Nome, CPF e Contato são obrigatórios.');
+    if (!form.nome.trim() || !form.cpf.trim() || (!isPsicologa && !form.contato.trim())) {
+      alert(isPsicologa ? 'Nome e CPF são obrigatórios.' : 'Nome, CPF e Contato são obrigatórios.');
       return;
     }
 
@@ -332,7 +332,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
                 />
               </div>
               <div>
-                <label className="label label-required">Contato (WhatsApp)</label>
+                <label className="label">Contato / WhatsApp (Opcional)</label>
                 <input
                   type="tel"
                   className="input"

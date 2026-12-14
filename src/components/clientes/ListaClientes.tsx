@@ -322,7 +322,7 @@ export function ListaClientes() {
                         <p className="text-xs text-brand-metal whitespace-nowrap">{formatarCPF(cliente.cpf)}</p>
                       </td>
                     <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
-                      {formatarTelefone(cliente.contato)}
+                      {cliente.contato?.trim() ? formatarTelefone(cliente.contato) : <span className="text-gray-500 text-xs">Não informado</span>}
                     </td>
                     {!isPsicologa && (
                     <td className="px-4 py-3 whitespace-nowrap">

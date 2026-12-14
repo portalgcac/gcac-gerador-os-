@@ -32,8 +32,11 @@ export function gerarTextoAgendamento(agendamento: Agendamento): string {
         : '*Confirmação de agendamento de Laudo psicológico*',
       agendamento.clienteNome.toUpperCase(),
       `CPF: ${agendamento.clienteCPF}`,
-      `Contato: ${agendamento.clienteContato}`,
     ];
+
+    if (agendamento.clienteContato?.trim()) {
+      linhas.push(`Contato: ${agendamento.clienteContato}`);
+    }
 
     if (agendamento.clienteEndereco?.trim()) {
       linhas.push(`Endereço: ${agendamento.clienteEndereco}`);

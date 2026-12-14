@@ -997,7 +997,9 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 </div>
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Telefone</p>
-                  <p className="text-white font-medium">{formatarTelefone(cliente.contato)}</p>
+                  <p className="text-white font-medium">
+                    {cliente.contato?.trim() ? formatarTelefone(cliente.contato) : <span className="text-gray-500 text-xs">Não informado</span>}
+                  </p>
                 </div>
               </div>
               {!isPsicologa && cliente.dataNascimento && (

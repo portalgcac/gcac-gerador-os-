@@ -97,7 +97,7 @@ export function CardAgendamento({ agendamento, onEdit, onView, onReagendar }: Ca
             <span className="text-gray-400 truncate">{agendamento.arma}</span>
           </div>
         )}
-        {isPsicologa && (
+        {isPsicologa && agendamento.clienteContato?.trim() && (
           <div className="flex items-center gap-1.5 min-w-0">
             <Phone size={10} className="text-purple-400 flex-shrink-0" />
             <span className="text-gray-300 truncate">{agendamento.clienteContato}</span>

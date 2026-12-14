@@ -296,7 +296,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     const e: Record<string, string> = {};
     if (!form.clienteNome.trim()) e.clienteNome = 'Nome é obrigatório';
     if (!form.clienteCPF.trim())  e.clienteCPF = 'CPF é obrigatório';
-    if (!form.clienteContato.trim()) e.clienteContato = 'Contato é obrigatório';
+    if (!isPsicologa && !form.clienteContato.trim()) e.clienteContato = 'Contato é obrigatório';
     if (!form.data)               e.data        = 'Data é obrigatória';
     if (!form.horario)            e.horario     = 'Horário é obrigatório';
     if (!isPsicologa && !form.arma) e.arma      = 'Informe a arma';
@@ -496,7 +496,9 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
               {erros.clienteCPF && <p className="text-red-400 text-xs mt-1">{erros.clienteCPF}</p>}
             </div>
             <div>
-              <label className="label label-required">Contato</label>
+              <label className={`label ${isPsicologa ? '' : 'label-required'}`}>
+                {isPsicologa ? 'Contato (Opcional)' : 'Contato'}
+              </label>
               <input 
                 type="tel" 
                 className={`input ${erros.clienteContato ? 'input-error' : ''}`}

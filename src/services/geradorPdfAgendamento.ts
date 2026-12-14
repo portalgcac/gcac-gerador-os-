@@ -93,7 +93,9 @@ export async function gerarPdfAgendamentoBlob(agendamento: Agendamento): Promise
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
   doc.text(`CPF: ${agendamento.clienteCPF}`, 18, y + 23);
-  doc.text(`Contato: ${agendamento.clienteContato}`, 18, y + 28);
+  if (agendamento.clienteContato?.trim()) {
+    doc.text(`Contato: ${agendamento.clienteContato}`, 18, y + 28);
+  }
   
   if (agendamento.clienteEndereco?.trim()) {
     const enderecoArr = doc.splitTextToSize(`Endereço: ${agendamento.clienteEndereco}`, largura - 40);
