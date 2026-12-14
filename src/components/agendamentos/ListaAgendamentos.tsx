@@ -12,6 +12,7 @@ import { removerAcentos } from '../../utils/formatters';
 
 export function ListaAgendamentos() {
   const { usuario } = useAuth();
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
   const location = useLocation();
   const navigate = useNavigate();
   const { agendamentos, estaCarregando } = useAgendamentos();
@@ -73,12 +74,17 @@ export function ListaAgendamentos() {
   };
 
   const agendamentosFiltrados = (agendamentos || []).filter(a => {
-    const matchBusca = removerAcentos(a.clienteNome.toLowerCase()).includes(removerAcentos(busca.toLowerCase())) || 
-                       a.clienteCPF.includes(busca);
+    const termoNorm = removerAcentos(busca.toLowerCase());
+    const matchBusca =
+      removerAcentos(a.clienteNome.toLowerCase()).includes(termoNorm) ||
+      a.clienteCPF.includes(busca) ||
+      (isPsicologa && a.despachante ? removerAcentos(a.despachante.toLowerCase()).includes(termoNorm) : false);
     
     if (a.status !== statusFiltro) return false;
 
-    const matchTipo = filtroTipo === 'Todos' || a.tipo === filtroTipo;
+    if (isPsicologa && a.tipo !== 'Psicológico') return false;
+
+    const matchTipo = isPsicologa || filtroTipo === 'Todos' || a.tipo === filtroTipo;
     if (!matchTipo) return false;
 
     if (dataSelecionada && a.data !== dataSelecionada) {
@@ -106,10 +112,14 @@ export function ListaAgendamentos() {
           </button>
           <div>
             <h1 className="text-2xl font-bold text-white leading-tight">
-              {modo === 'novo' ? 'Novo Agendamento de Laudo' : 'Editar Agendamento de Laudo'}
+              {modo === 'novo'
+                ? (isPsicologa ? 'Agendar Laudo de Aptidão Psicológica' : 'Novo Agendamento de Laudo')
+                : (isPsicologa ? 'Editar Agendamento Psicológico' : 'Editar Agendamento de Laudo')}
             </h1>
             <p className="text-gray-500 text-xs mt-0.5 font-medium uppercase tracking-wider">
-              {modo === 'novo' ? 'Preencha os detalhes do laudo' : 'Atualize as informações do agendamento'}
+              {isPsicologa
+                ? 'Laudo de Aptidão Psicológica para Manuseio de Arma de Fogo (PF)'
+                : (modo === 'novo' ? 'Preencha os detalhes do laudo' : 'Atualize as informações do agendamento')}
             </p>
           </div>
         </div>
@@ -128,10 +138,14 @@ export function ListaAgendamentos() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Calendar className="text-brand-blue" size={28} />
-            Agendamentos de Laudos
+            <Calendar className={isPsicologa ? 'text-purple-400' : 'text-brand-blue'} size={28} />
+            {isPsicologa ? 'Agenda de Laudos Psicológicos' : 'Agendamentos de Laudos'}
           </h1>
-          <p className="text-gray-500 text-sm mt-1">Gerencie seus laudos e facilite a comunicação com clientes</p>
+          <p className="text-gray-500 text-sm mt-1">
+            {isPsicologa
+              ? 'Laudo de Aptidão Psicológica para Manuseio de Arma de Fogo — organize datas, conclusões e pagamentos'
+              : 'Gerencie seus laudos e facilite a comunicação com clientes'}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -184,40 +198,43 @@ export function ListaAgendamentos() {
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input 
               type="text" 
-              placeholder="Buscar por nome ou CPF..."
+              placeholder={isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
               className="input pl-10 h-11 bg-transparent border-none"
               value={busca}
               onChange={e => setBusca(e.target.value)}
             />
           </div>
           
-          <div className="flex items-center gap-2 pr-2">
-            <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
-            {(['Todos', 'Psicológico', 'Tiro'] as const).map(t => (
-              <button
-                key={t}
-                onClick={() => setFiltroTipo(t)}
-                className={`py-2 px-4 rounded-xl text-[10px] font-black uppercase transition-all ${
-                  filtroTipo === t 
-                    ? 'bg-brand-dark-4 text-brand-blue-light border border-brand-blue/20' 
-                    : 'text-gray-500 hover:text-gray-300'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
+          {!isPsicologa && (
+            <div className="flex items-center gap-2 pr-2">
+              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
+              {(['Todos', 'Psicológico', 'Tiro'] as const).map(t => (
+                <button
+                  key={t}
+                  onClick={() => setFiltroTipo(t)}
+                  className={`py-2 px-4 rounded-xl text-[10px] font-black uppercase transition-all ${
+                    filtroTipo === t 
+                      ? 'bg-brand-dark-4 text-brand-blue-light border border-brand-blue/20' 
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Calendário Interativo de Laudos */}
       {mostrarCalendario && (
         <CalendarioAgendamentos
-          agendamentos={(agendamentos || []).filter(a => a.status === statusFiltro)}
+          agendamentos={(agendamentos || []).filter(a => a.status === statusFiltro && (!isPsicologa || a.tipo === 'Psicológico'))}
           dataSelecionada={dataSelecionada}
           onSelectData={setDataSelecionada}
           onNovoAgendamentoNaData={abrirNovoAgendamento}
           statusFiltro={statusFiltro}
+          somentePsicologico={isPsicologa}
         />
       )}
 
@@ -261,8 +278,10 @@ export function ListaAgendamentos() {
           </h3>
           <p className="text-gray-500 text-sm max-w-sm leading-relaxed mb-4">
             {dataSelecionada
-              ? 'Esta data está livre! Você pode agendar novos laudos de tiro ou psicológicos para este dia.'
-              : busca || filtroTipo !== 'Todos' 
+              ? (isPsicologa
+                  ? 'Esta data está livre! Você pode agendar novos laudos de aptidão psicológica para este dia.'
+                  : 'Esta data está livre! Você pode agendar novos laudos de tiro ou psicológicos para este dia.')
+              : busca || (!isPsicologa && filtroTipo !== 'Todos') 
               ? 'Não encontramos nenhum registro para os filtros aplicados.' 
               : 'Você ainda não registrou nenhum agendamento de laudo. Comece agora para manter o controle total.'}
           </p>
@@ -284,6 +303,28 @@ export function ListaAgendamentos() {
               </button>
             </div>
           )}
+        </div>
+      ) : isPsicologa ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 mb-2 px-2">
+            <div className="w-2 h-6 bg-purple-500 rounded-full" />
+            <h2 className="text-sm font-black uppercase tracking-widest text-white">
+              Laudos de Aptidão Psicológica — Manuseio de Arma de Fogo
+            </h2>
+            <span className="ml-auto bg-brand-dark-3 px-2 py-0.5 rounded text-[10px] font-bold text-gray-400 border border-brand-dark-5">
+              {agendamentosFiltrados.length}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {agendamentosFiltrados.map(a => (
+              <CardAgendamento
+                key={a.id}
+                agendamento={a}
+                onEdit={ag => { setAgendamentoEditando(ag); setVoltarPara(null); setModo('editar'); }}
+                onView={ag => setAgendamentoVisualizando(ag)}
+              />
+            ))}
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">

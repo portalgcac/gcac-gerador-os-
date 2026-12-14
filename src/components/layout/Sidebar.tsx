@@ -114,6 +114,15 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
     return (link.slug === 'clientes' && link.to === '/clientes') || link.slug === 'agenda' || link.slug === 'config';
   }
 
+  if (usuario?.tipoConta === 'psicologa') {
+    return (
+      link.slug === 'agendamentos' ||
+      (link.slug === 'clientes' && link.to === '/clientes') ||
+      link.slug === 'financeiro' ||
+      link.slug === 'config'
+    );
+  }
+
   if (link.slug === 'equipe') {
     return usuario?.role === 'admin' && usuario?.tipoConta !== 'cac_individual';
   }
@@ -190,6 +199,10 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
 
 const filtrarLinks = (usuario: any, temAcessoRecurso: (r: string) => boolean) => {
   const acessiveis = LINKS_MENU_BASE.filter(link => temAcessoLink(link, usuario, temAcessoRecurso));
+  if (usuario?.tipoConta === 'psicologa') {
+    const ordemPsico = ['agendamentos', 'clientes', 'financeiro', 'config'];
+    return [...acessiveis].sort((a, b) => ordemPsico.indexOf(a.slug) - ordemPsico.indexOf(b.slug));
+  }
   return ordenarLinksMenu(acessiveis, usuario?.empresaId);
 };
 
@@ -197,6 +210,12 @@ const getLinkLabel = (link: typeof LINKS_MENU_BASE[0], usuario: any) => {
   if (usuario?.tipoConta === 'cac_individual') {
     if (link.slug === 'clientes') return 'Meu Acervo & CR';
     if (link.slug === 'agenda') return 'Meus Lembretes';
+  }
+  if (usuario?.tipoConta === 'psicologa') {
+    if (link.slug === 'agendamentos') return 'Agendamentos';
+    if (link.slug === 'clientes') return 'Clientes / Candidatos';
+    if (link.slug === 'financeiro') return 'Financeiro';
+    if (link.slug === 'config') return 'Minha Clínica';
   }
   return link.label;
 };
@@ -338,6 +357,15 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
                   {usuario?.nome}
                 </p>
               </>
+            ) : usuario?.tipoConta === 'psicologa' ? (
+              <>
+                <p className="text-purple-400 text-xs font-bold tracking-wider uppercase mb-1">
+                  Psicóloga Credenciada PF
+                </p>
+                <p className="font-black text-white text-base leading-tight break-words px-2" title={usuario?.empresaNome || usuario?.nome}>
+                  {usuario?.empresaNome || usuario?.nome}
+                </p>
+              </>
             ) : (
               <>
                 <p className="text-brand-green text-xs font-bold tracking-wider uppercase mb-1">
@@ -447,7 +475,7 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
               );
             })}
 
-            {isAdmin && usuario?.tipoConta !== 'cac_individual' && (
+            {isAdmin && usuario?.tipoConta === 'empresa' && (
               <div className="pt-2 space-y-1">
                 {/* Botão: Nova OS */}
                 <button
@@ -530,6 +558,10 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
                   <p className="text-[10px] text-brand-blue-light uppercase font-bold tracking-tighter opacity-80">
                     Atirador CAC
                   </p>
+                ) : usuario.tipoConta === 'psicologa' ? (
+                  <p className="text-[10px] text-purple-400 uppercase font-bold tracking-tighter">
+                    Psicóloga Credenciada PF
+                  </p>
                 ) : contextoAtivo === 'portal_saas' ? (
                   <p className="text-[10px] text-purple-400 uppercase font-bold tracking-tighter">
                     {ehGestorPrincipal ? '👑 Gestor Principal' : '🛡️ Sócio do Portal'}
@@ -598,9 +630,9 @@ export function NavegacaoInferior({ onAbrirMenu }: NavegacaoInferiorProps = {}) 
     if (label === 'Rotina Diária') return 'Rotina';
     if (label === 'Agenda / Lembretes') return 'Lembretes';
     if (label === 'Ordens de Serviço') return 'Ordens';
-    if (label === 'Meus Clientes') return 'Clientes';
-    if (label === 'Configurações') return 'Config';
-    if (label === 'Agendamentos' || label === 'Agendamentos de Laudos') return 'Laudos';
+    if (label === 'Meus Clientes' || label === 'Clientes / Candidatos') return 'Clientes';
+    if (label === 'Configurações' || label === 'Minha Clínica') return 'Clínica';
+    if (label === 'Agendamentos' || label === 'Agendamentos de Laudos') return 'Agenda';
     if (label === 'Equipe do Escritório') return 'Equipe';
     return label;
   };

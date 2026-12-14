@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Agendamento } from '../../types';
 import { formatarDataParaWhatsApp } from '../../utils/agendamentoFormatador';
-import { MapPin, User, Phone, Crosshair, Calendar, Clock, CheckCircle, Circle, Trash2, Edit2, Eye, Users } from 'lucide-react';
+import { MapPin, User, Phone, Crosshair, Calendar, Clock, CheckCircle, Circle, Trash2, Edit2, Eye, Users, DollarSign } from 'lucide-react';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useAuth } from '../../context/AuthContext';
+import { ModalFinalizarLaudoPsicologa } from './ModalFinalizarLaudoPsicologa';
 
 interface CardAgendamentoProps {
   agendamento: Agendamento;
@@ -13,7 +14,10 @@ interface CardAgendamentoProps {
 
 export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamentoProps) {
   const { usuario } = useAuth();
-  const { confirmarAgendamento, finalizarLaudo, deletarAgendamento } = useAgendamentos();
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const { confirmarAgendamento, finalizarLaudo, registrarPagamentoAgendamento, deletarAgendamento } = useAgendamentos();
+  const [modalFinalizarAberto, setModalFinalizarAberto] = useState(false);
+  const [modoApenasPagamento, setModoApenasPagamento] = useState(false);
 
   const handleToggleConfirmar = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -74,36 +78,91 @@ export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamento
       </div>
 
       <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] border-t border-brand-dark-5/50 pt-2 mb-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <MapPin size={10} className="text-brand-blue flex-shrink-0" />
-          <span className="text-gray-400 truncate">{agendamento.local}</span>
-        </div>
-        <div className="flex items-center gap-1.5 min-w-0">
-          <User size={10} className="text-brand-blue flex-shrink-0" />
-          <span className="text-gray-400 truncate">{agendamento.profissional}</span>
-        </div>
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Crosshair size={10} className="text-brand-blue flex-shrink-0" />
-          <span className="text-gray-400 truncate">{agendamento.arma}</span>
-        </div>
-        <div className="flex items-center gap-1.5 min-w-0">
+        {agendamento.local && (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <MapPin size={10} className="text-brand-blue flex-shrink-0" />
+            <span className="text-gray-400 truncate">{agendamento.local}</span>
+          </div>
+        )}
+        {!isPsicologa && (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <User size={10} className="text-brand-blue flex-shrink-0" />
+            <span className="text-gray-400 truncate">{agendamento.profissional}</span>
+          </div>
+        )}
+        {!isPsicologa && (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Crosshair size={10} className="text-brand-blue flex-shrink-0" />
+            <span className="text-gray-400 truncate">{agendamento.arma}</span>
+          </div>
+        )}
+        {isPsicologa && (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Phone size={10} className="text-purple-400 flex-shrink-0" />
+            <span className="text-gray-300 truncate">{agendamento.clienteContato}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5 min-w-0 col-span-2 sm:col-span-1">
           <Users size={10} className="text-brand-green flex-shrink-0" />
-          <span className="text-gray-400 truncate text-[9px] uppercase">{agendamento.despachante}</span>
+          <span className="text-gray-300 truncate text-[9px] uppercase">
+            {agendamento.despachante || 'PARTICULAR / DIRETO'}
+          </span>
         </div>
       </div>
+
+      {isPsicologa && agendamento.status === 'realizado' && (
+        <div className="flex items-center justify-between gap-2 pb-2 text-[10px]">
+          <span className={`px-2 py-0.5 rounded-full font-black uppercase ${
+            agendamento.statusPagamento === 'pago'
+              ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+              : agendamento.statusPagamento === 'cortesia'
+                ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+          }`}>
+            {agendamento.statusPagamento === 'pago'
+              ? `Pago${agendamento.formaPagamento ? ` • ${agendamento.formaPagamento}` : ''}`
+              : agendamento.statusPagamento === 'cortesia'
+                ? 'Cortesia / Reteste'
+                : 'Pagamento Pendente'}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setModoApenasPagamento(true);
+              setModalFinalizarAberto(true);
+            }}
+            className="text-[10px] font-bold text-purple-300 hover:text-purple-200 flex items-center gap-1"
+          >
+            <DollarSign size={11} />
+            {agendamento.statusPagamento === 'pago' ? 'Editar Pgto' : 'Registrar Pgto'}
+          </button>
+        </div>
+      )}
       
       <div className="flex justify-between items-center bg-brand-dark-3 -mx-3 -mb-3 p-2 rounded-b-xl border-t border-brand-dark-5">
         <span className="text-brand-blue-light font-black text-xs">
-          {agendamento.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+          {(agendamento.status === 'realizado' && agendamento.statusPagamento === 'pago' && agendamento.valorPago
+            ? agendamento.valorPago
+            : agendamento.valor
+          ).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
         </span>
 
         <div className="flex gap-2">
           {agendamento.status === 'pendente' && (
             <button 
-              onClick={(e) => { e.stopPropagation(); if (window.confirm('Marcar este laudo como realizado?')) finalizarLaudo(agendamento.id); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isPsicologa) {
+                  setModoApenasPagamento(false);
+                  setModalFinalizarAberto(true);
+                } else if (window.confirm('Marcar este laudo como realizado?')) {
+                  finalizarLaudo(agendamento.id);
+                }
+              }}
               className="px-2 py-1 bg-brand-green/20 text-brand-green-light border border-brand-green/30 rounded text-[9px] font-black uppercase hover:bg-brand-green/30 transition-all"
             >
-              Finalizar
+              {isPsicologa ? 'Concluir' : 'Finalizar'}
             </button>
           )}
           <button 
@@ -114,6 +173,21 @@ export function CardAgendamento({ agendamento, onEdit, onView }: CardAgendamento
           </button>
         </div>
       </div>
+
+      {modalFinalizarAberto && (
+        <ModalFinalizarLaudoPsicologa
+          agendamento={agendamento}
+          modoApenasPagamento={modoApenasPagamento}
+          onClose={() => setModalFinalizarAberto(false)}
+          onConfirmar={async (dadosPgto) => {
+            if (modoApenasPagamento) {
+              await registrarPagamentoAgendamento(agendamento.id, dadosPgto);
+            } else {
+              await finalizarLaudo(agendamento.id, dadosPgto);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

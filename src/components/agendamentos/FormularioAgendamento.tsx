@@ -40,25 +40,40 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
   const [focoNome, setFocoNome] = useState(false);
 
   const { usuario } = useAuth();
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
   const ehEmpresaPrincipal = usuario?.empresaId === EMPRESA_PRINCIPAL_ID;
-  const despachantePadrao = ehEmpresaPrincipal
-    ? 'GCAC / Guilherme'
-    : (usuario?.dadosEmpresa?.razaoSocialFantasia || usuario?.empresaNome || usuario?.nome || '');
+  const despachantePadrao = isPsicologa
+    ? ''
+    : ehEmpresaPrincipal
+      ? 'GCAC / Guilherme'
+      : (usuario?.dadosEmpresa?.razaoSocialFantasia || usuario?.empresaNome || usuario?.nome || '');
+  const profissionalPsicologaPadrao = usuario?.dadosEmpresa?.responsavelNome
+    ? `${usuario.dadosEmpresa.responsavelNome}${usuario.dadosEmpresa.crp ? ` (CRP ${usuario.dadosEmpresa.crp})` : ''}`
+    : (usuario?.nome || '');
+  const localPsicologaPadrao = usuario?.dadosEmpresa?.endereco || usuario?.empresaNome || '';
+  const valorPsicologaPadrao = usuario?.dadosEmpresa?.valorLaudoPadrao != null ? Number(usuario.dadosEmpresa.valorLaudoPadrao) : 300;
   const [foiSalvo, setFoiSalvo] = useState(false);
   const [ultimoTipoSalvo, setUltimoTipoSalvo] = useState<TipoAgendamento | null>(null);
 
+  const despachantesSugeridosPsico = Array.from(
+    new Set([
+      ...clientes.map(c => c.despachanteIndicador?.trim().toUpperCase()),
+      ...agendamentos.map(a => a.despachante?.trim().toUpperCase()),
+    ].filter((d): d is string => Boolean(d)))
+  ).sort();
+
   const [form, setForm] = useState({
-    tipo:               (agendamentoExistente?.tipo               ?? 'Psicológico') as TipoAgendamento,
+    tipo:               (isPsicologa ? 'Psicológico' : (agendamentoExistente?.tipo ?? 'Psicológico')) as TipoAgendamento,
     clienteNome:        agendamentoExistente?.clienteNome       ?? '',
     clienteCPF:         agendamentoExistente?.clienteCPF        ?? '',
     clienteContato:     agendamentoExistente?.clienteContato    ?? '',
     clienteEndereco:    agendamentoExistente?.clienteEndereco   ?? '',
-    arma:               agendamentoExistente?.arma              ?? '',
+    arma:               agendamentoExistente?.arma              ?? (isPsicologa ? 'APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO' : ''),
     data:               agendamentoExistente?.data              ?? dataInicial ?? '',
     horario:            agendamentoExistente?.horario           ?? '',
-    local:              agendamentoExistente?.local             ?? (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : ''),
-    profissional:       agendamentoExistente?.profissional      ?? (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : '')),
-    valor:              agendamentoExistente?.valor             ?? DEFAULTS['Psicológico'].valor,
+    local:              agendamentoExistente?.local             ?? (isPsicologa ? localPsicologaPadrao : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : '')),
+    profissional:       agendamentoExistente?.profissional      ?? (isPsicologa ? profissionalPsicologaPadrao : (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : ''))),
+    valor:              agendamentoExistente?.valor             ?? (isPsicologa ? valorPsicologaPadrao : DEFAULTS['Psicológico'].valor),
     despachante:        agendamentoExistente?.despachante       ?? despachantePadrao,
     dataPsicologico:    agendamentoExistente?.dataPsicologico    ?? '',
     horarioPsicologico: agendamentoExistente?.horarioPsicologico ?? '',
@@ -74,7 +89,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
         clienteNome: c.nome,
         clienteCPF: c.cpf,
         clienteContato: c.contato,
-        clienteEndereco: c.endereco || ''
+        clienteEndereco: c.endereco || '',
+        despachante: isPsicologa ? (c.despachanteIndicador || f.despachante || '') : f.despachante
       }));
       // Limpar o estado para não repetir o preenchimento
       window.history.replaceState({}, document.title);
@@ -221,7 +237,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
       clienteNome: c.nome,
       clienteCPF: c.cpf,
       clienteContato: c.contato,
-      clienteEndereco: c.endereco || '', 
+      clienteEndereco: c.endereco || '',
+      despachante: isPsicologa ? (c.despachanteIndicador || f.despachante || '') : f.despachante,
     }));
     setFocoNome(false);
   };
@@ -278,7 +295,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     if (!form.clienteContato.trim()) e.clienteContato = 'Contato é obrigatório';
     if (!form.data)               e.data        = 'Data é obrigatória';
     if (!form.horario)            e.horario     = 'Horário é obrigatório';
-    if (!form.arma)               e.arma        = 'Informe a arma';
+    if (!isPsicologa && !form.arma) e.arma      = 'Informe a arma';
     
     console.log('[DEBUG Agendamento] Validation results:', e);
     setErros(e);
@@ -297,10 +314,13 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     try {
       const payload = {
         ...form,
+        tipo: (isPsicologa ? 'Psicológico' : form.tipo) as TipoAgendamento,
+        arma: isPsicologa ? 'APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO' : form.arma,
         clienteNome: form.clienteNome.trim().toUpperCase(),
-        clienteEndereco: form.clienteEndereco.trim().toUpperCase(),
+        clienteEndereco: isPsicologa ? '' : form.clienteEndereco.trim().toUpperCase(),
         local: form.local.trim().toUpperCase(),
-        despachante: form.despachante.trim().toUpperCase()
+        profissional: (isPsicologa ? (form.profissional || profissionalPsicologaPadrao) : form.profissional).trim(),
+        despachante: (form.despachante.trim() || (isPsicologa ? 'PARTICULAR — CLIENTE DIRETO' : '')).toUpperCase()
       };
 
       if (agendamentoExistente) {
@@ -365,7 +385,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
           </p>
 
           <div className="grid grid-cols-1 gap-4 w-full max-w-xs">
-            {ultimoTipoSalvo === 'Psicológico' && (
+            {!isPsicologa && ultimoTipoSalvo === 'Psicológico' && (
               <button
                 type="button"
                 onClick={prepararAgendamentoTiro}
@@ -389,23 +409,37 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
 
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Tipo de Agendamento */}
-        <div className="flex gap-2 p-1 bg-brand-dark-3 rounded-xl border border-brand-dark-5">
-          {(['Psicológico', 'Tiro'] as TipoAgendamento[]).map(t => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => atualizar('tipo', t)}
-              className={`flex-1 py-3 px-4 rounded-lg font-bold text-sm transition-all flex items-center justify-center gap-2 ${
-                form.tipo === t 
-                  ? t === 'Psicológico' ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/20' : 'bg-orange-500 text-white shadow-lg shadow-orange-500/20'
-                  : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
-              }`}
-            >
-              <div className={`w-2 h-2 rounded-full ${form.tipo === t ? 'bg-white animate-pulse' : 'bg-gray-700'}`} />
-              Laudo {t}
-            </button>
-          ))}
-        </div>
+        {isPsicologa ? (
+          <div className="p-3.5 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center gap-3">
+            <div className="w-2.5 h-2.5 rounded-full bg-purple-400 animate-pulse shrink-0" />
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-purple-300">
+                Laudo de Aptidão Psicológica para Manuseio de Arma de Fogo
+              </p>
+              <p className="text-[11px] text-gray-400">
+                Selecione a data e o horário para registrar na sua agenda.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex gap-2 p-1 bg-brand-dark-3 rounded-xl border border-brand-dark-5">
+            {(['Psicológico', 'Tiro'] as TipoAgendamento[]).map(t => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => atualizar('tipo', t)}
+                className={`flex-1 py-3 px-4 rounded-lg font-bold text-sm transition-all flex items-center justify-center gap-2 ${
+                  form.tipo === t 
+                    ? t === 'Psicológico' ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/20' : 'bg-orange-500 text-white shadow-lg shadow-orange-500/20'
+                    : 'text-gray-500 hover:text-gray-300 hover:bg-white/5'
+                }`}
+              >
+                <div className={`w-2 h-2 rounded-full ${form.tipo === t ? 'bg-white animate-pulse' : 'bg-gray-700'}`} />
+                Laudo {t}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Dados do Cliente */}
         <div className="card space-y-4">
@@ -470,15 +504,38 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
             </div>
           </div>
 
-          <div>
-            <label className="label">Endereço Completo</label>
-            <textarea 
-              className="input h-20 resize-none uppercase"
-              placeholder="RUA, NÚMERO, BAIRRO, CEP, CIDADE-UF"
-              value={form.clienteEndereco}
-              onChange={e => atualizar('clienteEndereco', e.target.value)}
-            />
-          </div>
+          {isPsicologa ? (
+            <div>
+              <label className="label text-purple-300 font-bold">Despachante que Encaminhou</label>
+              <div className="relative">
+                <Users size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                <input
+                  type="text"
+                  className="input pl-10 uppercase"
+                  list="lista-despachantes-psico"
+                  placeholder="EX: GCAC / GUILHERME (OU PARTICULAR)"
+                  value={form.despachante}
+                  onChange={e => atualizar('despachante', e.target.value)}
+                />
+                <datalist id="lista-despachantes-psico">
+                  <option value="PARTICULAR — CLIENTE DIRETO" />
+                  {despachantesSugeridosPsico.map(d => (
+                    <option key={d} value={d} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <label className="label">Endereço Completo</label>
+              <textarea 
+                className="input h-20 resize-none uppercase"
+                placeholder="RUA, NÚMERO, BAIRRO, CEP, CIDADE-UF"
+                value={form.clienteEndereco}
+                onChange={e => atualizar('clienteEndereco', e.target.value)}
+              />
+            </div>
+          )}
         </div>
 
         {/* Detalhes do Laudo */}
@@ -488,30 +545,32 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
             Detalhes do Laudo
           </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="sm:col-span-1">
-              <label className="label label-required">Arma(s)</label>
-              <div className="flex flex-wrap gap-2">
-                {OPCOES_ARMAS.map(opcao => {
-                  const selecionada = form.arma.split(', ').includes(opcao);
-                  return (
-                    <button
-                      key={opcao}
-                      type="button"
-                      onClick={() => toggleArma(opcao)}
-                      className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border transition-all ${
-                        selecionada 
-                          ? 'bg-brand-blue/20 border-brand-blue text-brand-blue-light' 
-                          : 'bg-brand-dark-3 border-brand-dark-5 text-gray-500 hover:border-brand-metal'
-                      }`}
-                    >
-                      {opcao}
-                    </button>
-                  );
-                })}
+          <div className={`grid grid-cols-1 ${isPsicologa ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-4`}>
+            {!isPsicologa && (
+              <div className="sm:col-span-1">
+                <label className="label label-required">Arma(s)</label>
+                <div className="flex flex-wrap gap-2">
+                  {OPCOES_ARMAS.map(opcao => {
+                    const selecionada = form.arma.split(', ').includes(opcao);
+                    return (
+                      <button
+                        key={opcao}
+                        type="button"
+                        onClick={() => toggleArma(opcao)}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold border transition-all ${
+                          selecionada 
+                            ? 'bg-brand-blue/20 border-brand-blue text-brand-blue-light' 
+                            : 'bg-brand-dark-3 border-brand-dark-5 text-gray-500 hover:border-brand-metal'
+                        }`}
+                      >
+                        {opcao}
+                      </button>
+                    );
+                  })}
+                </div>
+                {erros.arma && <p className="text-red-400 text-xs mt-1">{erros.arma}</p>}
               </div>
-              {erros.arma && <p className="text-red-400 text-xs mt-1">{erros.arma}</p>}
-            </div>
+            )}
             <div>
               <label className="label label-required">Data</label>
               <input 
@@ -548,104 +607,137 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            <div>
-              <label className="label">{form.tipo === 'Psicológico' ? 'Psicóloga' : 'Instrutor'}</label>
-              <div className="relative">
-                <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                <select
-                  className="input pl-10 bg-brand-dark-3"
-                  value={form.profissional}
-                  onChange={e => {
-                    const profNome = e.target.value;
-                    atualizar('profissional', profNome);
-                    
-                    const prof = profissionais.find(p => p.nome.toUpperCase() === profNome.toUpperCase());
-                    if (prof) {
-                      const firstLocId = prof.locaisIds[0];
-                      const firstLoc = locais.find(l => l.id === firstLocId);
-                      if (firstLoc) {
-                        atualizar('local', firstLoc.nome);
-                      } else {
-                        atualizar('local', '');
-                      }
-                    } else {
-                      atualizar('local', '');
-                    }
-                  }}
-                >
-                  <option value="">Selecione...</option>
-                  {profissionaisFiltrados.map(p => (
-                    <option key={p.id} value={p.nome}>{p.nome}</option>
-                  ))}
-                  {form.profissional && !profissionaisFiltrados.some(p => p.nome.toUpperCase() === form.profissional.toUpperCase()) && (
-                    <option value={form.profissional}>{form.profissional} (Não cadastrado)</option>
-                  )}
-                </select>
+          {isPsicologa ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+              <div>
+                <label className="label">Local / Clínica</label>
+                <div className="relative">
+                  <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                  <input
+                    type="text"
+                    className="input pl-10 uppercase"
+                    placeholder="ENDEREÇO DA CLÍNICA / CONSULTÓRIO"
+                    value={form.local}
+                    onChange={e => atualizar('local', e.target.value)}
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="label">Valor do Laudo (R$)</label>
+                <div className="relative">
+                  <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                  <input
+                    type="number"
+                    step="0.01"
+                    className="input pl-10"
+                    value={form.valor}
+                    onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
+                  />
+                </div>
               </div>
             </div>
-            <div>
-              <label className="label">Local </label>
-              <div className="relative">
-                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                <select 
-                  className="input pl-10 bg-brand-dark-3"
-                  value={form.local}
-                  onChange={e => atualizar('local', e.target.value)}
-                >
-                  <option value="">Selecione o Local</option>
-                  {locaisFiltrados.map(loc => (
-                    <option key={loc.id} value={loc.nome}>{loc.nome}</option>
-                  ))}
-                  {form.local && !locaisFiltrados.some(l => l.nome.toUpperCase() === form.local.toUpperCase()) && (
-                    <option value={form.local}>{form.local} (Não cadastrado)</option>
-                  )}
-                </select>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                <div>
+                  <label className="label">{form.tipo === 'Psicológico' ? 'Psicóloga' : 'Instrutor'}</label>
+                  <div className="relative">
+                    <User size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <select
+                      className="input pl-10 bg-brand-dark-3"
+                      value={form.profissional}
+                      onChange={e => {
+                        const profNome = e.target.value;
+                        atualizar('profissional', profNome);
+                        
+                        const prof = profissionais.find(p => p.nome.toUpperCase() === profNome.toUpperCase());
+                        if (prof) {
+                          const firstLocId = prof.locaisIds[0];
+                          const firstLoc = locais.find(l => l.id === firstLocId);
+                          if (firstLoc) {
+                            atualizar('local', firstLoc.nome);
+                          } else {
+                            atualizar('local', '');
+                          }
+                        } else {
+                          atualizar('local', '');
+                        }
+                      }}
+                    >
+                      <option value="">Selecione...</option>
+                      {profissionaisFiltrados.map(p => (
+                        <option key={p.id} value={p.nome}>{p.nome}</option>
+                      ))}
+                      {form.profissional && !profissionaisFiltrados.some(p => p.nome.toUpperCase() === form.profissional.toUpperCase()) && (
+                        <option value={form.profissional}>{form.profissional} (Não cadastrado)</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="label">Local </label>
+                  <div className="relative">
+                    <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <select 
+                      className="input pl-10 bg-brand-dark-3"
+                      value={form.local}
+                      onChange={e => atualizar('local', e.target.value)}
+                    >
+                      <option value="">Selecione o Local</option>
+                      {locaisFiltrados.map(loc => (
+                        <option key={loc.id} value={loc.nome}>{loc.nome}</option>
+                      ))}
+                      {form.local && !locaisFiltrados.some(l => l.nome.toUpperCase() === form.local.toUpperCase()) && (
+                        <option value={form.local}>{form.local} (Não cadastrado)</option>
+                      )}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="label text-brand-blue-light font-bold">Despachante Responsável</label>
+                  <div className="relative">
+                    <Users size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                    <input 
+                      type="text" 
+                      className={`input pl-10 ${usuario?.role === 'colaborador' ? 'border-brand-blue/30 focus:border-brand-blue' : ''}`}
+                      list="lista-despachantes"
+                      placeholder={ehEmpresaPrincipal ? 'EX: GCAC / GUILHERME' : 'NOME DO DESPACHANTE / ESCRITÓRIO'}
+                      value={form.despachante}
+                      onChange={e => atualizar('despachante', e.target.value)}
+                    />
+                    <datalist id="lista-despachantes">
+                      {despachantePadrao && <option value={despachantePadrao.toUpperCase()} />}
+                      <option value="PARTICULAR — CLIENTE DIRETO" />
+                      {ehEmpresaPrincipal && <option value="CLUBE PRO TIRO" />}
+                      <option value="OUTRO DESPACHANTE" />
+                    </datalist>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div>
-              <label className="label text-brand-blue-light font-bold">Despachante Responsável</label>
-              <div className="relative">
-                <Users size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-                <input 
-                  type="text" 
-                  className={`input pl-10 ${usuario?.role === 'colaborador' ? 'border-brand-blue/30 focus:border-brand-blue' : ''}`}
-                  list="lista-despachantes"
-                  placeholder={ehEmpresaPrincipal ? 'EX: GCAC / GUILHERME' : 'NOME DO DESPACHANTE / ESCRITÓRIO'}
-                  value={form.despachante}
-                  onChange={e => atualizar('despachante', e.target.value)}
-                />
-                <datalist id="lista-despachantes">
-                  {despachantePadrao && <option value={despachantePadrao.toUpperCase()} />}
-                  <option value="PARTICULAR — CLIENTE DIRETO" />
-                  {ehEmpresaPrincipal && <option value="CLUBE PRO TIRO" />}
-                  <option value="OUTRO DESPACHANTE" />
-                </datalist>
-              </div>
-            </div>
-          </div>
 
-          <div>
-            <label className="label">Valor Cobrado</label>
-            <div className="relative">
-              <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
-              <input 
-                type="number" 
-                className="input pl-10"
-                value={form.valor}
-                onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
-              />
-            </div>
-            {(valorLaudoProf > 0 || taxaPistaLocal > 0) && (
-              <p className={`text-[11px] mt-1.5 font-medium ${jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0 ? 'text-emerald-400' : 'text-gray-400'}`}>
-                {jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0
-                  ? `✓ Mesmo dia e clube: taxa de pista (R$ ${taxaPistaLocal.toFixed(2).replace('.', ',')}) já contabilizada no 1º laudo — cobrando apenas o laudo (R$ ${valorLaudoProf.toFixed(2).replace('.', ',')}).`
-                  : taxaPistaAplicada > 0
-                    ? `Cálculo automático: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (laudo) + R$ ${taxaPistaAplicada.toFixed(2).replace('.', ',')} (taxa de pista/dia) = R$ ${(valorLaudoProf + taxaPistaAplicada).toFixed(2).replace('.', ',')}.`
-                    : `Valor padrão do profissional: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (clube sem taxa de pista).`}
-              </p>
-            )}
-          </div>
+              <div>
+                <label className="label">Valor Cobrado</label>
+                <div className="relative">
+                  <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+                  <input 
+                    type="number" 
+                    className="input pl-10"
+                    value={form.valor}
+                    onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
+                  />
+                </div>
+                {(valorLaudoProf > 0 || taxaPistaLocal > 0) && (
+                  <p className={`text-[11px] mt-1.5 font-medium ${jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0 ? 'text-emerald-400' : 'text-gray-400'}`}>
+                    {jaTemTiroMesmoDiaMesmoLocal && taxaPistaLocal > 0
+                      ? `✓ Mesmo dia e clube: taxa de pista (R$ ${taxaPistaLocal.toFixed(2).replace('.', ',')}) já contabilizada no 1º laudo — cobrando apenas o laudo (R$ ${valorLaudoProf.toFixed(2).replace('.', ',')}).`
+                      : taxaPistaAplicada > 0
+                        ? `Cálculo automático: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (laudo) + R$ ${taxaPistaAplicada.toFixed(2).replace('.', ',')} (taxa de pista/dia) = R$ ${(valorLaudoProf + taxaPistaAplicada).toFixed(2).replace('.', ',')}.`
+                        : `Valor padrão do profissional: R$ ${valorLaudoProf.toFixed(2).replace('.', ',')} (clube sem taxa de pista).`}
+                  </p>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
         {/* Informação Adicional para Laudo de Tiro */}

@@ -14,6 +14,7 @@ import { supabase } from '../../db/supabase';
 export function ListaClientes() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
   const { clientes, deletarCliente, carregarClientes, garantirClienteCac } = useClientes();
   const [vinculosPortal, setVinculosPortal] = useState<Record<string, { status: string; permiteEdicao: boolean }>>({});
   const [cadastradosNoPortal, setCadastradosNoPortal] = useState<Set<string>>(new Set());
@@ -32,7 +33,7 @@ export function ListaClientes() {
 
   useEffect(() => {
     async function carregarVinculos() {
-      if (!usuario?.empresaId) return;
+      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa') return;
       try {
         const { data, error } = await supabase
           .from('vinculos_despachante_cac')
@@ -58,7 +59,7 @@ export function ListaClientes() {
 
   useEffect(() => {
     async function carregarCadastradosNoPortal() {
-      if (!usuario?.empresaId || clientes.length === 0) return;
+      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa' || clientes.length === 0) return;
       try {
         const cpfsLimpos = clientes.map(c => c.cpf?.replace(/\D/g, '')).filter(Boolean);
         if (cpfsLimpos.length === 0) return;
@@ -199,8 +200,11 @@ export function ListaClientes() {
     const matchNome = removerAcentos(c.nome.toLowerCase()).includes(termo);
     // Só filtra por CPF se o usuário digitou algum número na busca
     const matchCPF = buscaLimpa.length > 0 && cpfLimpo.includes(buscaLimpa);
+    const matchDesp = isPsicologa && c.despachanteIndicador
+      ? removerAcentos(c.despachanteIndicador.toLowerCase()).includes(termo)
+      : false;
 
-    return matchNome || matchCPF;
+    return matchNome || matchCPF || matchDesp;
   });
 
   const handleExcluir = async () => {
@@ -236,10 +240,14 @@ export function ListaClientes() {
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Users size={24} className="text-brand-blue-light" />
-            Meus Clientes
+            <Users size={24} className={isPsicologa ? 'text-purple-400' : 'text-brand-blue-light'} />
+            {isPsicologa ? 'Clientes / Candidatos' : 'Meus Clientes'}
           </h1>
-          <p className="text-gray-400 text-sm mt-1">Gerencie a agenda de contatos para preenchimento rápido nas O.S.</p>
+          <p className="text-gray-400 text-sm mt-1">
+            {isPsicologa
+              ? 'Cadastre candidatos e acesse o perfil para agendar o Laudo de Aptidão Psicológica.'
+              : 'Gerencie a agenda de contatos para preenchimento rápido nas O.S.'}
+          </p>
         </div>
         <button onClick={abrirNovo} className="btn-primary">
           <Users size={16} />
@@ -253,7 +261,7 @@ export function ListaClientes() {
           <input
             type="text"
             className="input pl-10"
-            placeholder="Buscar por nome ou CPF..."
+            placeholder={isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
             value={busca}
             onChange={e => setBusca(e.target.value)}
           />
@@ -263,7 +271,7 @@ export function ListaClientes() {
           <div className="text-center py-10">
             <Users size={48} className="text-brand-dark-5 mx-auto mb-3" />
             <p className="text-gray-400 text-sm">
-              {busca ? 'Nenhum cliente encontrado nessa busca.' : 'Sua lista de clientes está vazia. Comece criando uma O.S. ou clique em Novo Cliente.'}
+              {busca ? 'Nenhum cliente encontrado nessa busca.' : (isPsicologa ? 'Nenhum candidato cadastrado ainda. Clique em Novo Cliente para começar.' : 'Sua lista de clientes está vazia. Comece criando uma O.S. ou clique em Novo Cliente.')}
             </p>
           </div>
         ) : (
@@ -273,7 +281,9 @@ export function ListaClientes() {
                 <tr>
                   <th className="px-4 py-3 rounded-l-lg font-semibold whitespace-nowrap">Nome / CPF</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Contato</th>
-                  <th className="px-4 py-3 font-semibold whitespace-nowrap">Clube Filiado</th>
+                  <th className="px-4 py-3 font-semibold whitespace-nowrap">
+                    {isPsicologa ? 'Despachante que Encaminhou' : 'Clube Filiado'}
+                  </th>
                   <th className="px-4 py-3 rounded-r-lg font-semibold text-right whitespace-nowrap">Ações</th>
                 </tr>
               </thead>
@@ -315,7 +325,17 @@ export function ListaClientes() {
                       {formatarTelefone(cliente.contato)}
                     </td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      {cliente.filiadoProTiro ? (
+                      {isPsicologa ? (
+                        cliente.despachanteIndicador ? (
+                          <span className="bg-purple-500/15 text-purple-300 border border-purple-500/30 px-2.5 py-1 rounded-full text-xs font-semibold uppercase whitespace-nowrap">
+                            {cliente.despachanteIndicador}
+                          </span>
+                        ) : (
+                          <span className="text-gray-500 text-xs uppercase font-medium whitespace-nowrap">
+                            Particular / Direto
+                          </span>
+                        )
+                      ) : cliente.filiadoProTiro ? (
                         <span className="bg-brand-green/20 text-brand-green border border-brand-green/30 px-2.5 py-1 rounded-full text-xs font-semibold uppercase whitespace-nowrap" title={usuario?.dadosEmpresa?.clubeParceiroPadrao || 'CLUBE DE TIRO E CAÇA PRÓ TIRO'}>
                           {usuario?.dadosEmpresa?.clubeParceiroPadrao 
                             ? (usuario.dadosEmpresa.clubeParceiroPadrao.length > 20 ? usuario.dadosEmpresa.clubeParceiroPadrao.substring(0, 17) + '...' : usuario.dadosEmpresa.clubeParceiroPadrao) 

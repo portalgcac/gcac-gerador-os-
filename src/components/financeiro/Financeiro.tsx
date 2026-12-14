@@ -31,8 +31,17 @@ import { isSameMonth, parseISO, startOfMonth, endOfMonth, format, isWithinInterv
 import { ptBR } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
 import { ExportadorRelatorio } from './ExportadorRelatorio';
+import { FinanceiroPsicologa } from './FinanceiroPsicologa';
 
 export function Financeiro() {
+  const { usuario } = useAuth();
+  if (usuario?.tipoConta === 'psicologa') {
+    return <FinanceiroPsicologa />;
+  }
+  return <FinanceiroDespachante />;
+}
+
+function FinanceiroDespachante() {
   const navigate = useNavigate();
   const { ordens } = useOrdens();
   const { clientes } = useClientes();

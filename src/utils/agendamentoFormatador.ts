@@ -21,18 +21,40 @@ export function gerarTextoAgendamento(agendamento: Agendamento): string {
   const emojiCerto = '\u2705';
 
   if (agendamento.tipo === 'Psicológico') {
-    return `*Confirmação de agendamento de Laudo psicológico*
-${agendamento.clienteNome.toUpperCase()}
-CPF: ${agendamento.clienteCPF}
-Contato: ${agendamento.clienteContato}
-Endereço: ${agendamento.clienteEndereco}
-ARMA: ${agendamento.arma.toUpperCase()}
-DIA ${dataFormatada}
-HORÁRIO ${agendamento.horario}
-Local: ${agendamento.local}
-Psicologa ${agendamento.profissional}
-Valor: ${agendamento.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-${emojiCerto}`;
+    const ehAptidaoGenerica =
+      !agendamento.arma ||
+      agendamento.arma.toUpperCase().includes('APTIDÃO PSICOLÓGICA') ||
+      agendamento.arma.toUpperCase().includes('MANUSEIO');
+
+    const linhas: string[] = [
+      ehAptidaoGenerica
+        ? '*Confirmação de agendamento — Laudo de Aptidão Psicológica (Manuseio de Arma de Fogo)*'
+        : '*Confirmação de agendamento de Laudo psicológico*',
+      agendamento.clienteNome.toUpperCase(),
+      `CPF: ${agendamento.clienteCPF}`,
+      `Contato: ${agendamento.clienteContato}`,
+    ];
+
+    if (agendamento.clienteEndereco?.trim()) {
+      linhas.push(`Endereço: ${agendamento.clienteEndereco}`);
+    }
+    if (!ehAptidaoGenerica && agendamento.arma?.trim()) {
+      linhas.push(`ARMA: ${agendamento.arma.toUpperCase()}`);
+    }
+    linhas.push(`DIA ${dataFormatada}`);
+    linhas.push(`HORÁRIO ${agendamento.horario}`);
+    if (agendamento.local?.trim()) {
+      linhas.push(`Local: ${agendamento.local}`);
+    }
+    if (agendamento.profissional?.trim()) {
+      linhas.push(`Psicóloga: ${agendamento.profissional}`);
+    }
+    if (agendamento.valor > 0) {
+      linhas.push(`Valor: ${agendamento.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`);
+    }
+    linhas.push(emojiCerto);
+
+    return linhas.join('\n');
   } else {
     // Para o laudo de tiro, formatamos o psicológico se existir
     let infoPsi = '';

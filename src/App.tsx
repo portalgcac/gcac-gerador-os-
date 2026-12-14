@@ -198,6 +198,15 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
     return <>{children}</>;
   }
 
+  // Restrição estrita para Psicóloga Credenciada PF
+  if (usuario.tipoConta === 'psicologa') {
+    const modulosPermitidos = ['agendamentos', 'clientes', 'financeiro', 'config'];
+    if (modulo && !modulosPermitidos.includes(modulo)) {
+      return <Navigate to="/agendamentos" replace />;
+    }
+    return <>{children}</>;
+  }
+
   // Admin Mestre sempre tem acesso
   if (usuario.email === 'gui.gomesassis@gmail.com') return <>{children}</>;
 
@@ -295,6 +304,9 @@ function ProtecaoIndex() {
   if (usuario?.tipoConta === 'cac_individual') {
     return <Navigate to="/agenda" replace />;
   }
+  if (usuario?.tipoConta === 'psicologa') {
+    return <Navigate to="/agendamentos" replace />;
+  }
   return <Navigate to="/dashboard" replace />;
 }
 
@@ -302,6 +314,9 @@ function WildcardRedirect() {
   const { usuario } = useAuth();
   if (usuario?.tipoConta === 'cac_individual') {
     return <Navigate to="/agenda" replace />;
+  }
+  if (usuario?.tipoConta === 'psicologa') {
+    return <Navigate to="/agendamentos" replace />;
   }
   return <Navigate to="/dashboard" replace />;
 }
@@ -453,8 +468,12 @@ export default function App() {
 }
 
 function PaginaLoginGuard() {
-  const { estaAutenticado, estaCarregando } = useAuth();
+  const { estaAutenticado, estaCarregando, usuario } = useAuth();
   if (estaCarregando) return null;
-  if (estaAutenticado) return <Navigate to="/dashboard" replace />;
+  if (estaAutenticado) {
+    if (usuario?.tipoConta === 'psicologa') return <Navigate to="/agendamentos" replace />;
+    if (usuario?.tipoConta === 'cac_individual') return <Navigate to="/agenda" replace />;
+    return <Navigate to="/dashboard" replace />;
+  }
   return <PaginaLogin />;
 }

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
-import { Agendamento, TipoAgendamento, LocalLaudo, ProfissionalLaudo } from '../types';
+import { Agendamento, TipoAgendamento, StatusPagamentoAgendamento, LocalLaudo, ProfissionalLaudo } from '../types';
 import { supabase } from '../db/supabase';
 import { useAuth } from './AuthContext';
 import { useNotificacoesSistema } from './NotificacoesSistemaContext';
@@ -12,7 +12,20 @@ interface AgendamentosContextType {
   deletarAgendamento: (id: string) => Promise<void>;
   confirmarAgendamento: (id: string, confirmado: boolean) => Promise<void>;
   confirmarAgendamentoColaborador: (id: string, confirmado: boolean) => Promise<void>;
-  finalizarLaudo: (id: string) => Promise<void>;
+  finalizarLaudo: (id: string, dadosPagamento?: {
+    statusPagamento: StatusPagamentoAgendamento;
+    formaPagamento: string;
+    valorPago: number;
+    dataPagamento?: string;
+    observacaoPagamento?: string;
+  }) => Promise<void>;
+  registrarPagamentoAgendamento: (id: string, dadosPagamento: {
+    statusPagamento: StatusPagamentoAgendamento;
+    formaPagamento: string;
+    valorPago: number;
+    dataPagamento?: string;
+    observacaoPagamento?: string;
+  }) => Promise<void>;
   buscarAgendamentoPorCPF: (cpf: string, tipo?: TipoAgendamento) => Agendamento | undefined;
 
   // Locais
@@ -52,6 +65,12 @@ const mapFromDB = (row: any): Agendamento => ({
   despachante: row.despachante || '',
   usuarioId: row.usuario_id,
   status: row.status || 'pendente',
+  statusPagamento: (row.status_pagamento || 'pendente') as StatusPagamentoAgendamento,
+  formaPagamento: row.forma_pagamento || '',
+  valorPago: row.valor_pago != null ? parseFloat(row.valor_pago) : 0,
+  dataPagamento: row.data_pagamento || undefined,
+  observacaoPagamento: row.observacao_pagamento || '',
+  concluidoEm: row.concluido_em || undefined,
   criadoEm: row.criado_em,
 });
 
@@ -75,6 +94,12 @@ const mapToDB = (dados: any) => {
   if (dados.despachante !== undefined) payload.despachante = dados.despachante;
   if (dados.usuarioId !== undefined) payload.usuario_id = dados.usuarioId;
   if (dados.status !== undefined) payload.status = dados.status;
+  if (dados.statusPagamento !== undefined) payload.status_pagamento = dados.statusPagamento;
+  if (dados.formaPagamento !== undefined) payload.forma_pagamento = dados.formaPagamento;
+  if (dados.valorPago !== undefined) payload.valor_pago = Number(dados.valorPago) || 0;
+  if (dados.dataPagamento !== undefined) payload.data_pagamento = dados.dataPagamento || null;
+  if (dados.observacaoPagamento !== undefined) payload.observacao_pagamento = dados.observacaoPagamento;
+  if (dados.concluidoEm !== undefined) payload.concluido_em = dados.concluidoEm || null;
   return payload;
 };
 
@@ -271,10 +296,74 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
     await carregarAgendamentos();
   }, [carregarAgendamentos]);
 
-  const finalizarLaudo = useCallback(async (id: string) => {
+  const finalizarLaudo = useCallback(async (
+    id: string,
+    dadosPagamento?: {
+      statusPagamento: StatusPagamentoAgendamento;
+      formaPagamento: string;
+      valorPago: number;
+      dataPagamento?: string;
+      observacaoPagamento?: string;
+    }
+  ) => {
+    const updatePayload: any = {
+      status: 'realizado',
+      concluido_em: new Date().toISOString()
+    };
+
+    if (dadosPagamento) {
+      updatePayload.status_pagamento = dadosPagamento.statusPagamento;
+      updatePayload.forma_pagamento = dadosPagamento.formaPagamento || '';
+      updatePayload.valor_pago = dadosPagamento.statusPagamento === 'pago' ? (Number(dadosPagamento.valorPago) || 0) : 0;
+      updatePayload.data_pagamento = dadosPagamento.statusPagamento === 'pago'
+        ? (dadosPagamento.dataPagamento || new Date().toISOString().split('T')[0])
+        : null;
+      updatePayload.observacao_pagamento = dadosPagamento.observacaoPagamento || '';
+    }
+
     const { error } = await supabase
       .from('agendamentos')
-      .update({ status: 'realizado' })
+      .update(updatePayload)
+      .eq('id', id);
+
+    if (error) {
+      // Fallback caso as colunas novas ainda não tenham sido migradas no Supabase
+      if (error.message?.includes('column') || error.code === '42703') {
+        const { error: fallbackErr } = await supabase
+          .from('agendamentos')
+          .update({ status: 'realizado' })
+          .eq('id', id);
+        if (fallbackErr) throw fallbackErr;
+      } else {
+        throw error;
+      }
+    }
+    await carregarAgendamentos();
+  }, [carregarAgendamentos]);
+
+  const registrarPagamentoAgendamento = useCallback(async (
+    id: string,
+    dadosPagamento: {
+      statusPagamento: StatusPagamentoAgendamento;
+      formaPagamento: string;
+      valorPago: number;
+      dataPagamento?: string;
+      observacaoPagamento?: string;
+    }
+  ) => {
+    const updatePayload: any = {
+      status_pagamento: dadosPagamento.statusPagamento,
+      forma_pagamento: dadosPagamento.formaPagamento || '',
+      valor_pago: dadosPagamento.statusPagamento === 'pago' ? (Number(dadosPagamento.valorPago) || 0) : 0,
+      data_pagamento: dadosPagamento.statusPagamento === 'pago'
+        ? (dadosPagamento.dataPagamento || new Date().toISOString().split('T')[0])
+        : null,
+      observacao_pagamento: dadosPagamento.observacaoPagamento || ''
+    };
+
+    const { error } = await supabase
+      .from('agendamentos')
+      .update(updatePayload)
       .eq('id', id);
 
     if (error) throw error;
@@ -361,6 +450,7 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       confirmarAgendamento,
       confirmarAgendamentoColaborador,
       finalizarLaudo,
+      registrarPagamentoAgendamento,
       buscarAgendamentoPorCPF,
       
       // Locais

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { UsuarioGoogle, ContextoAtivo } from '../types';
+import { UsuarioGoogle, ContextoAtivo, TipoConta } from '../types';
 import { supabase } from '../db/supabase';
 import { registrarAcesso } from '../services/adminCacService';
 import { resetarCacheDrive } from '../services/driveSync';
@@ -96,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : (data?.permissoes || ["ordens"])) as string[];
 
       let rawEmpresaNome = u.empresaNome || 'GCAC Principal';
-      let tipoConta: 'empresa' | 'cac_individual' = u.tipoConta || 'empresa';
+      let tipoConta: TipoConta = u.tipoConta || 'empresa';
       let modulosAtivos: string[] = u.modulosAtivos || [];
       let fotoPerfil = u.fotoPerfil;
       let dadosEmpresa: any = u.dadosEmpresa || null;
@@ -114,7 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         if (empData) {
           rawEmpresaNome = empData.nome;
-          tipoConta = (empData.tipo_conta || 'empresa') as 'empresa' | 'cac_individual';
+          tipoConta = (empData.tipo_conta || 'empresa') as TipoConta;
           modulosAtivos = empData.modulos_ativos || [];
 
           const dbAlertaCr = empData.alerta_cr !== null && empData.alerta_cr !== undefined ? Number(empData.alerta_cr) : 60;
@@ -182,6 +182,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               contatoTelefone: empData.contato_telefone,
               endereco: empData.endereco,
               cnpj: empData.cnpj,
+              crp: empData.crp || '',
+              valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -213,6 +215,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               contatoTelefone: empData.contato_telefone,
               endereco: empData.endereco,
               cnpj: empData.cnpj,
+              crp: empData.crp || '',
+              valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -401,7 +405,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         : (whitelistData?.permissoes || ["ordens"])) as string[];
 
       let rawEmpresaNome = 'GCAC Principal';
-      let tipoConta: 'empresa' | 'cac_individual' = 'empresa';
+      let tipoConta: TipoConta = 'empresa';
       let modulosAtivos: string[] = [];
       let fotoPerfil = meta.avatar_url || meta.picture || '';
       let dadosEmpresa: any = null;
@@ -420,7 +424,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         if (empData) {
           rawEmpresaNome = empData.nome;
-          tipoConta = (empData.tipo_conta || 'empresa') as 'empresa' | 'cac_individual';
+          tipoConta = (empData.tipo_conta || 'empresa') as TipoConta;
           modulosAtivos = empData.modulos_ativos || [];
           dadosEmpresa = {
             id: rawEmpresaId,
@@ -433,6 +437,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             contatoTelefone: empData.contato_telefone,
             endereco: empData.endereco,
             cnpj: empData.cnpj,
+            crp: empData.crp || '',
+            valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
             recursosLiberados: empData.recursos_liberados || [],
             logoUrl: empData.logo_url || undefined,
             mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -516,6 +522,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // CAC Individual tem acesso total aos recursos do acervo
     if (usuario.tipoConta === 'cac_individual') return true;
+
+    // Psicóloga Credenciada PF tem acesso apenas aos módulos de Agendamentos, Clientes, Financeiro e Config da Clínica
+    if (usuario.tipoConta === 'psicologa') {
+      return [
+        'modulo_agendamentos',
+        'modulo_clientes',
+        'fin_fluxo_caixa',
+        'config_notificacoes_push'
+      ].includes(recurso);
+    }
 
     // Contas de empresa dependem das permissões do tenant (recursosLiberados)
     const recursosTenant = usuario.dadosEmpresa?.recursosLiberados || [];

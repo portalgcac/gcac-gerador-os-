@@ -20,11 +20,20 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const salvandoRef = useRef(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [focoClube, setFocoClube] = useState(false);
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
   const [usuarios, setUsuarios] = useState<{ id: string; nome: string; cpf?: string; empresa_id?: string }[]>([]);
+
+  const despachantesSugeridos = Array.from(
+    new Set(
+      clientes
+        .map(c => c.despachanteIndicador?.trim().toUpperCase())
+        .filter((d): d is string => Boolean(d))
+    )
+  ).sort();
 
   useEffect(() => {
     const carregarUsuarios = async () => {
-      if (!usuario?.empresaId) return;
+      if (!usuario?.empresaId || isPsicologa) return;
       const { data } = await supabase
         .from('usuarios_autorizados')
         .select('id, nome, cpf, empresa_id')
@@ -86,6 +95,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     crColecionamento: clienteEditando?.crColecionamento ?? false,
     atiradorNivel: clienteEditando?.atiradorNivel ?? '',
     responsavelId: clienteEditando?.responsavelId ?? '',
+    despachanteIndicador: clienteEditando?.despachanteIndicador ?? '',
     ignorarMensagensAlertas: clienteEditando?.ignorarMensagensAlertas ?? false,
   });
 
@@ -221,7 +231,19 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     salvandoRef.current = true;
     setSalvando(true);
     try {
-      const payload = {
+      const payload = isPsicologa
+        ? {
+            nome: form.nome.trim().toUpperCase(),
+            cpf: form.cpf.trim(),
+            contato: form.contato.trim(),
+            despachanteIndicador: form.despachanteIndicador.trim().toUpperCase(),
+            senhaGov: '',
+            filiadoProTiro: false,
+            clubeFiliado: '',
+            observacoes: '',
+            endereco: '',
+          }
+        : {
         nome: form.nome.trim().toUpperCase(),
         cpf: form.cpf.trim(),
         contato: form.contato.trim(),
@@ -271,6 +293,96 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
       setSalvando(false);
     }
   };
+
+  if (isPsicologa) {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onFechar} />
+        <div className="card w-full max-w-lg shadow-2xl relative z-10 animate-scale-up border border-purple-500/20">
+          <button
+            onClick={onFechar}
+            className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
+          >
+            <X size={20} />
+          </button>
+
+          <div className="mb-6">
+            <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">
+              Cadastro Rápido • Avaliação Psicológica PF
+            </span>
+            <h2 className="text-xl font-bold text-white mt-0.5">
+              {clienteEditando ? 'Editar Candidato / Cliente' : 'Novo Candidato / Cliente'}
+            </h2>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="label label-required">Nome Completo</label>
+              <input
+                type="text"
+                className="input uppercase"
+                autoFocus
+                placeholder="NOME COMPLETO DO CANDIDATO"
+                value={form.nome}
+                onChange={e => atualizar('nome', e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="label label-required">CPF</label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="000.000.000-00"
+                  value={form.cpf}
+                  onChange={e => handleCPF(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="label label-required">Contato (WhatsApp)</label>
+                <input
+                  type="tel"
+                  className="input"
+                  placeholder="(00) 00000-0000"
+                  value={form.contato}
+                  onChange={e => handleTelefone(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="label">Despachante que Encaminhou o Candidato</label>
+              <input
+                type="text"
+                list="lista-despachantes-indicadores"
+                className="input uppercase"
+                placeholder="EX: GCAC / GUILHERME, OU PARTICULAR"
+                value={form.despachanteIndicador}
+                onChange={e => atualizar('despachanteIndicador', e.target.value)}
+              />
+              <datalist id="lista-despachantes-indicadores">
+                <option value="PARTICULAR — CLIENTE DIRETO" />
+                {despachantesSugeridos.map(d => (
+                  <option key={d} value={d} />
+                ))}
+              </datalist>
+              <p className="text-[11px] text-gray-500 mt-1">
+                Informe o nome do despachante ou escritório parceiro (ou deixe em branco para Particular).
+              </p>
+            </div>
+
+            <div className="flex gap-3 pt-4">
+              <button type="button" onClick={onFechar} className="btn-ghost flex-1">Cancelar</button>
+              <button type="submit" disabled={salvando} className="btn-primary flex-1 bg-purple-600 hover:bg-purple-500">
+                <Save size={16} /> {salvando ? 'Salvando...' : 'Salvar Cliente'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">

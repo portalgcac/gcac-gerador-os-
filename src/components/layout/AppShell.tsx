@@ -36,7 +36,7 @@ export function AppShell() {
 
   // Monitora vales pendentes para o colaborador com atualização contínua e eventos Realtime
   const checarValesPendentes = React.useCallback(async () => {
-    if (!usuario?.empresaId) return;
+    if (!usuario?.empresaId || usuario?.tipoConta !== 'empresa') return;
     try {
       const lista = await listarVales(usuario.empresaId, usuario.email, usuario.nome);
       const pendentes = lista.filter(v => v.status === 'pendente').length;
@@ -64,7 +64,7 @@ export function AppShell() {
   
   // Redirecionamento automático no primeiro acesso do dia para Registro de Ponto
   React.useEffect(() => {
-    if (!estaAutenticado || !usuario || usuario.tipoConta === 'cac_individual') return;
+    if (!estaAutenticado || !usuario || usuario.tipoConta !== 'empresa') return;
     if (location.pathname === '/ponto') return;
 
     const hoje = new Date();
@@ -349,11 +349,19 @@ export function AppShell() {
                 <span className={`text-[10px] font-black uppercase tracking-tight truncate ${
                   contextoAtivo === 'portal_saas' 
                     ? 'text-purple-400' 
-                    : (usuario?.tipoConta === 'cac_individual' ? 'text-brand-blue-light' : 'text-emerald-400')
+                    : usuario?.tipoConta === 'cac_individual'
+                      ? 'text-brand-blue-light'
+                      : usuario?.tipoConta === 'psicologa'
+                        ? 'text-purple-400'
+                        : 'text-emerald-400'
                 }`}>
                   {contextoAtivo === 'portal_saas' 
                     ? 'Gestão SaaS' 
-                    : (usuario?.tipoConta === 'cac_individual' ? 'Atirador CAC' : 'Escritório')}
+                    : usuario?.tipoConta === 'cac_individual'
+                      ? 'Atirador CAC'
+                      : usuario?.tipoConta === 'psicologa'
+                        ? 'Psicóloga PF'
+                        : 'Escritório'}
                 </span>
               </div>
             </div>

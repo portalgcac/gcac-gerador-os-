@@ -140,6 +140,7 @@ const mapFromDB = (row: any): Cliente => {
   crColecionamento: !!row.cr_colecionamento,
   atiradorNivel: row.atirador_nivel,
   responsavelId: row.responsavel_id || '',
+  despachanteIndicador: row.despachante_indicador || '',
   ignorarMensagensAlertas: !!row.ignorar_mensagens_alertas,
   criadoEm: row.criado_em,
   atualizadoEm: row.atualizado_em,
@@ -177,6 +178,7 @@ const mapToDB = (dados: any) => {
   if (dados.crColecionamento !== undefined) payload.cr_colecionamento = dados.crColecionamento;
   if (dados.atiradorNivel !== undefined) payload.atirador_nivel = dados.atiradorNivel;
   if (dados.responsavelId !== undefined) payload.responsavel_id = dados.responsavelId || null;
+  if (dados.despachanteIndicador !== undefined) payload.despachante_indicador = dados.despachanteIndicador;
   if (dados.ignorarMensagensAlertas !== undefined) payload.ignorar_mensagens_alertas = dados.ignorarMensagensAlertas;
   return payload;
 };
@@ -636,8 +638,10 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (usuario?.empresaId && estaAutenticado) {
       carregarClientes();
-      carregarMetadadosArmas();
-      inicializarOpcoesArmasPadrao();
+      if (usuario.tipoConta !== 'psicologa') {
+        carregarMetadadosArmas();
+        inicializarOpcoesArmasPadrao();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [usuario, estaAutenticado]);

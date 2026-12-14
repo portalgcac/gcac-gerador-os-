@@ -95,8 +95,12 @@ export async function gerarPdfAgendamentoBlob(agendamento: Agendamento): Promise
   doc.text(`CPF: ${agendamento.clienteCPF}`, 18, y + 23);
   doc.text(`Contato: ${agendamento.clienteContato}`, 18, y + 28);
   
-  const enderecoArr = doc.splitTextToSize(`Endereço: ${agendamento.clienteEndereco}`, largura - 40);
-  doc.text(enderecoArr, 18, y + 33);
+  if (agendamento.clienteEndereco?.trim()) {
+    const enderecoArr = doc.splitTextToSize(`Endereço: ${agendamento.clienteEndereco}`, largura - 40);
+    doc.text(enderecoArr, 18, y + 33);
+  } else if (agendamento.despachante?.trim()) {
+    doc.text(`Encaminhado por: ${agendamento.despachante.toUpperCase()}`, 18, y + 33);
+  }
 
   y += 55;
 
@@ -111,13 +115,33 @@ export async function gerarPdfAgendamentoBlob(agendamento: Agendamento): Promise
   doc.setDrawColor('#EEEEEE');
   doc.roundedRect(12, y, largura - 24, 75, 2, 2, 'S');
 
+  const ehAptidaoGenerica =
+    agendamento.tipo === 'Psicológico' &&
+    (!agendamento.arma ||
+      agendamento.arma.toUpperCase().includes('APTIDÃO PSICOLÓGICA') ||
+      agendamento.arma.toUpperCase().includes('MANUSEIO'));
+
   doc.setTextColor(ESCURO_BRAND);
   doc.setFontSize(11);
   doc.setFont('helvetica', 'bold');
-  doc.text(`TIPO: LAUDO ${agendamento.tipo.toUpperCase()}`, 18, y + 12);
+  doc.text(
+    ehAptidaoGenerica
+      ? 'LAUDO DE APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO'
+      : `TIPO: LAUDO ${agendamento.tipo.toUpperCase()}`,
+    18,
+    y + 12
+  );
   
   doc.setFont('helvetica', 'normal');
-  doc.text(`ARMA: ${agendamento.arma.toUpperCase()}`, 18, y + 20);
+  if (!ehAptidaoGenerica && agendamento.arma?.trim()) {
+    doc.text(`ARMA: ${agendamento.arma.toUpperCase()}`, 18, y + 20);
+  } else {
+    doc.setFontSize(9.5);
+    doc.setTextColor(CINZA_TEXTO);
+    doc.text('Avaliação psicológica credenciada pela Polícia Federal', 18, y + 20);
+    doc.setFontSize(11);
+    doc.setTextColor(ESCURO_BRAND);
+  }
   
   doc.setFont('helvetica', 'bold');
   doc.setTextColor(AZUL_BRAND);

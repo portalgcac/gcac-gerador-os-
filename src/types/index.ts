@@ -98,6 +98,7 @@ export interface Cliente {
   crColecionamento?: boolean;
   atiradorNivel?: number | null;
   responsavelId?: string;
+  despachanteIndicador?: string;
   ignorarMensagensAlertas?: boolean;
   criadoEm: string;
   atualizadoEm: string;
@@ -326,10 +327,12 @@ export interface CategoriaServico {
   calculaComoServico: boolean;
 }
 
+export type TipoConta = 'empresa' | 'cac_individual' | 'psicologa';
+
 export interface DadosEmpresa {
   id: string;
   nome: string;
-  tipoConta: 'empresa' | 'cac_individual';
+  tipoConta: TipoConta;
   categoriasServico?: CategoriaServico[];
   clubeParceiroPadrao?: string;
   razaoSocialFantasia?: string;
@@ -337,6 +340,8 @@ export interface DadosEmpresa {
   contatoTelefone?: string;
   endereco?: string;
   cnpj?: string;
+  crp?: string;
+  valorLaudoPadrao?: number;
   recursosLiberados?: string[];
   logoUrl?: string;
   mensagemAlertaCraf?: string;
@@ -369,7 +374,7 @@ export interface UsuarioGoogle {
   permissoes?: string[];
   empresaId?: string;
   empresaNome?: string;
-  tipoConta?: 'empresa' | 'cac_individual';
+  tipoConta?: TipoConta;
   modulosAtivos?: string[];
   cpf?: string;
   contato?: string;
@@ -462,6 +467,7 @@ export interface PagamentoItem {
 }
 
 export type TipoAgendamento = 'Psicológico' | 'Tiro';
+export type StatusPagamentoAgendamento = 'pendente' | 'pago' | 'cortesia';
 
 export interface Agendamento {
   id: string;
@@ -483,6 +489,12 @@ export interface Agendamento {
   despachante?: string;
   usuarioId?: string;
   status?: 'pendente' | 'realizado';
+  statusPagamento?: StatusPagamentoAgendamento;
+  formaPagamento?: string;
+  valorPago?: number;
+  dataPagamento?: string; // YYYY-MM-DD
+  observacaoPagamento?: string;
+  concluidoEm?: string;
   criadoEm: string;
 }
 

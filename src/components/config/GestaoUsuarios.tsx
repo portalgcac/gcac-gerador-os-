@@ -235,7 +235,7 @@ export function GestaoUsuarios({ abaInicial, modo }: GestaoUsuariosProps = {}) {
   // Empresas State (apenas para master admin)
   const [empresas, setEmpresas] = useState<any[]>([]);
   const [novaEmpresaNome, setNovaEmpresaNome] = useState('');
-  const [novaEmpresaTipo, setNovaEmpresaTipo] = useState<'empresa' | 'cac_individual'>('empresa');
+  const [novaEmpresaTipo, setNovaEmpresaTipo] = useState<'empresa' | 'cac_individual' | 'psicologa'>('empresa');
   const [carregandoEmpresas, setCarregandoEmpresas] = useState(false);
   
   const [empresaEditando, setEmpresaEditando] = useState<any | null>(null);
@@ -1191,16 +1191,27 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
     e.preventDefault();
     if (!novaEmpresaNome.trim()) return;
     try {
+      const payloadNovaEmpresa: any = {
+        nome: novaEmpresaNome.trim(),
+        tipo_conta: novaEmpresaTipo,
+      };
+      if (novaEmpresaTipo === 'psicologa') {
+        payloadNovaEmpresa.recursos_liberados = ['modulo_clientes', 'modulo_agendamentos', 'fin_fluxo_caixa', 'config_notificacoes_push'];
+        payloadNovaEmpresa.modulos_ativos = ['agendamentos', 'clientes', 'financeiro', 'config'];
+      }
       const { error } = await supabase
         .from('empresas')
-        .insert([{ 
-          nome: novaEmpresaNome.trim(),
-          tipo_conta: novaEmpresaTipo
-        }]);
+        .insert([payloadNovaEmpresa]);
       
       if (error) throw error;
       
-      mostrar('sucesso', 'Empresa cadastrada com sucesso (Perfil: ' + (novaEmpresaTipo === 'empresa' ? 'Empresa Limpa' : 'CAC Individual') + ').');
+      const labelPerfil =
+        novaEmpresaTipo === 'psicologa'
+          ? 'Psicóloga Credenciada PF'
+          : novaEmpresaTipo === 'cac_individual'
+            ? 'CAC Individual'
+            : 'Empresa Limpa';
+      mostrar('sucesso', 'Cadastro criado com sucesso (Perfil: ' + labelPerfil + ').');
       setNovaEmpresaNome('');
       setNovaEmpresaTipo('empresa');
       carregarEmpresas();
@@ -1524,7 +1535,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   };
 
   // Filtros de dados com base na aba ou empresa ativa
-  const isEmpresaB2B = (e: any) => e.tipo_conta === 'empresa' || e.tipo_conta === 'despachante';
+  const isEmpresaB2B = (e: any) => e.tipo_conta === 'empresa' || e.tipo_conta === 'despachante' || e.tipo_conta === 'psicologa';
   const EMPRESA_CASA_ID = '00000000-0000-0000-0000-000000000001';
   // Lista de gestão B2B inclui a própria GCAC Despachante Bélico como tenant/cliente da plataforma (no topo)
   const empresasB2BGestao = empresas
@@ -2190,7 +2201,8 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   onChange={e => setNovaEmpresaTipo(e.target.value as any)}
                   className="input sm:w-56"
                 >
-                  <option value="empresa" className="bg-brand-dark-2 text-white">Perfil Empresa (Banco Limpo)</option>
+                  <option value="empresa" className="bg-brand-dark-2 text-white">Perfil Empresa (Despachante)</option>
+                  <option value="psicologa" className="bg-brand-dark-2 text-white">Psicóloga Credenciada (PF)</option>
                   <option value="cac_individual" className="bg-brand-dark-2 text-white">Perfil CAC Individual</option>
                 </select>
                 <button type="submit" className="btn-primary px-4 shrink-0">
@@ -2253,7 +2265,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                                    </span>
                                  ) : (
                                    <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                                     B2B
+                                    {e.tipo_conta === 'psicologa' ? 'Psicóloga PF' : 'B2B'}
                                    </span>
                                  )}
                                </div>
@@ -3600,7 +3612,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                               })
                               .map(emp => (
                                 <option key={emp.id} value={emp.id} className="bg-brand-dark-2 text-white text-xs">
-                                  {emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : '🏢 [Despachante] '} {emp.nome}
+                                  {emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : '🏢 [Despachante] '} {emp.nome}
                                 </option>
                               ))
                             }
@@ -3937,7 +3949,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         {historicoEnvios.map((h) => {
                           const emp = Array.isArray(h.empresas) ? h.empresas[0] : h.empresas;
                           const destinoNome = emp 
-                            ? `${emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : '🏢 [Despachante] '} ${emp.nome}`
+                            ? `${emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : '🏢 [Despachante] '} ${emp.nome}`
                             : 'Desconhecido';
                           
                           const dataEnvio = new Date(h.criado_em);
@@ -5091,11 +5103,12 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   className="input w-full"
                 >
                   <option value="empresa" className="bg-brand-dark-2 text-white">Empresa/Despachante</option>
+                  <option value="psicologa" className="bg-brand-dark-2 text-white">Psicóloga Credenciada (PF)</option>
                   <option value="cac_individual" className="bg-brand-dark-2 text-white">CAC Individual</option>
                 </select>
               </div>
 
-              {(empresaEditando.tipo_conta === 'empresa' || empresaEditando.tipo_conta === 'cac_individual') && (
+              {(empresaEditando.tipo_conta === 'empresa' || empresaEditando.tipo_conta === 'cac_individual' || empresaEditando.tipo_conta === 'psicologa') && (
                 <>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">

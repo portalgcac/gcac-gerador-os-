@@ -9,7 +9,8 @@ export type CategoriaDespesa =
   | 'Mensalidades'
   | 'Insumos'
   | 'Impostos da PJ'
-  | 'Retirada (Pró-labore)';
+  | 'Retirada (Pró-labore)'
+  | (string & {});
 
 export interface Despesa {
   id: string;

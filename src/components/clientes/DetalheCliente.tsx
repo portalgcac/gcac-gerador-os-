@@ -36,6 +36,7 @@ interface DetalheClienteProps {
 export function DetalheCliente({ cliente }: DetalheClienteProps) {
   const navigate = useNavigate();
   const { usuario, temAcessoRecurso } = useAuth();
+  const isPsicologa = usuario?.tipoConta === 'psicologa';
   const { ordens } = useOrdens();
   const { orcamentos } = useOrcamentos();
   const { recibos } = useRecibos();
@@ -113,7 +114,13 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
 
   const orcamentosCliente = orcamentos.filter(o => o.cpf === cliente.cpf);
   const recibosCliente = recibos.filter(r => r.clienteCPF === cliente.cpf);
-  const agendamentosCliente = agendamentos.filter(a => a.clienteCPF === cliente.cpf && a.status === 'pendente');
+  const agendamentosCliente = agendamentos.filter(a => {
+    const mesmoCpf = a.clienteCPF.replace(/\D/g, '') === cliente.cpf.replace(/\D/g, '');
+    if (isPsicologa) {
+      return mesmoCpf && a.tipo === 'Psicológico';
+    }
+    return a.clienteCPF === cliente.cpf && a.status === 'pendente';
+  });
 
   const { buscarArmas, buscarManejos, buscarGts, buscarCreditos, adicionarCredito } = useClientes();
   const [saldoHaverCliente, setSaldoHaverCliente] = useState<number>(0);
@@ -121,7 +128,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   useEffect(() => {
     let cancelado = false;
     async function carregarEReconciliarHaver() {
-      if (!cliente?.id) return;
+      if (!cliente?.id || isPsicologa) return;
       try {
         let data = await buscarCreditos(cliente.id);
         let houveReconciliacao = false;
@@ -178,13 +185,16 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     { id: 'ordens', label: 'O.S.', slug: 'ordens', count: todasOrdensCliente.length, badgeText: undefined as string | undefined },
     { id: 'orcamentos', label: 'Orçamentos', slug: 'orcamentos', count: orcamentosCliente.length, badgeText: undefined as string | undefined },
     { id: 'recibos', label: 'Recibos', slug: 'recibos', count: recibosCliente.length, badgeText: undefined as string | undefined },
-    { id: 'agendamentos', label: 'Agendamentos de Laudos', slug: 'agendamentos', count: agendamentosCliente.length, badgeText: undefined as string | undefined },
+    { id: 'agendamentos', label: isPsicologa ? 'Laudos Psicológicos' : 'Agendamentos de Laudos', slug: 'agendamentos', count: agendamentosCliente.length, badgeText: undefined as string | undefined },
     { id: 'documentos', label: 'Acervo & Docs', slug: null, count: alertasCount, badgeText: undefined as string | undefined },
     { id: 'certidoes', label: 'Certidões Criminais', slug: 'clientes', count: 0, badgeText: 'Auto' },
     { id: 'creditos', label: 'Haver', slug: null, count: 0, badgeText: saldoHaverCliente > 0 ? formatarMoeda(saldoHaverCliente) : undefined },
   ].filter(tab => {
     if (usuario?.tipoConta === 'cac_individual') {
       return tab.id === 'documentos';
+    }
+    if (isPsicologa) {
+      return tab.id === 'agendamentos';
     }
     return !tab.slug || temPermissao(tab.slug);
   });
@@ -200,7 +210,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   // Sincroniza dados do cliente com o perfil do Portal CAC se houver vínculo ativo
   useEffect(() => {
     const despachanteEmpresaId = usuario?.empresaId;
-    if (usuario?.tipoConta === 'cac_individual' || !despachanteEmpresaId || !cliente.cpf) return;
+    if (usuario?.tipoConta !== 'empresa' || !despachanteEmpresaId || !cliente.cpf) return;
 
     let cancelado = false;
     setIsUsuarioPortal(undefined);
@@ -574,7 +584,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   // Sincroniza responsabilidade e alertas com outros despachantes que tenham o mesmo cliente (por CPF)
   useEffect(() => {
     const despachanteEmpresaId = usuario?.empresaId;
-    if (usuario?.tipoConta === 'cac_individual' || !despachanteEmpresaId || !cliente.cpf) return;
+    if (usuario?.tipoConta !== 'empresa' || !despachanteEmpresaId || !cliente.cpf) return;
 
     let cancelado = false;
 
@@ -637,7 +647,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     let cancelado = false;
 
     async function carregarEContarAlertas() {
-      if (!cliente.id) return;
+      if (!cliente.id || isPsicologa) return;
       try {
         let crVenc = cliente.vencimentoCr;
         let crIbamaVenc = cliente.vencimentoCrIbama;
@@ -728,9 +738,11 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
       slug: 'recibos'
     },
     { 
-      label: 'Agendar Laudo', 
+      label: isPsicologa ? 'Agendar Laudo de Aptidão Psicológica' : 'Agendar Laudo', 
       icon: <Calendar size={20} />, 
-      color: 'bg-purple-500/10 text-purple-500 border-purple-500/20',
+      color: isPsicologa
+        ? 'bg-purple-600/20 text-purple-300 border-purple-500/40 hover:bg-purple-600/30 col-span-2 md:col-span-3'
+        : 'bg-purple-500/10 text-purple-500 border-purple-500/20',
       path: '/agendamentos',
       slug: 'agendamentos'
     },
@@ -766,6 +778,9 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   ].filter(acao => {
     if (usuario?.tipoConta === 'cac_individual') {
       return false;
+    }
+    if (isPsicologa) {
+      return acao.slug === 'agendamentos' || acao.slug === null;
     }
     return !acao.slug || temPermissao(acao.slug);
   });
@@ -889,7 +904,11 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               )}
             </h1>
             <p className="text-gray-400 text-sm">
-              {usuario?.tipoConta === 'cac_individual' ? 'Meu Acervo & Documentação' : 'Perfil do Cliente'}
+              {usuario?.tipoConta === 'cac_individual'
+                ? 'Meu Acervo & Documentação'
+                : isPsicologa
+                  ? 'Perfil do Candidato • Avaliação Psicológica PF'
+                  : 'Perfil do Cliente'}
             </p>
           </div>
         </div>
@@ -904,7 +923,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
           </button>
 
           {/* Botão de convite para Portal CAC (apenas despachantes/empresa) */}
-          {usuario?.tipoConta !== 'cac_individual' && (usuario?.role === 'admin' || temAcessoRecurso('modulo_clientes_cac')) && (
+          {usuario?.tipoConta === 'empresa' && (usuario?.role === 'admin' || temAcessoRecurso('modulo_clientes_cac')) && (
             <BotaoConvidarCac cliente={cliente} isUsuarioPortal={isUsuarioPortal} portalStatus={portalStatus} />
           )}
           
@@ -981,19 +1000,29 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   <p className="text-white font-medium">{formatarTelefone(cliente.contato)}</p>
                 </div>
               </div>
-              {cliente.dataNascimento && (
+              {isPsicologa && (
+                <div className="pt-2 border-t border-brand-dark-5">
+                  <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">
+                    Despachante que Encaminhou
+                  </p>
+                  <p className="text-purple-300 font-semibold uppercase text-sm">
+                    {cliente.despachanteIndicador || 'PARTICULAR / CLIENTE DIRETO'}
+                  </p>
+                </div>
+              )}
+              {!isPsicologa && cliente.dataNascimento && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Data de Nascimento</p>
                   <p className="text-white font-medium">{formatarData(cliente.dataNascimento)}</p>
                 </div>
               )}
-              {cliente.email && (
+              {!isPsicologa && cliente.email && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">E-mail</p>
                   <p className="text-white font-medium text-sm break-all">{cliente.email}</p>
                 </div>
               )}
-              {cliente.endereco && (
+              {!isPsicologa && cliente.endereco && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] text-gray-500 font-bold uppercase">Endereço Residencial</p>
@@ -1007,6 +1036,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   <p className="text-white font-medium text-sm uppercase">{cliente.endereco}</p>
                 </div>
               )}
+              {!isPsicologa && (
               <div>
                 <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">
                   Clube de Tiro e Caça Filiado
@@ -1023,8 +1053,9 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   )}
                 </p>
               </div>
+              )}
 
-              {(cliente.numeroCr || cliente.vencimentoCr) && (
+              {!isPsicologa && (cliente.numeroCr || cliente.vencimentoCr) && (
                 <div className="pt-2 border-t border-brand-dark-5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">CR Exército / PF</p>
@@ -1064,7 +1095,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 </div>
               )}
 
-              {(cliente.numeroCrIbama || cliente.vencimentoCrIbama) && (
+              {!isPsicologa && (cliente.numeroCrIbama || cliente.vencimentoCrIbama) && (
                 <div className="pt-2 border-t border-brand-dark-5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">CR IBAMA</p>
@@ -1087,7 +1118,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             </div>
 
-            {cliente.acordoComercial && (
+            {!isPsicologa && cliente.acordoComercial && (
               <div className="card bg-amber-500/5 border-amber-500/20 shadow-amber-500/5 shadow-md">
                 <div className="flex items-center gap-2 mb-3">
                   <AlertTriangle size={16} className="text-amber-500" />
@@ -1099,7 +1130,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             )}
 
-            {cliente.observacoes && (
+            {!isPsicologa && cliente.observacoes && (
               <div className="card bg-brand-dark-3/50 border-brand-dark-5">
                 <div className="flex items-center gap-2 mb-3">
                   <FileText size={16} className="text-brand-blue" />
@@ -1111,6 +1142,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             )}
 
+            {!isPsicologa && (
             <div className="card bg-brand-dark-3/50 border-brand-dark-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -1131,6 +1163,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 {cliente.senhaGov}
               </div>
             </div>
+            )}
           </div>
 
         {/* ── Coluna Direita: Ações e Histórico ── */}
@@ -1237,17 +1270,87 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 />
               )}
               {abaAtiva === 'agendamentos' && (
-                <HistoryList 
-                  items={agendamentosCliente.map(a => ({ 
-                    id: a.id, 
-                    title: `${a.tipo} - ${a.local}`, 
-                    date: a.data, 
-                    value: a.valor, 
-                    status: a.confirmado ? 'Confirmado' : 'Pendente',
-                    path: '/agendamentos'
-                  }))} 
-                  emptyMsg="Nenhum agendamento encontrado para este cliente."
-                />
+                isPsicologa ? (
+                  <div className="space-y-3">
+                    {agendamentosCliente.length === 0 ? (
+                      <div className="text-center py-10 space-y-3">
+                        <p className="text-gray-400 text-sm">
+                          Nenhum Laudo de Aptidão Psicológica agendado para este candidato.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => navigate('/agendamentos', {
+                            state: { clientePreDefinido: cliente, voltarPara: `/clientes/${cliente.id}` }
+                          })}
+                          className="btn-primary bg-purple-600 hover:bg-purple-500 mx-auto text-xs"
+                        >
+                          <Calendar size={16} />
+                          Agendar Laudo de Aptidão Psicológica (Manuseio de Arma de Fogo)
+                        </button>
+                      </div>
+                    ) : (
+                      agendamentosCliente.map(a => (
+                        <div
+                          key={a.id}
+                          onClick={() => navigate('/agendamentos')}
+                          className="p-4 rounded-xl bg-brand-dark-3 border border-brand-dark-5 hover:border-purple-500/40 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-bold text-white">
+                                Laudo de Aptidão Psicológica — Manuseio de Arma de Fogo
+                              </span>
+                              <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                a.status === 'realizado'
+                                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                  : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+                              }`}>
+                                {a.status === 'realizado' ? 'Realizado' : 'Agendado'}
+                              </span>
+                              {a.status === 'realizado' && (
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                  a.statusPagamento === 'pago'
+                                    ? 'bg-brand-green/15 text-brand-green border border-brand-green/30'
+                                    : a.statusPagamento === 'cortesia'
+                                      ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+                                      : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+                                }`}>
+                                  {a.statusPagamento === 'pago'
+                                    ? `Pago${a.formaPagamento ? ` • ${a.formaPagamento}` : ''}`
+                                    : a.statusPagamento === 'cortesia'
+                                      ? 'Cortesia / Reteste'
+                                      : 'Pgto Pendente'}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-400">
+                              Data: <strong className="text-white">{a.data.split('-').reverse().join('/')}</strong> às <strong className="text-white">{a.horario}</strong>
+                              {a.despachante ? ` • Encaminhado por: ${a.despachante}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <span className="text-sm font-black text-purple-300">
+                              {formatarMoeda(a.statusPagamento === 'pago' && a.valorPago ? a.valorPago : a.valor)}
+                            </span>
+                            <ChevronRight size={16} className="text-gray-500" />
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                ) : (
+                  <HistoryList 
+                    items={agendamentosCliente.map(a => ({ 
+                      id: a.id, 
+                      title: `${a.tipo} - ${a.local}`, 
+                      date: a.data, 
+                      value: a.valor, 
+                      status: a.confirmado ? 'Confirmado' : 'Pendente',
+                      path: '/agendamentos'
+                    }))} 
+                    emptyMsg="Nenhum agendamento encontrado para este cliente."
+                  />
+                )
               )}
               {abaAtiva === 'documentos' && (
                 <AbaDocumentacao 

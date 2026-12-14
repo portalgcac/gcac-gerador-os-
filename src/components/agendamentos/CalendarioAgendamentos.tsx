@@ -8,6 +8,7 @@ interface CalendarioAgendamentosProps {
   onSelectData: (data: string | null) => void;
   onNovoAgendamentoNaData?: (data: string) => void;
   statusFiltro?: 'pendente' | 'realizado';
+  somentePsicologico?: boolean;
 }
 
 const NOMES_MESES = [
@@ -22,7 +23,8 @@ export function CalendarioAgendamentos({
   dataSelecionada,
   onSelectData,
   onNovoAgendamentoNaData,
-  statusFiltro = 'pendente'
+  statusFiltro = 'pendente',
+  somentePsicologico = false
 }: CalendarioAgendamentosProps) {
   // Inicializa com a data selecionada ou com a data atual
   const [dataVisualizada, setDataVisualizada] = useState(() => {
@@ -210,13 +212,15 @@ export function CalendarioAgendamentos({
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               {statsMes.diasLivres} Livres
             </span>
-            <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-500/15 text-orange-400 font-bold border border-orange-500/30">
-              <span className="w-2 h-2 rounded-full bg-orange-400" />
-              {statsMes.laudosTiro} Tiro
-            </span>
+            {!somentePsicologico && (
+              <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-orange-500/15 text-orange-400 font-bold border border-orange-500/30">
+                <span className="w-2 h-2 rounded-full bg-orange-400" />
+                {statsMes.laudosTiro} Tiro
+              </span>
+            )}
             <span className="flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-500/15 text-purple-400 font-bold border border-purple-500/30">
               <span className="w-2 h-2 rounded-full bg-purple-400" />
-              {statsMes.laudosPsico} Psico
+              {statsMes.laudosPsico} {somentePsicologico ? (statsMes.laudosPsico === 1 ? 'Avaliação' : 'Avaliações') : 'Psico'}
             </span>
           </div>
 
@@ -253,10 +257,12 @@ export function CalendarioAgendamentos({
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-500/30" />
             <strong className="text-emerald-400">Data Livre</strong> (Sem Laudos)
           </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-2 ring-orange-500/30" />
-            <strong className="text-orange-400">Laudo de Tiro</strong>
-          </span>
+          {!somentePsicologico && (
+            <span className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-orange-500 ring-2 ring-orange-500/30" />
+              <strong className="text-orange-400">Laudo de Tiro</strong>
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-purple-500 ring-2 ring-purple-500/30" />
             <strong className="text-purple-400">Laudo Psicológico</strong>
@@ -351,7 +357,7 @@ export function CalendarioAgendamentos({
                       <div className="space-y-0.5">
                         {/* Badges de Tiro e Psicológico */}
                         <div className="flex flex-wrap gap-1">
-                          {item.dados!.tiro > 0 && (
+                          {!somentePsicologico && item.dados!.tiro > 0 && (
                             <span
                               className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[9px] font-black bg-orange-500/25 text-orange-400 border border-orange-500/40"
                               title={`${item.dados!.tiro} Laudo(s) de Tiro`}
@@ -417,7 +423,9 @@ export function CalendarioAgendamentos({
               <p className="text-[11px] text-gray-400 mt-0.5">
                 {isDataSelecionadaLivre
                   ? 'Esta data está totalmente livre de laudos agendados. Ideal para novos agendamentos.'
-                  : `Filtrando ${dadosDataSelecionada?.tiro || 0} de tiro e ${dadosDataSelecionada?.psicologico || 0} psicológico(s).`}
+                  : somentePsicologico
+                    ? `Filtrando ${dadosDataSelecionada?.psicologico || 0} laudo(s) de aptidão psicológica.`
+                    : `Filtrando ${dadosDataSelecionada?.tiro || 0} de tiro e ${dadosDataSelecionada?.psicologico || 0} psicológico(s).`}
               </p>
             </div>
           </div>
