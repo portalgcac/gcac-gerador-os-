@@ -251,7 +251,7 @@ export function ListaAgendamentos() {
             {mostrarCalendario ? 'Ocultar Calendário' : 'Exibir Calendário'}
           </button>
           <button 
-            onClick={() => abrirNovoAgendamento()}
+            onClick={() => abrirNovoAgendamento(dataSelecionada || undefined)}
             className="btn-primary shadow-lg shadow-brand-blue/20 px-6 py-3 h-12 flex items-center gap-2"
           >
             <Plus size={20} /> Novo Agendamento

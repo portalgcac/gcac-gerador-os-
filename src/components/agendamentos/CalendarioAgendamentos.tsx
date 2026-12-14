@@ -442,7 +442,7 @@ export function CalendarioAgendamentos({
                 <Printer size={14} /> Imprimir Dia
               </button>
             )}
-            {isDataSelecionadaLivre && onNovoAgendamentoNaData && (
+            {onNovoAgendamentoNaData && (
               <button
                 type="button"
                 onClick={() => onNovoAgendamentoNaData(dataSelecionada)}
