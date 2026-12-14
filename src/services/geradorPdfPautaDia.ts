@@ -96,7 +96,7 @@ export async function gerarPdfPautaDiaBlob(
     minute: '2-digit',
   });
 
-  const desenharCabecalho = (paginaNum: number) => {
+  const desenharCabecalho = (paginaNum: number): number => {
     let xTexto = margem;
     if (logoBase64) {
       try {
@@ -106,42 +106,50 @@ export async function gerarPdfPautaDiaBlob(
         } else if (logoBase64.startsWith('data:image/webp')) {
           format = 'WEBP';
         }
-        doc.addImage(logoBase64, format, margem, 10, 18, 18);
-        xTexto = margem + 22;
+        doc.addImage(logoBase64, format, margem, 10, 19, 19);
+        xTexto = margem + 23;
       } catch {
         // ignora erro de imagem
       }
     }
 
+    // Caixa da data à direita
+    const boxW = 46;
+    const boxX = largura - margem - boxW;
+    const larguraTextoHeader = Math.max(60, boxX - xTexto - 4);
+
+    let yCursor = 14.5;
+
     doc.setTextColor(ESCURO);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.text(nomeClinica, xTexto, 15.5);
+    doc.setFontSize(12.5);
+    const linhasClinica = doc.splitTextToSize(nomeClinica, larguraTextoHeader);
+    doc.text(linhasClinica, xTexto, yCursor);
+    yCursor += linhasClinica.length * 4.8;
 
     doc.setTextColor(corPrimaria);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9.5);
-    doc.text(
-      ehPsicologa
-        ? 'PAUTA DO DIA — LAUDO DE APTIDÃO PSICOLÓGICA (MANUSEIO DE ARMA DE FOGO)'
-        : 'PAUTA DIÁRIA DE AGENDAMENTOS DE LAUDOS',
-      xTexto,
-      20.5
-    );
+    doc.setFontSize(8.5);
+    const tituloPauta = ehPsicologa
+      ? 'PAUTA DO DIA — LAUDO DE APTIDÃO PSICOLÓGICA (MANUSEIO DE ARMA DE FOGO)'
+      : 'PAUTA DIÁRIA DE AGENDAMENTOS DE LAUDOS';
+    const linhasTitulo = doc.splitTextToSize(tituloPauta, larguraTextoHeader);
+    doc.text(linhasTitulo, xTexto, yCursor);
+    yCursor += linhasTitulo.length * 3.8 + 0.8;
 
     if (subtituloProf) {
       doc.setTextColor(CINZA);
       doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8.5);
-      doc.text(subtituloProf, xTexto, 25.5);
+      doc.setFontSize(8);
+      const linhasSub = doc.splitTextToSize(subtituloProf, larguraTextoHeader);
+      doc.text(linhasSub, xTexto, yCursor);
+      yCursor += linhasSub.length * 3.6;
     }
 
-    // Caixa da data à direita
-    const boxW = 52;
-    const boxX = largura - margem - boxW;
+    const boxH = 19;
     doc.setFillColor(FUNDO_CABECALHO);
     doc.setDrawColor(BORDA);
-    doc.roundedRect(boxX, 10, boxW, 18, 2, 2, 'FD');
+    doc.roundedRect(boxX, 10, boxW, boxH, 2, 2, 'FD');
 
     doc.setTextColor(corPrimaria);
     doc.setFont('helvetica', 'bold');
@@ -152,7 +160,7 @@ export async function gerarPdfPautaDiaBlob(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7.5);
     const diaSemana = dataFormatada.split(' ').slice(1).join(' ');
-    doc.text(diaSemana || '', boxX + boxW / 2, 20.5, { align: 'center' });
+    doc.text(diaSemana || '', boxX + boxW / 2, 20.8, { align: 'center' });
 
     doc.setTextColor(ESCURO);
     doc.setFont('helvetica', 'bold');
@@ -160,18 +168,19 @@ export async function gerarPdfPautaDiaBlob(
     doc.text(
       `${ordenados.length} ${ordenados.length === 1 ? 'CANDIDATO' : 'CANDIDATOS'}`,
       boxX + boxW / 2,
-      25.5,
+      25.8,
       { align: 'center' }
     );
 
-    // Linha separadora
+    // Linha separadora dinâmica (nunca colide com texto nem com a caixa de data)
+    const ySep = Math.max(32, yCursor + 2);
     doc.setDrawColor(corPrimaria);
     doc.setLineWidth(0.6);
-    doc.line(margem, 31, largura - margem, 31);
+    doc.line(margem, ySep, largura - margem, ySep);
     doc.setLineWidth(0.2);
 
     // Cabeçalho da Tabela
-    const yHead = 36;
+    const yHead = ySep + 4;
     doc.setFillColor(corPrimaria);
     doc.rect(margem, yHead, largura - margem * 2, 7.5, 'F');
 
@@ -192,11 +201,12 @@ export async function gerarPdfPautaDiaBlob(
     doc.setFontSize(7.5);
     doc.text(`Emitido em ${agoraStr} • Portal G CAC`, margem, altura - 8);
     doc.text(`Página ${paginaNum}`, largura - margem, altura - 8, { align: 'right' });
+
+    return yHead + 7.5;
   };
 
   let pagina = 1;
-  desenharCabecalho(pagina);
-  let y = 43.5;
+  let y = desenharCabecalho(pagina);
 
   ordenados.forEach((ag, index) => {
     const nomeLinhas = doc.splitTextToSize((ag.clienteNome || '').toUpperCase(), 61);
@@ -211,8 +221,7 @@ export async function gerarPdfPautaDiaBlob(
     if (y + alturaLinha > altura - 16) {
       doc.addPage();
       pagina += 1;
-      desenharCabecalho(pagina);
-      y = 43.5;
+      y = desenharCabecalho(pagina);
     }
 
     // Fundo zebrado suave
