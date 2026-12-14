@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, Plus, X, Sparkles, Filter } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, Plus, X, Sparkles, Filter, Printer } from 'lucide-react';
 import { Agendamento } from '../../types';
 
 interface CalendarioAgendamentosProps {
@@ -7,6 +7,7 @@ interface CalendarioAgendamentosProps {
   dataSelecionada: string | null;
   onSelectData: (data: string | null) => void;
   onNovoAgendamentoNaData?: (data: string) => void;
+  onImprimirData?: (data: string) => void;
   statusFiltro?: 'pendente' | 'realizado';
   somentePsicologico?: boolean;
 }
@@ -23,6 +24,7 @@ export function CalendarioAgendamentos({
   dataSelecionada,
   onSelectData,
   onNovoAgendamentoNaData,
+  onImprimirData,
   statusFiltro = 'pendente',
   somentePsicologico = false
 }: CalendarioAgendamentosProps) {
@@ -430,7 +432,16 @@ export function CalendarioAgendamentos({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {!isDataSelecionadaLivre && onImprimirData && (
+              <button
+                type="button"
+                onClick={() => onImprimirData(dataSelecionada)}
+                className="px-3 py-1.5 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-lg shadow-purple-500/20"
+              >
+                <Printer size={14} /> Imprimir Dia
+              </button>
+            )}
             {isDataSelecionadaLivre && onNovoAgendamentoNaData && (
               <button
                 type="button"

@@ -7,9 +7,10 @@ import { FormularioAgendamento } from './FormularioAgendamento';
 import { ModalConfirmacaoAgendamento } from './ModalConfirmacaoAgendamento';
 import { ModalFechamentoDiaPsicologa } from './ModalFechamentoDiaPsicologa';
 import { CalendarioAgendamentos } from './CalendarioAgendamentos';
-import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X, ClipboardCheck } from 'lucide-react';
+import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X, ClipboardCheck, Printer } from 'lucide-react';
 import { Agendamento, TipoAgendamento } from '../../types';
 import { removerAcentos } from '../../utils/formatters';
+import { imprimirPautaDoDia } from '../../services/geradorPdfPautaDia';
 
 export function ListaAgendamentos() {
   const { usuario } = useAuth();
@@ -96,6 +97,33 @@ export function ListaAgendamentos() {
       navigate('/agendamentos', { replace: true });
     }
   }, [isPsicologa, estaCarregando, location.search, pendentesFechamento.length, navigate]);
+
+  const [imprimindoDia, setImprimindoDia] = useState(false);
+
+  const handleImprimirDia = async (dataAlvo?: string) => {
+    const dataIso = dataAlvo || dataSelecionada || hojeIso;
+    const itensDoDia = (agendamentos || []).filter(a => {
+      if (a.data !== dataIso) return false;
+      if (isPsicologa && a.tipo !== 'Psicológico') return false;
+      if (a.status === 'nao_compareceu') return false;
+      return true;
+    });
+
+    if (itensDoDia.length === 0) {
+      alert(`Não há agendamentos registrados para ${formatarDataBr(dataIso)}.`);
+      return;
+    }
+
+    setImprimindoDia(true);
+    try {
+      await imprimirPautaDoDia(dataIso, itensDoDia);
+    } catch (err) {
+      console.error('Erro ao gerar pauta do dia:', err);
+      alert('Não foi possível gerar o PDF para impressão.');
+    } finally {
+      setImprimindoDia(false);
+    }
+  };
 
   const handleReagendarFalta = (a: Agendamento) => {
     // Abre um novo agendamento pré-preenchido com os dados do candidato
@@ -196,6 +224,20 @@ export function ListaAgendamentos() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={imprimindoDia}
+            onClick={() => handleImprimirDia(dataSelecionada || hojeIso)}
+            className="px-4 py-3 h-12 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 bg-purple-600/20 text-purple-200 border-purple-500/40 hover:bg-purple-600/30 disabled:opacity-50"
+            title="Imprimir lista de candidatos agendados para a data selecionada (ou hoje)"
+          >
+            <Printer size={18} />
+            {imprimindoDia
+              ? 'Gerando...'
+              : dataSelecionada
+                ? `Imprimir ${formatarDataBr(dataSelecionada).slice(0, 5)}`
+                : 'Imprimir Hoje'}
+          </button>
           <button
             type="button"
             onClick={() => setMostrarCalendario(prev => !prev)}
@@ -337,6 +379,7 @@ export function ListaAgendamentos() {
           dataSelecionada={dataSelecionada}
           onSelectData={setDataSelecionada}
           onNovoAgendamentoNaData={abrirNovoAgendamento}
+          onImprimirData={handleImprimirDia}
           statusFiltro={statusFiltro}
           somentePsicologico={isPsicologa}
         />
