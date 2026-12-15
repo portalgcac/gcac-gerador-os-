@@ -32,11 +32,15 @@ import { ptBR } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
 import { ExportadorRelatorio } from './ExportadorRelatorio';
 import { FinanceiroPsicologa } from './FinanceiroPsicologa';
+import { FinanceiroInstrutor } from './FinanceiroInstrutor';
 
 export function Financeiro() {
   const { usuario } = useAuth();
   if (usuario?.tipoConta === 'psicologa') {
     return <FinanceiroPsicologa />;
+  }
+  if (usuario?.tipoConta === 'instrutor') {
+    return <FinanceiroInstrutor />;
   }
   return <FinanceiroDespachante />;
 }

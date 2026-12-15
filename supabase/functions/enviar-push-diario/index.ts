@@ -267,7 +267,7 @@ Deno.serve(async (req) => {
       return acc;
     }, {});
 
-    // ─── Modo 2: Lembrete de Fim do Dia para Psicólogas Credenciadas PF ──────
+    // ─── Modo 2: Lembrete de Fim do Dia para Psicólogas e Instrutores (IAT) ──
     if (modo === 'fechamento_psicologa') {
       // Data atual no fuso de Brasília (UTC-3)
       const agoraUtc = new Date();
@@ -279,19 +279,21 @@ Deno.serve(async (req) => {
 
       for (const [empresaId, subs] of Object.entries(porEmpresa)) {
         const empInfo = empresaMap.get(empresaId);
-        if (empInfo?.tipo_conta !== 'psicologa') continue;
+        if (empInfo?.tipo_conta !== 'psicologa' && empInfo?.tipo_conta !== 'instrutor') continue;
+
+        const tipoLaudo = empInfo.tipo_conta === 'instrutor' ? 'Tiro' : 'Psicológico';
 
         const { data: pendentes } = await supabase
           .from('agendamentos')
           .select('id, data, cliente_nome')
           .eq('empresa_id', empresaId)
-          .eq('tipo', 'Psicológico')
+          .eq('tipo', tipoLaudo)
           .eq('status', 'pendente')
           .lte('data', hojeBrasilia);
 
         const lista = pendentes || [];
         if (lista.length === 0) {
-          console.log(`✅ Psicóloga ${empInfo.nome}: todos os agendamentos já receberam baixa.`);
+          console.log(`✅ ${empInfo.tipo_conta} ${empInfo.nome}: todos os agendamentos já receberam baixa.`);
           continue;
         }
 
@@ -305,7 +307,10 @@ Deno.serve(async (req) => {
               : `${atrasados} de dia(s) anterior(es)`;
 
         const titulo = `📋 Fechamento do Dia — Portal G CAC`;
-        const corpo = `Você tem ${lista.length} ${lista.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'} (${detalhe}). Toque para marcar concluídos ou faltas.`;
+        const corpo =
+          empInfo.tipo_conta === 'instrutor'
+            ? `Você tem ${lista.length} ${lista.length === 1 ? 'laudo de tiro aguardando baixa' : 'laudos de tiro aguardando baixa'} (${detalhe}). Toque para marcar Apto/Inapto, faltas e pagamentos.`
+            : `Você tem ${lista.length} ${lista.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'} (${detalhe}). Toque para marcar concluídos ou faltas.`;
 
         totalPsicologasNotificadas++;
         for (const sub of subs) {
@@ -346,7 +351,7 @@ Deno.serve(async (req) => {
 
     for (const [empresaId, subs] of Object.entries(porEmpresa)) {
       const empInfo = empresaMap.get(empresaId);
-      if (empInfo?.tipo_conta === 'psicologa') continue;
+      if (empInfo?.tipo_conta === 'psicologa' || empInfo?.tipo_conta === 'instrutor') continue;
       const isCacIndividual = empInfo?.tipo_conta === 'cac_individual';
       const empresaNome = empInfo?.nome || '';
 

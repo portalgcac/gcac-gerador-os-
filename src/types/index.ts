@@ -327,12 +327,20 @@ export interface CategoriaServico {
   calculaComoServico: boolean;
 }
 
-export type TipoConta = 'empresa' | 'cac_individual' | 'psicologa';
+export type TipoConta = 'empresa' | 'cac_individual' | 'psicologa' | 'instrutor';
 
 export interface DespachanteParceiro {
   id: string;
   nome: string;
   contato?: string;
+}
+
+export interface ClubeParceiro {
+  id: string;
+  nome: string;
+  endereco?: string;
+  taxaPistaDia: number;
+  taxaCobradaPeloInstrutor: boolean;
 }
 
 export interface DadosEmpresa {
@@ -347,8 +355,14 @@ export interface DadosEmpresa {
   endereco?: string;
   cnpj?: string;
   crp?: string;
+  numeroIat?: string;
+  validadeCredenciamento?: string;
   valorLaudoPadrao?: number;
+  valorRetestePadrao?: number;
+  valorAulaPadrao?: number;
+  chavePix?: string;
   despachantesParceiros?: DespachanteParceiro[];
+  clubesParceiros?: ClubeParceiro[];
   recursosLiberados?: string[];
   logoUrl?: string;
   mensagemAlertaCraf?: string;
@@ -475,6 +489,8 @@ export interface PagamentoItem {
 
 export type TipoAgendamento = 'Psicológico' | 'Tiro';
 export type StatusPagamentoAgendamento = 'pendente' | 'pago' | 'cortesia';
+export type TipoAtendimentoTiro = 'laudo_pf' | 'reteste';
+export type ResultadoLaudoTiro = 'pendente' | 'apto' | 'inapto';
 
 export interface Agendamento {
   id: string;
@@ -502,6 +518,12 @@ export interface Agendamento {
   dataPagamento?: string; // YYYY-MM-DD
   observacaoPagamento?: string;
   concluidoEm?: string;
+  taxaPista?: number;
+  taxaPistaRepasse?: boolean;
+  tipoAtendimento?: TipoAtendimentoTiro;
+  resultadoLaudo?: ResultadoLaudoTiro;
+  laudoEmitido?: boolean;
+  laudoEmitidoEm?: string;
   criadoEm: string;
 }
 
@@ -876,3 +898,57 @@ export interface ConversaHistoricoIA {
   criadoEm: string;
 }
 
+
+// ─── Cursos, Aulas de Tiro e Treinamentos (Instrutor IAT) ───────────────────
+
+export type ModalidadeCurso =
+  | 'Aula Particular'
+  | 'Curso em Grupo'
+  | 'Treinamento Tático'
+  | 'Clínica / Workshop'
+  | 'Habitualidade';
+
+export type StatusCurso = 'agendado' | 'em_andamento' | 'concluido' | 'cancelado';
+export type StatusPagamentoAlunoCurso = 'pendente' | 'parcial' | 'pago' | 'cortesia';
+export type PresencaAlunoCurso = 'pendente' | 'presente' | 'faltou';
+
+export interface AlunoCurso {
+  id: string;
+  clienteId?: string;
+  nome: string;
+  cpf?: string;
+  contato?: string;
+  valorInscricao: number;
+  taxaPista: number;
+  valorPago: number;
+  statusPagamento: StatusPagamentoAlunoCurso;
+  formaPagamento?: string;
+  dataPagamento?: string; // YYYY-MM-DD
+  presenca: PresencaAlunoCurso;
+  certificadoEmitido?: boolean;
+  observacao?: string;
+}
+
+export interface CursoTreinamento {
+  id: string;
+  empresaId: string;
+  usuarioId?: string;
+  titulo: string;
+  modalidade: ModalidadeCurso;
+  data: string; // YYYY-MM-DD
+  horario: string;
+  local: string;
+  armasCalibres?: string;
+  vagas: number;
+  valorPorAluno: number;
+  taxaPistaPorAluno: number;
+  taxaPistaRepasse: boolean;
+  custosExtras: number;
+  descricaoCustos?: string;
+  status: StatusCurso;
+  concluidoEm?: string;
+  observacoes?: string;
+  alunos: AlunoCurso[];
+  criadoEm: string;
+  atualizadoEm?: string;
+}

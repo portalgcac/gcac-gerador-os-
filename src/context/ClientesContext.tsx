@@ -638,7 +638,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (usuario?.empresaId && estaAutenticado) {
       carregarClientes();
-      if (usuario.tipoConta !== 'psicologa') {
+      if (usuario.tipoConta !== 'psicologa' && usuario.tipoConta !== 'instrutor') {
         carregarMetadadosArmas();
         inicializarOpcoesArmasPadrao();
       }

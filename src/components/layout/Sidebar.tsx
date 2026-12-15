@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
-  LayoutDashboard, FileText, Plus, Settings, LogOut, Cloud, CloudOff, Loader, X, Users, Receipt, Calendar, BarChart3, ListTodo, Bell, Shield, FileSpreadsheet, Building2, UserPlus, MessageSquare, BadgeDollarSign, Target, Scale, ArrowRightLeft, Menu, Clock, Crosshair, Calculator, Bot, Sparkles
+  LayoutDashboard, FileText, Plus, Settings, LogOut, Cloud, CloudOff, Loader, X, Users, Receipt, Calendar, BarChart3, ListTodo, Bell, Shield, FileSpreadsheet, Building2, UserPlus, MessageSquare, BadgeDollarSign, Target, Scale, ArrowRightLeft, Menu, Clock, Crosshair, Calculator, Bot, Sparkles, GraduationCap
 } from 'lucide-react';
 import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { supabase } from '../../db/supabase';
@@ -23,6 +23,7 @@ export const LINKS_MENU_BASE = [
   { to: '/clientes',      label: 'Meus Clientes',         icon: Users,           slug: 'clientes' },
   { to: '/agenda',        label: 'Agenda / Lembretes',    icon: ListTodo,        slug: 'agenda' },
   { to: '/agendamentos',  label: 'Agendamentos de Laudos', icon: Calendar,        slug: 'agendamentos' },
+  { to: '/cursos',        label: 'Cursos & Treinamentos',  icon: GraduationCap,   slug: 'cursos' },
   { to: '/declaracoes',   label: 'Declarações',           icon: FileText,        slug: 'declaracoes' },
   { to: '/ia-copiloto',   label: 'Configuração IA & URA', icon: Bot,             slug: 'ia-copiloto' },
   { to: '/recibos',       label: 'Recibos',               icon: Receipt,         slug: 'recibos' },
@@ -123,6 +124,20 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
     );
   }
 
+  if (usuario?.tipoConta === 'instrutor') {
+    return (
+      link.slug === 'agendamentos' ||
+      link.slug === 'cursos' ||
+      (link.slug === 'clientes' && link.to === '/clientes') ||
+      link.slug === 'financeiro' ||
+      link.slug === 'config'
+    );
+  }
+
+  if (link.slug === 'cursos') {
+    return false;
+  }
+
   if (link.slug === 'equipe') {
     return usuario?.role === 'admin' && usuario?.tipoConta !== 'cac_individual';
   }
@@ -203,6 +218,10 @@ const filtrarLinks = (usuario: any, temAcessoRecurso: (r: string) => boolean) =>
     const ordemPsico = ['agendamentos', 'clientes', 'financeiro', 'config'];
     return [...acessiveis].sort((a, b) => ordemPsico.indexOf(a.slug) - ordemPsico.indexOf(b.slug));
   }
+  if (usuario?.tipoConta === 'instrutor') {
+    const ordemIat = ['agendamentos', 'cursos', 'clientes', 'financeiro', 'config'];
+    return [...acessiveis].sort((a, b) => ordemIat.indexOf(a.slug) - ordemIat.indexOf(b.slug));
+  }
   return ordenarLinksMenu(acessiveis, usuario?.empresaId);
 };
 
@@ -214,6 +233,13 @@ const getLinkLabel = (link: typeof LINKS_MENU_BASE[0], usuario: any) => {
   if (usuario?.tipoConta === 'psicologa') {
     if (link.slug === 'agendamentos') return 'Agendamentos';
     if (link.slug === 'clientes') return 'Clientes / Candidatos';
+    if (link.slug === 'financeiro') return 'Financeiro';
+    if (link.slug === 'config') return 'Configurações';
+  }
+  if (usuario?.tipoConta === 'instrutor') {
+    if (link.slug === 'agendamentos') return 'Agenda / Laudos';
+    if (link.slug === 'cursos') return 'Cursos & Aulas';
+    if (link.slug === 'clientes') return 'Alunos / Candidatos';
     if (link.slug === 'financeiro') return 'Financeiro';
     if (link.slug === 'config') return 'Configurações';
   }
@@ -361,6 +387,15 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
               <>
                 <p className="text-purple-400 text-xs font-bold tracking-wider uppercase mb-1">
                   Psicóloga Credenciada PF
+                </p>
+                <p className="font-black text-white text-base leading-tight break-words px-2" title={usuario?.empresaNome || usuario?.nome}>
+                  {usuario?.empresaNome || usuario?.nome}
+                </p>
+              </>
+            ) : usuario?.tipoConta === 'instrutor' ? (
+              <>
+                <p className="text-amber-400 text-xs font-bold tracking-wider uppercase mb-1">
+                  Instrutor Credenciado PF (IAT)
                 </p>
                 <p className="font-black text-white text-base leading-tight break-words px-2" title={usuario?.empresaNome || usuario?.nome}>
                   {usuario?.empresaNome || usuario?.nome}
@@ -561,6 +596,10 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
                 ) : usuario.tipoConta === 'psicologa' ? (
                   <p className="text-[10px] text-purple-400 uppercase font-bold tracking-tighter">
                     Psicóloga Credenciada PF
+                  </p>
+                ) : usuario.tipoConta === 'instrutor' ? (
+                  <p className="text-[10px] text-amber-400 uppercase font-bold tracking-tighter">
+                    Instrutor Credenciado PF (IAT)
                   </p>
                 ) : contextoAtivo === 'portal_saas' ? (
                   <p className="text-[10px] text-purple-400 uppercase font-bold tracking-tighter">

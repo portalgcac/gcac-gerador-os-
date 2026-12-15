@@ -22,6 +22,7 @@ import { ModalCategoria } from './ModalCategoria';
 import { GestaoUsuarios } from './GestaoUsuarios';
 import { GerenciadorOrdemMenu } from './GerenciadorOrdemMenu';
 import { ConfiguracoesPsicologa } from './ConfiguracoesPsicologa';
+import { ConfiguracoesInstrutor } from './ConfiguracoesInstrutor';
 import { formatarMoeda, formatarData } from '../../utils/formatters';
 import { compressImage, fileToBase64, uploadBase64File } from '../../utils/fileUtils';
 import { ServicoConfig, CategoriaServico } from '../../types';
@@ -45,6 +46,9 @@ export function Configuracoes() {
   const { usuario } = useAuth();
   if (usuario?.tipoConta === 'psicologa') {
     return <ConfiguracoesPsicologa />;
+  }
+  if (usuario?.tipoConta === 'instrutor') {
+    return <ConfiguracoesInstrutor />;
   }
   return <ConfiguracoesPadrao />;
 }

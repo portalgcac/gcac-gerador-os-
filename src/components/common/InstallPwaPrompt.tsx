@@ -44,7 +44,7 @@ const STORAGE_KEY = 'gcac_install_prompt_dismissed';
 
 export function InstallPwaPrompt() {
   const { usuario } = useAuth();
-  const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isPsicologa = usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor';
   const [visivel, setVisivel] = useState(false);
   const [ehIOS, setEhIOS] = useState(false);
   const [ehSafariIOS, setEhSafariIOS] = useState(true);

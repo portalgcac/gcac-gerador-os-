@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, Clock, Info, CheckCircle, Settings } from 'lucide-react';
-import { Agendamento, TipoAgendamento, Cliente } from '../../types';
+import { Agendamento, TipoAgendamento, TipoAtendimentoTiro, Cliente } from '../../types';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useClientes } from '../../context/ClientesContext';
 import { useAuth, EMPRESA_PRINCIPAL_ID } from '../../context/AuthContext';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { removerAcentos } from '../../utils/formatters';
 import { lerDespachantesLocais } from '../config/ConfiguracoesPsicologa';
+import { lerClubesLocais } from '../config/ConfiguracoesInstrutor';
 
 interface FormularioAgendamentoProps {
   agendamentoExistente?: Agendamento;
@@ -43,8 +44,10 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
 
   const { usuario } = useAuth();
   const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
+  const isProfissionalAutonomo = isPsicologa || isInstrutor;
   const ehEmpresaPrincipal = usuario?.empresaId === EMPRESA_PRINCIPAL_ID;
-  const despachantePadrao = isPsicologa
+  const despachantePadrao = isProfissionalAutonomo
     ? ''
     : ehEmpresaPrincipal
       ? 'GCAC / Guilherme'
@@ -52,8 +55,12 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
   const profissionalPsicologaPadrao = usuario?.dadosEmpresa?.responsavelNome
     ? `${usuario.dadosEmpresa.responsavelNome}${usuario.dadosEmpresa.crp ? ` (CRP ${usuario.dadosEmpresa.crp})` : ''}`
     : (usuario?.nome || '');
+  const profissionalInstrutorPadrao = usuario?.dadosEmpresa?.responsavelNome
+    ? `${usuario.dadosEmpresa.responsavelNome}${usuario.dadosEmpresa.numeroIat ? ` (${usuario.dadosEmpresa.numeroIat})` : ''}`
+    : (usuario?.nome || '');
   const localPsicologaPadrao = usuario?.dadosEmpresa?.endereco || usuario?.empresaNome || '';
-  const valorPsicologaPadrao = usuario?.dadosEmpresa?.valorLaudoPadrao != null ? Number(usuario.dadosEmpresa.valorLaudoPadrao) : 300;
+  const valorLaudoPadraoProf = usuario?.dadosEmpresa?.valorLaudoPadrao != null ? Number(usuario.dadosEmpresa.valorLaudoPadrao) : 300;
+  const valorRetestePadraoProf = usuario?.dadosEmpresa?.valorRetestePadrao != null ? Number(usuario.dadosEmpresa.valorRetestePadrao) : 150;
   const [foiSalvo, setFoiSalvo] = useState(false);
   const [ultimoTipoSalvo, setUltimoTipoSalvo] = useState<TipoAgendamento | null>(null);
 
@@ -65,10 +72,19 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     ).sort();
   }, [usuario?.dadosEmpresa?.despachantesParceiros, usuario?.empresaId]);
 
+  const clubesInstrutor = React.useMemo(() => {
+    const doBanco = usuario?.dadosEmpresa?.clubesParceiros || [];
+    return doBanco.length > 0 ? doBanco : lerClubesLocais(usuario?.empresaId);
+  }, [usuario?.dadosEmpresa?.clubesParceiros, usuario?.empresaId]);
+
+  const primeiroClubeInstrutor = clubesInstrutor[0];
+
   const [despachanteOutroModo, setDespachanteOutroModo] = useState(false);
+  const [clubeOutroModo, setClubeOutroModo] = useState(false);
 
   const [form, setForm] = useState({
-    tipo:               (isPsicologa ? 'Psicológico' : (agendamentoExistente?.tipo ?? 'Psicológico')) as TipoAgendamento,
+    tipo:               (isPsicologa ? 'Psicológico' : isInstrutor ? 'Tiro' : (agendamentoExistente?.tipo ?? 'Psicológico')) as TipoAgendamento,
+    tipoAtendimento:    (agendamentoExistente?.tipoAtendimento ?? 'laudo_pf') as TipoAtendimentoTiro,
     clienteNome:        agendamentoExistente?.clienteNome       ?? '',
     clienteCPF:         agendamentoExistente?.clienteCPF        ?? '',
     clienteContato:     agendamentoExistente?.clienteContato    ?? '',
@@ -76,17 +92,25 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     arma:               agendamentoExistente?.arma              ?? (isPsicologa ? 'APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO' : ''),
     data:               agendamentoExistente?.data              ?? dataInicial ?? '',
     horario:            agendamentoExistente?.horario           ?? '',
-    local:              agendamentoExistente?.local             ?? (isPsicologa ? localPsicologaPadrao : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : '')),
-    profissional:       agendamentoExistente?.profissional      ?? (isPsicologa ? profissionalPsicologaPadrao : (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : ''))),
-    valor:              agendamentoExistente?.valor             ?? (isPsicologa ? valorPsicologaPadrao : DEFAULTS['Psicológico'].valor),
-    despachante:        agendamentoExistente?.despachante       ?? (isPsicologa ? 'PARTICULAR — CLIENTE DIRETO' : despachantePadrao),
+    local:              agendamentoExistente?.local             ?? (isPsicologa ? localPsicologaPadrao : isInstrutor ? (primeiroClubeInstrutor?.nome || usuario?.dadosEmpresa?.endereco || '') : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : '')),
+    profissional:       agendamentoExistente?.profissional      ?? (isPsicologa ? profissionalPsicologaPadrao : isInstrutor ? profissionalInstrutorPadrao : (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : ''))),
+    valor:              agendamentoExistente?.valor             ?? (isPsicologa ? valorLaudoPadraoProf : isInstrutor ? (valorLaudoPadraoProf + (primeiroClubeInstrutor?.taxaCobradaPeloInstrutor ? Number(primeiroClubeInstrutor.taxaPistaDia || 0) : 0)) : DEFAULTS['Psicológico'].valor),
+    taxaPista:          agendamentoExistente?.taxaPista         ?? (isInstrutor ? Number(primeiroClubeInstrutor?.taxaPistaDia || 0) : 0),
+    taxaPistaRepasse:   agendamentoExistente?.taxaPistaRepasse  ?? (isInstrutor ? (primeiroClubeInstrutor?.taxaCobradaPeloInstrutor ?? true) : true),
+    despachante:        agendamentoExistente?.despachante       ?? (isProfissionalAutonomo ? 'PARTICULAR — CLIENTE DIRETO' : despachantePadrao),
     dataPsicologico:    agendamentoExistente?.dataPsicologico    ?? '',
     horarioPsicologico: agendamentoExistente?.horarioPsicologico ?? '',
   });
 
-  // Preenchimento automático vindo do perfil do cliente
+  // Preenchimento automático vindo do perfil do cliente ou botão Reagendar / Reteste
   useEffect(() => {
-    const state = location.state as { clientePreDefinido?: Cliente; despachantePreDefinido?: string };
+    const state = location.state as {
+      clientePreDefinido?: Cliente;
+      despachantePreDefinido?: string;
+      retestePreDefinido?: boolean;
+      armaPreDefinida?: string;
+      localPreDefinido?: string;
+    };
     if (state?.clientePreDefinido && !agendamentoExistente) {
       const c = state.clientePreDefinido;
       setForm(f => ({
@@ -96,6 +120,9 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
         clienteContato: c.contato,
         clienteEndereco: c.endereco || '',
         despachante: state.despachantePreDefinido || f.despachante,
+        tipoAtendimento: state.retestePreDefinido ? 'reteste' : f.tipoAtendimento,
+        arma: state.armaPreDefinida || f.arma,
+        local: state.localPreDefinido || f.local,
       }));
       // Limpar o estado para não repetir o preenchimento
       window.history.replaceState({}, document.title);
@@ -142,15 +169,59 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
   const taxaPistaLocal = form.tipo === 'Tiro' ? Number(localSelecionado?.taxaPistaDia || 0) : 0;
   const taxaPistaAplicada = jaTemTiroMesmoDiaMesmoLocal ? 0 : taxaPistaLocal;
 
-  // Recalcula automaticamente o valor quando houver preço configurado no profissional ou taxa de pista no local
+  // Clube selecionado no perfil Instrutor (a partir das configurações do IAT)
+  const clubeInstrutorSelecionado = isInstrutor
+    ? clubesInstrutor.find(c => c.nome.trim().toUpperCase() === form.local.trim().toUpperCase())
+    : undefined;
+  const qtdEspeciesSelecionadas = Math.max(
+    1,
+    form.arma
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean).length
+  );
+
+  // Recalcula automaticamente o valor para Instrutor (espécies x valor + 1x taxa de pista se aplicável)
   useEffect(() => {
-    if (agendamentoExistente) return;
+    if (!isInstrutor || agendamentoExistente) return;
+    const baseUnitario = form.tipoAtendimento === 'reteste' ? valorRetestePadraoProf : valorLaudoPadraoProf;
+    const taxaClube = clubeInstrutorSelecionado ? Number(clubeInstrutorSelecionado.taxaPistaDia || 0) : Number(form.taxaPista || 0);
+    const repasseClube = clubeInstrutorSelecionado ? clubeInstrutorSelecionado.taxaCobradaPeloInstrutor : form.taxaPistaRepasse;
+    const taxaEfetiva = jaTemTiroMesmoDiaMesmoLocal ? 0 : taxaClube;
+    const somaTaxaNoTotal = repasseClube ? taxaEfetiva : 0;
+    const totalCalculado = baseUnitario * qtdEspeciesSelecionadas + somaTaxaNoTotal;
+
+    setForm(f => {
+      if (f.valor === totalCalculado && f.taxaPista === taxaEfetiva && f.taxaPistaRepasse === repasseClube) {
+        return f;
+      }
+      return {
+        ...f,
+        valor: totalCalculado,
+        taxaPista: taxaEfetiva,
+        taxaPistaRepasse: repasseClube,
+      };
+    });
+  }, [
+    isInstrutor,
+    agendamentoExistente,
+    form.tipoAtendimento,
+    valorLaudoPadraoProf,
+    valorRetestePadraoProf,
+    qtdEspeciesSelecionadas,
+    clubeInstrutorSelecionado,
+    jaTemTiroMesmoDiaMesmoLocal,
+  ]);
+
+  // Recalcula automaticamente o valor quando houver preço configurado no profissional ou taxa de pista no local (modo Despachante)
+  useEffect(() => {
+    if (isProfissionalAutonomo || agendamentoExistente) return;
     if (valorLaudoProf > 0 || taxaPistaLocal > 0) {
       const baseLaudo = valorLaudoProf > 0 ? valorLaudoProf : (form.tipo === 'Tiro' ? 300 : 300);
       const totalAuto = baseLaudo + taxaPistaAplicada;
       setForm(f => (f.valor === totalAuto ? f : { ...f, valor: totalAuto }));
     }
-  }, [agendamentoExistente, valorLaudoProf, taxaPistaLocal, taxaPistaAplicada, form.tipo]);
+  }, [isProfissionalAutonomo, agendamentoExistente, valorLaudoProf, taxaPistaLocal, taxaPistaAplicada, form.tipo]);
 
   // 3. Filtrar locais ativos
   const locaisFiltrados = locais.filter(loc => {
@@ -296,7 +367,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     const e: Record<string, string> = {};
     if (!form.clienteNome.trim()) e.clienteNome = 'Nome é obrigatório';
     if (!form.clienteCPF.trim())  e.clienteCPF = 'CPF é obrigatório';
-    if (!isPsicologa && !form.clienteContato.trim()) e.clienteContato = 'Contato é obrigatório';
+    if (!isProfissionalAutonomo && !form.clienteContato.trim()) e.clienteContato = 'Contato é obrigatório';
     if (!form.data)               e.data        = 'Data é obrigatória';
     if (!form.horario)            e.horario     = 'Horário é obrigatório';
     if (!isPsicologa && !form.arma) e.arma      = 'Informe a arma';
@@ -318,13 +389,21 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     try {
       const payload = {
         ...form,
-        tipo: (isPsicologa ? 'Psicológico' : form.tipo) as TipoAgendamento,
+        tipo: (isPsicologa ? 'Psicológico' : isInstrutor ? 'Tiro' : form.tipo) as TipoAgendamento,
         arma: isPsicologa ? 'APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO' : form.arma,
         clienteNome: form.clienteNome.trim().toUpperCase(),
-        clienteEndereco: isPsicologa ? '' : form.clienteEndereco.trim().toUpperCase(),
+        clienteEndereco: isProfissionalAutonomo ? '' : form.clienteEndereco.trim().toUpperCase(),
         local: form.local.trim().toUpperCase(),
-        profissional: (isPsicologa ? (form.profissional || profissionalPsicologaPadrao) : form.profissional).trim(),
-        despachante: (form.despachante.trim() || (isPsicologa ? 'PARTICULAR — CLIENTE DIRETO' : '')).toUpperCase()
+        profissional: (isPsicologa
+          ? (form.profissional || profissionalPsicologaPadrao)
+          : isInstrutor
+            ? (form.profissional || profissionalInstrutorPadrao)
+            : form.profissional
+        ).trim(),
+        despachante: (form.despachante.trim() || (isProfissionalAutonomo ? 'PARTICULAR — CLIENTE DIRETO' : '')).toUpperCase(),
+        taxaPista: isInstrutor ? Number(form.taxaPista || 0) : undefined,
+        taxaPistaRepasse: isInstrutor ? Boolean(form.taxaPistaRepasse) : undefined,
+        tipoAtendimento: isInstrutor ? form.tipoAtendimento : undefined,
       };
 
       if (agendamentoExistente) {
@@ -389,7 +468,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
           </p>
 
           <div className="grid grid-cols-1 gap-4 w-full max-w-xs">
-            {!isPsicologa && ultimoTipoSalvo === 'Psicológico' && (
+            {!isProfissionalAutonomo && ultimoTipoSalvo === 'Psicológico' && (
               <button
                 type="button"
                 onClick={prepararAgendamentoTiro}
@@ -423,6 +502,39 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
               <p className="text-[11px] text-gray-400">
                 Selecione a data e o horário para registrar na sua agenda.
               </p>
+            </div>
+          </div>
+        ) : isInstrutor ? (
+          <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-amber-300">
+                  Laudo de Capacidade Técnica — Tiro (PF)
+                </p>
+                <p className="text-[11px] text-gray-400">
+                  Escolha as espécies, o clube/estande e o sistema calcula valor + taxa de pista.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-1.5 bg-brand-dark-3 p-1 rounded-xl border border-brand-dark-5 shrink-0">
+              {([
+                { id: 'laudo_pf', label: 'Laudo PF' },
+                { id: 'reteste', label: 'Reteste' },
+              ] as const).map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => atualizar('tipoAtendimento', opt.id)}
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase transition-all ${
+                    form.tipoAtendimento === opt.id
+                      ? 'bg-amber-500 text-black shadow'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
           </div>
         ) : (
@@ -496,8 +608,8 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
               {erros.clienteCPF && <p className="text-red-400 text-xs mt-1">{erros.clienteCPF}</p>}
             </div>
             <div>
-              <label className={`label ${isPsicologa ? '' : 'label-required'}`}>
-                {isPsicologa ? 'Contato (Opcional)' : 'Contato'}
+              <label className={`label ${isProfissionalAutonomo ? '' : 'label-required'}`}>
+                {isProfissionalAutonomo ? 'Contato (Opcional)' : 'Contato'}
               </label>
               <input 
                 type="tel" 
@@ -510,14 +622,16 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
             </div>
           </div>
 
-          {isPsicologa ? (
+          {isProfissionalAutonomo ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <label className="label text-purple-300 font-bold mb-0">Despachante que Encaminhou</label>
+                <label className={`label font-bold mb-0 ${isInstrutor ? 'text-amber-300' : 'text-purple-300'}`}>
+                  Despachante que Encaminhou
+                </label>
                 <button
                   type="button"
                   onClick={() => navigate('/configuracoes')}
-                  className="text-[11px] font-bold text-purple-400 hover:text-purple-300 flex items-center gap-1 transition-colors"
+                  className={`text-[11px] font-bold flex items-center gap-1 transition-colors ${isInstrutor ? 'text-amber-400 hover:text-amber-300' : 'text-purple-400 hover:text-purple-300'}`}
                 >
                   <Settings size={12} />
                   Gerenciar despachantes
@@ -688,6 +802,144 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
                     onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
                   />
                 </div>
+              </div>
+            </div>
+          ) : isInstrutor ? (
+            <div className="space-y-4 pt-2">
+              {/* Clube / Estande */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="label text-amber-300 font-bold mb-0">Clube / Estande de Tiro</label>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/configuracoes')}
+                    className="text-[11px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1"
+                  >
+                    <Settings size={12} />
+                    Configurar clubes e taxas
+                  </button>
+                </div>
+                <div className="relative">
+                  <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-400" />
+                  <select
+                    className="input pl-10 bg-brand-dark-3 uppercase"
+                    value={
+                      clubeOutroModo
+                        ? '__OUTRO__'
+                        : clubesInstrutor.some(c => c.nome.toUpperCase() === form.local.toUpperCase())
+                          ? form.local.toUpperCase()
+                          : form.local
+                            ? form.local.toUpperCase()
+                            : ''
+                    }
+                    onChange={e => {
+                      const val = e.target.value;
+                      if (val === '__OUTRO__') {
+                        setClubeOutroModo(true);
+                        atualizar('local', '');
+                      } else {
+                        setClubeOutroModo(false);
+                        atualizar('local', val);
+                        const clube = clubesInstrutor.find(c => c.nome.toUpperCase() === val.toUpperCase());
+                        if (clube) {
+                          atualizar('taxaPista', Number(clube.taxaPistaDia || 0));
+                          atualizar('taxaPistaRepasse', clube.taxaCobradaPeloInstrutor);
+                        }
+                      }
+                    }}
+                  >
+                    <option value="">Selecione o Clube / Estande...</option>
+                    {clubesInstrutor.map(c => (
+                      <option key={c.id} value={c.nome.toUpperCase()}>
+                        {c.nome.toUpperCase()} {Number(c.taxaPistaDia || 0) > 0 ? `(Pista R$ ${Number(c.taxaPistaDia).toFixed(2).replace('.', ',')})` : '(Sem taxa)'}
+                      </option>
+                    ))}
+                    {form.local && !clubesInstrutor.some(c => c.nome.toUpperCase() === form.local.toUpperCase()) && (
+                      <option value={form.local.toUpperCase()}>{form.local.toUpperCase()}</option>
+                    )}
+                    <option value="__OUTRO__">+ Outro clube (digitar manualmente)</option>
+                  </select>
+                </div>
+                {clubeOutroModo && (
+                  <input
+                    type="text"
+                    className="input uppercase text-sm"
+                    placeholder="DIGITE O NOME DO CLUBE / ESTANDE"
+                    value={form.local}
+                    onChange={e => atualizar('local', e.target.value)}
+                    autoFocus
+                  />
+                )}
+              </div>
+
+              {/* Valores e Taxa de Pista */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="label">Valor Total Cobrado (R$)</label>
+                  <div className="relative">
+                    <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-400" />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="input pl-10"
+                      value={form.valor}
+                      onChange={e => atualizar('valor', parseFloat(e.target.value) || 0)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="label">Taxa de Pista (R$)</label>
+                  <div className="relative">
+                    <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-amber-400" />
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="input pl-10"
+                      value={form.taxaPista}
+                      onChange={e => {
+                        const novaTaxa = parseFloat(e.target.value) || 0;
+                        const baseUnitario = form.tipoAtendimento === 'reteste' ? valorRetestePadraoProf : valorLaudoPadraoProf;
+                        const novoTotal = baseUnitario * qtdEspeciesSelecionadas + (form.taxaPistaRepasse ? novaTaxa : 0);
+                        setForm(f => ({ ...f, taxaPista: novaTaxa, valor: novoTotal }));
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-end">
+                  <label className="flex items-center gap-2 p-2.5 w-full rounded-xl bg-brand-dark-3 border border-brand-dark-5 cursor-pointer h-[42px]">
+                    <input
+                      type="checkbox"
+                      className="accent-amber-500"
+                      checked={form.taxaPistaRepasse}
+                      onChange={e => {
+                        const repasse = e.target.checked;
+                        const baseUnitario = form.tipoAtendimento === 'reteste' ? valorRetestePadraoProf : valorLaudoPadraoProf;
+                        const novoTotal = baseUnitario * qtdEspeciesSelecionadas + (repasse ? Number(form.taxaPista || 0) : 0);
+                        setForm(f => ({ ...f, taxaPistaRepasse: repasse, valor: novoTotal }));
+                      }}
+                    />
+                    <span className="text-[11px] font-bold text-gray-200 leading-tight">Repasse ao Clube</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className={`text-[11px] px-3 py-2 rounded-xl border ${jaTemTiroMesmoDiaMesmoLocal ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300' : 'bg-brand-dark-3/70 border-brand-dark-5 text-gray-300'}`}>
+                {jaTemTiroMesmoDiaMesmoLocal ? (
+                  <span>✓ Mesmo candidato, dia e clube: taxa de pista já aplicada no 1º laudo — zerada automaticamente neste.</span>
+                ) : (
+                  <span>
+                    Cálculo: <strong>{qtdEspeciesSelecionadas} espécie(s)</strong> × R$ {(form.tipoAtendimento === 'reteste' ? valorRetestePadraoProf : valorLaudoPadraoProf).toFixed(2).replace('.', ',')}
+                    {Number(form.taxaPista || 0) > 0
+                      ? form.taxaPistaRepasse
+                        ? ` + R$ ${Number(form.taxaPista).toFixed(2).replace('.', ',')} (taxa pista p/ repasse)`
+                        : ` (taxa pista R$ ${Number(form.taxaPista).toFixed(2).replace('.', ',')} paga direto no clube)`
+                      : ' (sem taxa de pista)'}
+                    {' = '}
+                    <strong className="text-amber-300">R$ {Number(form.valor || 0).toFixed(2).replace('.', ',')}</strong>
+                  </span>
+                )}
               </div>
             </div>
           ) : (

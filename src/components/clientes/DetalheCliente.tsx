@@ -37,6 +37,8 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   const navigate = useNavigate();
   const { usuario, temAcessoRecurso } = useAuth();
   const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
+  const isProfissionalEnxuto = isPsicologa || isInstrutor;
   const { ordens } = useOrdens();
   const { orcamentos } = useOrcamentos();
   const { recibos } = useRecibos();
@@ -119,6 +121,9 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     if (isPsicologa) {
       return mesmoCpf && a.tipo === 'Psicológico';
     }
+    if (isInstrutor) {
+      return mesmoCpf && a.tipo === 'Tiro';
+    }
     return a.clienteCPF === cliente.cpf && a.status === 'pendente';
   });
 
@@ -128,7 +133,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
   useEffect(() => {
     let cancelado = false;
     async function carregarEReconciliarHaver() {
-      if (!cliente?.id || isPsicologa) return;
+      if (!cliente?.id || isProfissionalEnxuto) return;
       try {
         let data = await buscarCreditos(cliente.id);
         let houveReconciliacao = false;
@@ -185,7 +190,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     { id: 'ordens', label: 'O.S.', slug: 'ordens', count: todasOrdensCliente.length, badgeText: undefined as string | undefined },
     { id: 'orcamentos', label: 'Orçamentos', slug: 'orcamentos', count: orcamentosCliente.length, badgeText: undefined as string | undefined },
     { id: 'recibos', label: 'Recibos', slug: 'recibos', count: recibosCliente.length, badgeText: undefined as string | undefined },
-    { id: 'agendamentos', label: isPsicologa ? 'Laudos Psicológicos' : 'Agendamentos de Laudos', slug: 'agendamentos', count: agendamentosCliente.length, badgeText: undefined as string | undefined },
+    { id: 'agendamentos', label: isPsicologa ? 'Laudos Psicológicos' : isInstrutor ? 'Laudos de Tiro' : 'Agendamentos de Laudos', slug: 'agendamentos', count: agendamentosCliente.length, badgeText: undefined as string | undefined },
     { id: 'documentos', label: 'Acervo & Docs', slug: null, count: alertasCount, badgeText: undefined as string | undefined },
     { id: 'certidoes', label: 'Certidões Criminais', slug: 'clientes', count: 0, badgeText: 'Auto' },
     { id: 'creditos', label: 'Haver', slug: null, count: 0, badgeText: saldoHaverCliente > 0 ? formatarMoeda(saldoHaverCliente) : undefined },
@@ -193,7 +198,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     if (usuario?.tipoConta === 'cac_individual') {
       return tab.id === 'documentos';
     }
-    if (isPsicologa) {
+    if (isProfissionalEnxuto) {
       return tab.id === 'agendamentos';
     }
     return !tab.slug || temPermissao(tab.slug);
@@ -647,7 +652,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     let cancelado = false;
 
     async function carregarEContarAlertas() {
-      if (!cliente.id || isPsicologa) return;
+      if (!cliente.id || isProfissionalEnxuto) return;
       try {
         let crVenc = cliente.vencimentoCr;
         let crIbamaVenc = cliente.vencimentoCrIbama;
@@ -738,11 +743,13 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
       slug: 'recibos'
     },
     { 
-      label: isPsicologa ? 'Agendar Laudo de Aptidão Psicológica' : 'Agendar Laudo', 
+      label: isPsicologa ? 'Agendar Laudo de Aptidão Psicológica' : isInstrutor ? 'Agendar Laudo de Tiro (PF)' : 'Agendar Laudo', 
       icon: <Calendar size={20} />, 
       color: isPsicologa
         ? 'bg-purple-600/20 text-purple-300 border-purple-500/40 hover:bg-purple-600/30 col-span-2 md:col-span-3'
-        : 'bg-purple-500/10 text-purple-500 border-purple-500/20',
+        : isInstrutor
+          ? 'bg-amber-600/20 text-amber-300 border-amber-500/40 hover:bg-amber-600/30 col-span-2 md:col-span-3'
+          : 'bg-purple-500/10 text-purple-500 border-purple-500/20',
       path: '/agendamentos',
       slug: 'agendamentos'
     },
@@ -779,7 +786,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
     if (usuario?.tipoConta === 'cac_individual') {
       return false;
     }
-    if (isPsicologa) {
+    if (isProfissionalEnxuto) {
       return acao.slug === 'agendamentos' || acao.slug === null;
     }
     return !acao.slug || temPermissao(acao.slug);
@@ -908,7 +915,9 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 ? 'Meu Acervo & Documentação'
                 : isPsicologa
                   ? 'Perfil do Candidato • Avaliação Psicológica PF'
-                  : 'Perfil do Cliente'}
+                  : isInstrutor
+                    ? 'Perfil do Aluno / Candidato • Instrutor IAT'
+                    : 'Perfil do Cliente'}
             </p>
           </div>
         </div>
@@ -1002,19 +1011,19 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   </p>
                 </div>
               </div>
-              {!isPsicologa && cliente.dataNascimento && (
+              {!isProfissionalEnxuto && cliente.dataNascimento && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Data de Nascimento</p>
                   <p className="text-white font-medium">{formatarData(cliente.dataNascimento)}</p>
                 </div>
               )}
-              {!isPsicologa && cliente.email && (
+              {!isProfissionalEnxuto && cliente.email && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">E-mail</p>
                   <p className="text-white font-medium text-sm break-all">{cliente.email}</p>
                 </div>
               )}
-              {!isPsicologa && cliente.endereco && (
+              {!isProfissionalEnxuto && cliente.endereco && (
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] text-gray-500 font-bold uppercase">Endereço Residencial</p>
@@ -1028,7 +1037,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   <p className="text-white font-medium text-sm uppercase">{cliente.endereco}</p>
                 </div>
               )}
-              {!isPsicologa && (
+              {!isProfissionalEnxuto && (
               <div>
                 <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">
                   Clube de Tiro e Caça Filiado
@@ -1047,7 +1056,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
               )}
 
-              {!isPsicologa && (cliente.numeroCr || cliente.vencimentoCr) && (
+              {!isProfissionalEnxuto && (cliente.numeroCr || cliente.vencimentoCr) && (
                 <div className="pt-2 border-t border-brand-dark-5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">CR Exército / PF</p>
@@ -1087,7 +1096,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 </div>
               )}
 
-              {!isPsicologa && (cliente.numeroCrIbama || cliente.vencimentoCrIbama) && (
+              {!isProfissionalEnxuto && (cliente.numeroCrIbama || cliente.vencimentoCrIbama) && (
                 <div className="pt-2 border-t border-brand-dark-5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">CR IBAMA</p>
@@ -1110,7 +1119,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             </div>
 
-            {!isPsicologa && cliente.acordoComercial && (
+            {!isProfissionalEnxuto && cliente.acordoComercial && (
               <div className="card bg-amber-500/5 border-amber-500/20 shadow-amber-500/5 shadow-md">
                 <div className="flex items-center gap-2 mb-3">
                   <AlertTriangle size={16} className="text-amber-500" />
@@ -1122,7 +1131,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             )}
 
-            {!isPsicologa && cliente.observacoes && (
+            {!isProfissionalEnxuto && cliente.observacoes && (
               <div className="card bg-brand-dark-3/50 border-brand-dark-5">
                 <div className="flex items-center gap-2 mb-3">
                   <FileText size={16} className="text-brand-blue" />
@@ -1134,7 +1143,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
               </div>
             )}
 
-            {!isPsicologa && (
+            {!isProfissionalEnxuto && (
             <div className="card bg-brand-dark-3/50 border-brand-dark-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
@@ -1262,22 +1271,26 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                 />
               )}
               {abaAtiva === 'agendamentos' && (
-                isPsicologa ? (
+                isProfissionalEnxuto ? (
                   <div className="space-y-3">
                     {agendamentosCliente.length === 0 ? (
                       <div className="text-center py-10 space-y-3">
                         <p className="text-gray-400 text-sm">
-                          Nenhum Laudo de Aptidão Psicológica agendado para este candidato.
+                          {isInstrutor
+                            ? 'Nenhum Laudo de Tiro agendado para este aluno/candidato.'
+                            : 'Nenhum Laudo de Aptidão Psicológica agendado para este candidato.'}
                         </p>
                         <button
                           type="button"
                           onClick={() => navigate('/agendamentos', {
                             state: { clientePreDefinido: cliente, voltarPara: `/clientes/${cliente.id}` }
                           })}
-                          className="btn-primary bg-purple-600 hover:bg-purple-500 mx-auto text-xs"
+                          className={`btn-primary mx-auto text-xs ${isInstrutor ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'}`}
                         >
                           <Calendar size={16} />
-                          Agendar Laudo de Aptidão Psicológica (Manuseio de Arma de Fogo)
+                          {isInstrutor
+                            ? 'Agendar Laudo de Capacidade Técnica (Tiro PF)'
+                            : 'Agendar Laudo de Aptidão Psicológica (Manuseio de Arma de Fogo)'}
                         </button>
                       </div>
                     ) : (
@@ -1285,12 +1298,14 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                         <div
                           key={a.id}
                           onClick={() => navigate('/agendamentos')}
-                          className="p-4 rounded-xl bg-brand-dark-3 border border-brand-dark-5 hover:border-purple-500/40 transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          className={`p-4 rounded-xl bg-brand-dark-3 border border-brand-dark-5 ${isInstrutor ? 'hover:border-amber-500/40' : 'hover:border-purple-500/40'} transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3`}
                         >
                           <div className="space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-sm font-bold text-white">
-                                Laudo de Aptidão Psicológica — Manuseio de Arma de Fogo
+                                {isInstrutor
+                                  ? `Laudo de Tiro — ${a.arma || 'Capacidade Técnica PF'}`
+                                  : 'Laudo de Aptidão Psicológica — Manuseio de Arma de Fogo'}
                               </span>
                               <span className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
                                 a.status === 'realizado'

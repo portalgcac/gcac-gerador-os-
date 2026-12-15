@@ -183,8 +183,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               endereco: empData.endereco,
               cnpj: empData.cnpj,
               crp: empData.crp || '',
+              numeroIat: empData.numero_iat || '',
+              validadeCredenciamento: empData.validade_credenciamento || '',
               valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+              valorRetestePadrao: empData.valor_reteste_padrao != null ? Number(empData.valor_reteste_padrao) : 150,
+              valorAulaPadrao: empData.valor_aula_padrao != null ? Number(empData.valor_aula_padrao) : 250,
+              chavePix: empData.chave_pix || '',
               despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
+              clubesParceiros: Array.isArray(empData.clubes_parceiros) ? empData.clubes_parceiros : [],
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -217,8 +223,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               endereco: empData.endereco,
               cnpj: empData.cnpj,
               crp: empData.crp || '',
+              numeroIat: empData.numero_iat || '',
+              validadeCredenciamento: empData.validade_credenciamento || '',
               valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+              valorRetestePadrao: empData.valor_reteste_padrao != null ? Number(empData.valor_reteste_padrao) : 150,
+              valorAulaPadrao: empData.valor_aula_padrao != null ? Number(empData.valor_aula_padrao) : 250,
+              chavePix: empData.chave_pix || '',
               despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
+              clubesParceiros: Array.isArray(empData.clubes_parceiros) ? empData.clubes_parceiros : [],
               recursosLiberados: empData.recursos_liberados || [],
               logoUrl: empData.logo_url || undefined,
               mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -444,8 +456,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             endereco: empData.endereco,
             cnpj: empData.cnpj,
             crp: empData.crp || '',
+            numeroIat: empData.numero_iat || '',
+            validadeCredenciamento: empData.validade_credenciamento || '',
             valorLaudoPadrao: empData.valor_laudo_padrao != null ? Number(empData.valor_laudo_padrao) : 300,
+            valorRetestePadrao: empData.valor_reteste_padrao != null ? Number(empData.valor_reteste_padrao) : 150,
+            valorAulaPadrao: empData.valor_aula_padrao != null ? Number(empData.valor_aula_padrao) : 250,
+            chavePix: empData.chave_pix || '',
             despachantesParceiros: Array.isArray(empData.despachantes_parceiros) ? empData.despachantes_parceiros : [],
+            clubesParceiros: Array.isArray(empData.clubes_parceiros) ? empData.clubes_parceiros : [],
             recursosLiberados: empData.recursos_liberados || [],
             logoUrl: empData.logo_url || undefined,
             mensagemAlertaCraf: empData.mensagem_alerta_craf,
@@ -538,6 +556,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (usuario.tipoConta === 'psicologa') {
       return [
         'modulo_agendamentos',
+        'modulo_clientes',
+        'fin_fluxo_caixa',
+        'config_notificacoes_push'
+      ].includes(recurso);
+    }
+
+    // Instrutor de Tiro (IAT) tem acesso aos módulos de Agendamentos, Cursos/Treinamentos, Alunos, Financeiro e Config
+    if (usuario.tipoConta === 'instrutor') {
+      return [
+        'modulo_agendamentos',
+        'modulo_cursos',
         'modulo_clientes',
         'fin_fluxo_caixa',
         'config_notificacoes_push'

@@ -21,11 +21,13 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [focoClube, setFocoClube] = useState(false);
   const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
+  const isCadastroEnxuto = isPsicologa || isInstrutor;
   const [usuarios, setUsuarios] = useState<{ id: string; nome: string; cpf?: string; empresa_id?: string }[]>([]);
 
   useEffect(() => {
     const carregarUsuarios = async () => {
-      if (!usuario?.empresaId || isPsicologa) return;
+      if (!usuario?.empresaId || isCadastroEnxuto) return;
       const { data } = await supabase
         .from('usuarios_autorizados')
         .select('id, nome, cpf, empresa_id')
@@ -203,8 +205,8 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (salvandoRef.current) return;
-    if (!form.nome.trim() || !form.cpf.trim() || (!isPsicologa && !form.contato.trim())) {
-      alert(isPsicologa ? 'Nome e CPF são obrigatórios.' : 'Nome, CPF e Contato são obrigatórios.');
+    if (!form.nome.trim() || !form.cpf.trim() || (!isCadastroEnxuto && !form.contato.trim())) {
+      alert(isCadastroEnxuto ? 'Nome e CPF são obrigatórios.' : 'Nome, CPF e Contato são obrigatórios.');
       return;
     }
 
@@ -223,7 +225,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     salvandoRef.current = true;
     setSalvando(true);
     try {
-      const payload = isPsicologa
+      const payload = isCadastroEnxuto
         ? {
             nome: form.nome.trim().toUpperCase(),
             cpf: form.cpf.trim(),
@@ -286,11 +288,11 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     }
   };
 
-  if (isPsicologa) {
+  if (isCadastroEnxuto) {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onFechar} />
-        <div className="card w-full max-w-lg shadow-2xl relative z-10 animate-scale-up border border-purple-500/20">
+        <div className={`card w-full max-w-lg shadow-2xl relative z-10 animate-scale-up border ${isInstrutor ? 'border-amber-500/20' : 'border-purple-500/20'}`}>
           <button
             onClick={onFechar}
             className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
@@ -299,11 +301,13 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
           </button>
 
           <div className="mb-6">
-            <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">
-              Cadastro Rápido • Avaliação Psicológica PF
+            <span className={`text-[10px] font-black uppercase tracking-widest ${isInstrutor ? 'text-amber-400' : 'text-purple-400'}`}>
+              {isInstrutor ? 'Cadastro Rápido • Aluno / Candidato (IAT)' : 'Cadastro Rápido • Avaliação Psicológica PF'}
             </span>
             <h2 className="text-xl font-bold text-white mt-0.5">
-              {clienteEditando ? 'Editar Candidato / Cliente' : 'Novo Candidato / Cliente'}
+              {clienteEditando
+                ? (isInstrutor ? 'Editar Aluno / Candidato' : 'Editar Candidato / Cliente')
+                : (isInstrutor ? 'Novo Aluno / Candidato' : 'Novo Candidato / Cliente')}
             </h2>
           </div>
 
@@ -345,8 +349,12 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
 
             <div className="flex gap-3 pt-4">
               <button type="button" onClick={onFechar} className="btn-ghost flex-1">Cancelar</button>
-              <button type="submit" disabled={salvando} className="btn-primary flex-1 bg-purple-600 hover:bg-purple-500">
-                <Save size={16} /> {salvando ? 'Salvando...' : 'Salvar Cliente'}
+              <button
+                type="submit"
+                disabled={salvando}
+                className={`btn-primary flex-1 ${isInstrutor ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'}`}
+              >
+                <Save size={16} /> {salvando ? 'Salvando...' : isInstrutor ? 'Salvar Aluno' : 'Salvar Cliente'}
               </button>
             </div>
           </form>

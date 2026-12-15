@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, UserX, Calendar, Clock, Users, RefreshCw, Sparkles } from 'lucide-react';
+import { X, CheckCircle2, UserX, Calendar, Clock, Users, RefreshCw, Sparkles, Crosshair } from 'lucide-react';
 import { Agendamento } from '../../types';
 import { useAgendamentos } from '../../context/AgendamentosContext';
+import { useAuth } from '../../context/AuthContext';
 import { ModalFinalizarLaudoPsicologa } from './ModalFinalizarLaudoPsicologa';
 
 interface ModalFechamentoDiaPsicologaProps {
@@ -15,6 +16,8 @@ export function ModalFechamentoDiaPsicologa({
   onClose,
   onReagendar,
 }: ModalFechamentoDiaPsicologaProps) {
+  const { usuario } = useAuth();
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
   const { finalizarLaudo, marcarNaoCompareceu } = useAgendamentos();
   const [concluindoItem, setConcluindoItem] = useState<Agendamento | null>(null);
   const [processandoId, setProcessandoId] = useState<string | null>(null);
@@ -47,20 +50,22 @@ export function ModalFechamentoDiaPsicologa({
       onClick={onClose}
     >
       <div
-        className="bg-brand-dark-2 border border-purple-500/30 w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+        className={`bg-brand-dark-2 border ${isInstrutor ? 'border-amber-500/30' : 'border-purple-500/30'} w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden max-h-[88vh] flex flex-col`}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-brand-dark-5 bg-brand-dark-3 flex items-center justify-between gap-3">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-widest text-purple-400">
+            <span className={`text-[10px] font-black uppercase tracking-widest ${isInstrutor ? 'text-amber-400' : 'text-purple-400'}`}>
               Fechamento Diário de Agenda
             </span>
             <h2 className="text-lg font-bold text-white leading-tight mt-0.5">
               Dar Baixa nos Agendamentos ({listaOrdenada.length})
             </h2>
             <p className="text-xs text-gray-400 mt-0.5">
-              Marque rapidamente quem realizou o laudo, quem não compareceu ou reagende para outra data.
+              {isInstrutor
+                ? 'Marque rapidamente Apto / Inapto, pagamento, faltas ou reagende para outra data.'
+                : 'Marque rapidamente quem realizou o laudo, quem não compareceu ou reagende para outra data.'}
             </p>
           </div>
           <button
@@ -130,6 +135,12 @@ export function ModalFechamentoDiaPsicologa({
                         <Users size={11} className="text-emerald-400" />
                         {a.despachante || 'PARTICULAR'}
                       </span>
+                      {isInstrutor && a.arma && (
+                        <span className="flex items-center gap-1 uppercase text-amber-300 font-bold">
+                          <Crosshair size={11} className="text-amber-400" />
+                          {a.arma}
+                        </span>
+                      )}
                     </div>
                   </div>
 

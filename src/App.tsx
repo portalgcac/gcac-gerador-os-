@@ -59,6 +59,8 @@ import { SolicitarServicoPage } from './pages/SolicitarServicoPage';
 import { UploadCelularPage } from './pages/UploadCelularPage';
 import { ArmasVendaProvider } from './context/ArmasVendaContext';
 import { ArmasVendaPage } from './pages/ArmasVendaPage';
+import { CursosProvider } from './context/CursosContext';
+import { GestaoCursosInstrutor } from './components/cursos/GestaoCursosInstrutor';
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
@@ -207,6 +209,15 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
     return <>{children}</>;
   }
 
+  // Restrição estrita para Instrutor de Tiro (IAT)
+  if (usuario.tipoConta === 'instrutor') {
+    const modulosPermitidos = ['agendamentos', 'cursos', 'clientes', 'financeiro', 'config'];
+    if (modulo && !modulosPermitidos.includes(modulo)) {
+      return <Navigate to="/agendamentos" replace />;
+    }
+    return <>{children}</>;
+  }
+
   // Admin Mestre sempre tem acesso
   if (usuario.email === 'gui.gomesassis@gmail.com') return <>{children}</>;
 
@@ -304,7 +315,7 @@ function ProtecaoIndex() {
   if (usuario?.tipoConta === 'cac_individual') {
     return <Navigate to="/agenda" replace />;
   }
-  if (usuario?.tipoConta === 'psicologa') {
+  if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') {
     return <Navigate to="/agendamentos" replace />;
   }
   return <Navigate to="/dashboard" replace />;
@@ -315,7 +326,7 @@ function WildcardRedirect() {
   if (usuario?.tipoConta === 'cac_individual') {
     return <Navigate to="/agenda" replace />;
   }
-  if (usuario?.tipoConta === 'psicologa') {
+  if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') {
     return <Navigate to="/agendamentos" replace />;
   }
   return <Navigate to="/dashboard" replace />;
@@ -335,6 +346,7 @@ export default function App() {
                   <ServicosProvider>
                     <RecibosProvider>
                       <AgendamentosProvider>
+                        <CursosProvider>
                         <FinanceiroProvider>
                           <LembretesProvider>
                           <IAProvider>
@@ -370,6 +382,7 @@ export default function App() {
                               <Route path="clientes-cac" element={<Navigate to="/portal-admin?tab=vinculos" replace />} />
                               <Route path="clientes/:id" element={<RotaProtegida modulo="clientes"><PaginaDetalheCliente /></RotaProtegida>} />
                               <Route path="agendamentos" element={<RotaProtegida modulo="agendamentos"><ListaAgendamentos /></RotaProtegida>} />
+                              <Route path="cursos" element={<RotaProtegida modulo="cursos"><GestaoCursosInstrutor /></RotaProtegida>} />
                               <Route path="ponto" element={<RotaProtegida modulo="ponto"><PaginaPontoColaboradores /></RotaProtegida>} />
                               <Route path="financeiro" element={<RotaProtegida modulo="financeiro"><Financeiro /></RotaProtegida>} />
                               <Route path="contabilidade" element={<RotaProtegida modulo="contabilidade"><Contabilidade /></RotaProtegida>} />
@@ -454,6 +467,7 @@ export default function App() {
                         </IAProvider>
                       </LembretesProvider>
                     </FinanceiroProvider>
+                    </CursosProvider>
                   </AgendamentosProvider>
                 </RecibosProvider>
               </ServicosProvider>
@@ -471,7 +485,7 @@ function PaginaLoginGuard() {
   const { estaAutenticado, estaCarregando, usuario } = useAuth();
   if (estaCarregando) return null;
   if (estaAutenticado) {
-    if (usuario?.tipoConta === 'psicologa') return <Navigate to="/agendamentos" replace />;
+    if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') return <Navigate to="/agendamentos" replace />;
     if (usuario?.tipoConta === 'cac_individual') return <Navigate to="/agenda" replace />;
     return <Navigate to="/dashboard" replace />;
   }

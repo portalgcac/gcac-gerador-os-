@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
-import { Agendamento, TipoAgendamento, StatusPagamentoAgendamento, LocalLaudo, ProfissionalLaudo } from '../types';
+import { Agendamento, TipoAgendamento, StatusPagamentoAgendamento, ResultadoLaudoTiro, TipoAtendimentoTiro, LocalLaudo, ProfissionalLaudo } from '../types';
 import { supabase } from '../db/supabase';
 import { useAuth } from './AuthContext';
 import { useNotificacoesSistema } from './NotificacoesSistemaContext';
@@ -18,14 +18,20 @@ interface AgendamentosContextType {
     valorPago: number;
     dataPagamento?: string;
     observacaoPagamento?: string;
+    resultadoLaudo?: ResultadoLaudoTiro;
+    laudoEmitido?: boolean;
   }) => Promise<void>;
   marcarNaoCompareceu: (id: string, motivo?: string) => Promise<void>;
+  alternarLaudoEmitido: (id: string, emitido: boolean) => Promise<void>;
+  atualizarResultadoLaudo: (id: string, resultado: ResultadoLaudoTiro) => Promise<void>;
   registrarPagamentoAgendamento: (id: string, dadosPagamento: {
     statusPagamento: StatusPagamentoAgendamento;
     formaPagamento: string;
     valorPago: number;
     dataPagamento?: string;
     observacaoPagamento?: string;
+    resultadoLaudo?: ResultadoLaudoTiro;
+    laudoEmitido?: boolean;
   }) => Promise<void>;
   buscarAgendamentoPorCPF: (cpf: string, tipo?: TipoAgendamento) => Agendamento | undefined;
 
@@ -72,6 +78,12 @@ const mapFromDB = (row: any): Agendamento => ({
   dataPagamento: row.data_pagamento || undefined,
   observacaoPagamento: row.observacao_pagamento || '',
   concluidoEm: row.concluido_em || undefined,
+  taxaPista: row.taxa_pista != null ? parseFloat(row.taxa_pista) : 0,
+  taxaPistaRepasse: row.taxa_pista_repasse !== undefined && row.taxa_pista_repasse !== null ? Boolean(row.taxa_pista_repasse) : true,
+  tipoAtendimento: (row.tipo_atendimento || 'laudo_pf') as TipoAtendimentoTiro,
+  resultadoLaudo: (row.resultado_laudo || 'pendente') as ResultadoLaudoTiro,
+  laudoEmitido: Boolean(row.laudo_emitido),
+  laudoEmitidoEm: row.laudo_emitido_em || undefined,
   criadoEm: row.criado_em,
 });
 
@@ -101,6 +113,12 @@ const mapToDB = (dados: any) => {
   if (dados.dataPagamento !== undefined) payload.data_pagamento = dados.dataPagamento || null;
   if (dados.observacaoPagamento !== undefined) payload.observacao_pagamento = dados.observacaoPagamento;
   if (dados.concluidoEm !== undefined) payload.concluido_em = dados.concluidoEm || null;
+  if (dados.taxaPista !== undefined) payload.taxa_pista = Number(dados.taxaPista) || 0;
+  if (dados.taxaPistaRepasse !== undefined) payload.taxa_pista_repasse = Boolean(dados.taxaPistaRepasse);
+  if (dados.tipoAtendimento !== undefined) payload.tipo_atendimento = dados.tipoAtendimento;
+  if (dados.resultadoLaudo !== undefined) payload.resultado_laudo = dados.resultadoLaudo;
+  if (dados.laudoEmitido !== undefined) payload.laudo_emitido = Boolean(dados.laudoEmitido);
+  if (dados.laudoEmitidoEm !== undefined) payload.laudo_emitido_em = dados.laudoEmitidoEm || null;
   return payload;
 };
 
@@ -223,11 +241,28 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       empresa_id: usuario.empresaId
     };
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('agendamentos')
       .insert([payload])
       .select()
       .single();
+
+    if (error && (error.message?.includes('column') || error.code === '42703')) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.taxa_pista;
+      delete fallbackPayload.taxa_pista_repasse;
+      delete fallbackPayload.tipo_atendimento;
+      delete fallbackPayload.resultado_laudo;
+      delete fallbackPayload.laudo_emitido;
+      delete fallbackPayload.laudo_emitido_em;
+      const retry = await supabase
+        .from('agendamentos')
+        .insert([fallbackPayload])
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       console.error('Erro Supabase ao criar agendamento:', error);
@@ -249,10 +284,26 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
   }, [carregarAgendamentos, usuario, enviarNotificacao]);
 
   const atualizarAgendamento = useCallback(async (id: string, dados: Partial<Agendamento>) => {
-    const { error } = await supabase
+    const payload = mapToDB(dados);
+    let { error } = await supabase
       .from('agendamentos')
-      .update(mapToDB(dados))
+      .update(payload)
       .eq('id', id);
+
+    if (error && (error.message?.includes('column') || error.code === '42703')) {
+      const fallbackPayload = { ...payload };
+      delete fallbackPayload.taxa_pista;
+      delete fallbackPayload.taxa_pista_repasse;
+      delete fallbackPayload.tipo_atendimento;
+      delete fallbackPayload.resultado_laudo;
+      delete fallbackPayload.laudo_emitido;
+      delete fallbackPayload.laudo_emitido_em;
+      const retry = await supabase
+        .from('agendamentos')
+        .update(fallbackPayload)
+        .eq('id', id);
+      error = retry.error;
+    }
 
     if (error) throw error;
 
@@ -305,6 +356,8 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       valorPago: number;
       dataPagamento?: string;
       observacaoPagamento?: string;
+      resultadoLaudo?: ResultadoLaudoTiro;
+      laudoEmitido?: boolean;
     }
   ) => {
     const updatePayload: any = {
@@ -320,6 +373,13 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
         ? (dadosPagamento.dataPagamento || new Date().toISOString().split('T')[0])
         : null;
       updatePayload.observacao_pagamento = dadosPagamento.observacaoPagamento || '';
+      if (dadosPagamento.resultadoLaudo !== undefined) {
+        updatePayload.resultado_laudo = dadosPagamento.resultadoLaudo;
+      }
+      if (dadosPagamento.laudoEmitido !== undefined) {
+        updatePayload.laudo_emitido = Boolean(dadosPagamento.laudoEmitido);
+        updatePayload.laudo_emitido_em = dadosPagamento.laudoEmitido ? new Date().toISOString() : null;
+      }
     }
 
     const { error } = await supabase
@@ -330,15 +390,46 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
     if (error) {
       // Fallback caso as colunas novas ainda não tenham sido migradas no Supabase
       if (error.message?.includes('column') || error.code === '42703') {
-        const { error: fallbackErr } = await supabase
+        const basePayload = { ...updatePayload };
+        delete basePayload.resultado_laudo;
+        delete basePayload.laudo_emitido;
+        delete basePayload.laudo_emitido_em;
+        const { error: retryErr } = await supabase
           .from('agendamentos')
-          .update({ status: 'realizado' })
+          .update(basePayload)
           .eq('id', id);
-        if (fallbackErr) throw fallbackErr;
+        if (retryErr) {
+          const { error: fallbackErr } = await supabase
+            .from('agendamentos')
+            .update({ status: 'realizado' })
+            .eq('id', id);
+          if (fallbackErr) throw fallbackErr;
+        }
       } else {
         throw error;
       }
     }
+    await carregarAgendamentos();
+  }, [carregarAgendamentos]);
+
+  const alternarLaudoEmitido = useCallback(async (id: string, emitido: boolean) => {
+    const { error } = await supabase
+      .from('agendamentos')
+      .update({
+        laudo_emitido: emitido,
+        laudo_emitido_em: emitido ? new Date().toISOString() : null,
+      })
+      .eq('id', id);
+    if (error) throw error;
+    await carregarAgendamentos();
+  }, [carregarAgendamentos]);
+
+  const atualizarResultadoLaudo = useCallback(async (id: string, resultado: ResultadoLaudoTiro) => {
+    const { error } = await supabase
+      .from('agendamentos')
+      .update({ resultado_laudo: resultado })
+      .eq('id', id);
+    if (error) throw error;
     await carregarAgendamentos();
   }, [carregarAgendamentos]);
 
@@ -380,6 +471,8 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       valorPago: number;
       dataPagamento?: string;
       observacaoPagamento?: string;
+      resultadoLaudo?: ResultadoLaudoTiro;
+      laudoEmitido?: boolean;
     }
   ) => {
     const updatePayload: any = {
@@ -391,11 +484,30 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
         : null,
       observacao_pagamento: dadosPagamento.observacaoPagamento || ''
     };
+    if (dadosPagamento.resultadoLaudo !== undefined) {
+      updatePayload.resultado_laudo = dadosPagamento.resultadoLaudo;
+    }
+    if (dadosPagamento.laudoEmitido !== undefined) {
+      updatePayload.laudo_emitido = Boolean(dadosPagamento.laudoEmitido);
+      updatePayload.laudo_emitido_em = dadosPagamento.laudoEmitido ? new Date().toISOString() : null;
+    }
 
-    const { error } = await supabase
+    let { error } = await supabase
       .from('agendamentos')
       .update(updatePayload)
       .eq('id', id);
+
+    if (error && (error.message?.includes('column') || error.code === '42703')) {
+      const basePayload = { ...updatePayload };
+      delete basePayload.resultado_laudo;
+      delete basePayload.laudo_emitido;
+      delete basePayload.laudo_emitido_em;
+      const retry = await supabase
+        .from('agendamentos')
+        .update(basePayload)
+        .eq('id', id);
+      error = retry.error;
+    }
 
     if (error) throw error;
     await carregarAgendamentos();
@@ -482,6 +594,8 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       confirmarAgendamentoColaborador,
       finalizarLaudo,
       marcarNaoCompareceu,
+      alternarLaudoEmitido,
+      atualizarResultadoLaudo,
       registrarPagamentoAgendamento,
       buscarAgendamentoPorCPF,
       

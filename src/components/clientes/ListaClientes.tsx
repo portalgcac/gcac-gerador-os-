@@ -15,6 +15,8 @@ export function ListaClientes() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
+  const isProfissionalEnxuto = isPsicologa || isInstrutor;
   const { clientes, deletarCliente, carregarClientes, garantirClienteCac } = useClientes();
   const [vinculosPortal, setVinculosPortal] = useState<Record<string, { status: string; permiteEdicao: boolean }>>({});
   const [cadastradosNoPortal, setCadastradosNoPortal] = useState<Set<string>>(new Set());
@@ -33,7 +35,7 @@ export function ListaClientes() {
 
   useEffect(() => {
     async function carregarVinculos() {
-      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa') return;
+      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa' || usuario.tipoConta === 'instrutor') return;
       try {
         const { data, error } = await supabase
           .from('vinculos_despachante_cac')
@@ -59,7 +61,7 @@ export function ListaClientes() {
 
   useEffect(() => {
     async function carregarCadastradosNoPortal() {
-      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa' || clientes.length === 0) return;
+      if (!usuario?.empresaId || usuario.tipoConta === 'psicologa' || usuario.tipoConta === 'instrutor' || clientes.length === 0) return;
       try {
         const cpfsLimpos = clientes.map(c => c.cpf?.replace(/\D/g, '')).filter(Boolean);
         if (cpfsLimpos.length === 0) return;
@@ -200,7 +202,7 @@ export function ListaClientes() {
     const matchNome = removerAcentos(c.nome.toLowerCase()).includes(termo);
     // Só filtra por CPF se o usuário digitou algum número na busca
     const matchCPF = buscaLimpa.length > 0 && cpfLimpo.includes(buscaLimpa);
-    const matchDesp = isPsicologa && c.despachanteIndicador
+    const matchDesp = isProfissionalEnxuto && c.despachanteIndicador
       ? removerAcentos(c.despachanteIndicador.toLowerCase()).includes(termo)
       : false;
 
@@ -240,13 +242,15 @@ export function ListaClientes() {
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Users size={24} className={isPsicologa ? 'text-purple-400' : 'text-brand-blue-light'} />
-            {isPsicologa ? 'Clientes / Candidatos' : 'Meus Clientes'}
+            <Users size={24} className={isPsicologa ? 'text-purple-400' : isInstrutor ? 'text-amber-400' : 'text-brand-blue-light'} />
+            {isPsicologa ? 'Clientes / Candidatos' : isInstrutor ? 'Alunos / Candidatos' : 'Meus Clientes'}
           </h1>
           <p className="text-gray-400 text-sm mt-1">
             {isPsicologa
               ? 'Cadastre candidatos e acesse o perfil para agendar o Laudo de Aptidão Psicológica.'
-              : 'Gerencie a agenda de contatos para preenchimento rápido nas O.S.'}
+              : isInstrutor
+                ? 'Cadastre alunos e candidatos para agendar laudos PF ou inscrever em cursos e treinamentos.'
+                : 'Gerencie a agenda de contatos para preenchimento rápido nas O.S.'}
           </p>
         </div>
         <button onClick={abrirNovo} className="btn-primary">
@@ -271,7 +275,7 @@ export function ListaClientes() {
           <div className="text-center py-10">
             <Users size={48} className="text-brand-dark-5 mx-auto mb-3" />
             <p className="text-gray-400 text-sm">
-              {busca ? 'Nenhum cliente encontrado nessa busca.' : (isPsicologa ? 'Nenhum candidato cadastrado ainda. Clique em Novo Cliente para começar.' : 'Sua lista de clientes está vazia. Comece criando uma O.S. ou clique em Novo Cliente.')}
+              {busca ? 'Nenhum cliente encontrado nessa busca.' : (isInstrutor ? 'Nenhum aluno cadastrado ainda. Clique em Novo Cliente para começar.' : isPsicologa ? 'Nenhum candidato cadastrado ainda. Clique em Novo Cliente para começar.' : 'Sua lista de clientes está vazia. Comece criando uma O.S. ou clique em Novo Cliente.')}
             </p>
           </div>
         ) : (
@@ -281,7 +285,7 @@ export function ListaClientes() {
                 <tr>
                   <th className="px-4 py-3 rounded-l-lg font-semibold whitespace-nowrap">Nome / CPF</th>
                   <th className="px-4 py-3 font-semibold whitespace-nowrap">Contato</th>
-                  {!isPsicologa && (
+                  {!isProfissionalEnxuto && (
                     <th className="px-4 py-3 font-semibold whitespace-nowrap">Clube Filiado</th>
                   )}
                   <th className="px-4 py-3 rounded-r-lg font-semibold text-right whitespace-nowrap">Ações</th>
@@ -324,7 +328,7 @@ export function ListaClientes() {
                     <td className="px-4 py-3 text-gray-300 whitespace-nowrap">
                       {cliente.contato?.trim() ? formatarTelefone(cliente.contato) : <span className="text-gray-500 text-xs">Não informado</span>}
                     </td>
-                    {!isPsicologa && (
+                    {!isProfissionalEnxuto && (
                     <td className="px-4 py-3 whitespace-nowrap">
                       {cliente.filiadoProTiro ? (
                         <span className="bg-brand-green/20 text-brand-green border border-brand-green/30 px-2.5 py-1 rounded-full text-xs font-semibold uppercase whitespace-nowrap" title={usuario?.dadosEmpresa?.clubeParceiroPadrao || 'CLUBE DE TIRO E CAÇA PRÓ TIRO'}>

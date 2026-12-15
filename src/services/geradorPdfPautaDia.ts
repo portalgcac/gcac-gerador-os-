@@ -4,6 +4,7 @@ import { formatarDataParaWhatsApp } from '../utils/agendamentoFormatador';
 import { formatarCPF, formatarTelefone } from '../utils/formatters';
 
 const ROXO_PSICO = '#6D28D9';
+const AMBAR_IAT = '#D97706';
 const AZUL_BRAND = '#1B6FBF';
 const ESCURO = '#111827';
 const CINZA = '#4B5563';
@@ -31,6 +32,7 @@ export async function gerarPdfPautaDiaBlob(
   let nomeClinica = 'PORTAL G CAC';
   let subtituloProf = '';
   let ehPsicologa = false;
+  let ehInstrutor = false;
   let logoBase64 = '';
   let ehEmpresaPrincipal = false;
 
@@ -39,10 +41,12 @@ export async function gerarPdfPautaDiaBlob(
     if (raw) {
       const u = JSON.parse(raw);
       ehPsicologa = u.tipoConta === 'psicologa';
+      ehInstrutor = u.tipoConta === 'instrutor';
       ehEmpresaPrincipal =
         u.empresaId === '00000000-0000-0000-0000-000000000001' &&
         u.tipoConta !== 'cac_individual' &&
-        u.tipoConta !== 'psicologa';
+        u.tipoConta !== 'psicologa' &&
+        u.tipoConta !== 'instrutor';
 
       nomeClinica = (
         u.dadosEmpresa?.razaoSocialFantasia ||
@@ -56,6 +60,10 @@ export async function gerarPdfPautaDiaBlob(
         const resp = u.dadosEmpresa?.responsavelNome || u.nome || '';
         const crp = u.dadosEmpresa?.crp ? ` • CRP ${u.dadosEmpresa.crp}` : '';
         subtituloProf = resp ? `Psicóloga Credenciada PF: ${resp}${crp}` : 'Psicóloga Credenciada PF';
+      } else if (ehInstrutor) {
+        const resp = u.dadosEmpresa?.responsavelNome || u.nome || '';
+        const iat = u.dadosEmpresa?.numeroIat ? ` • ${u.dadosEmpresa.numeroIat}` : '';
+        subtituloProf = resp ? `Instrutor Credenciado PF (IAT): ${resp}${iat}` : 'Instrutor Credenciado PF (IAT)';
       }
 
       if (u.dadosEmpresa?.logoUrl) {
@@ -79,7 +87,26 @@ export async function gerarPdfPautaDiaBlob(
     // fallback silencioso
   }
 
-  const corPrimaria = ehPsicologa ? ROXO_PSICO : AZUL_BRAND;
+  const corPrimaria = ehPsicologa ? ROXO_PSICO : ehInstrutor ? AMBAR_IAT : AZUL_BRAND;
+
+  // Contagem de espécies para o resumo de pista (Instrutor)
+  const contagemArmas: Record<string, number> = {};
+  if (ehInstrutor) {
+    agendamentosDoDia.forEach(ag => {
+      const partes = (ag.arma || '')
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+      partes.forEach(p => {
+        contagemArmas[p] = (contagemArmas[p] || 0) + 1;
+      });
+    });
+  }
+  const resumoPistaTexto = ehInstrutor
+    ? Object.entries(contagemArmas)
+        .map(([arma, qtd]) => `${qtd}x ${arma}`)
+        .join('  |  ')
+    : '';
 
   // Ordenar candidatos do dia por horário
   const ordenados = [...agendamentosDoDia].sort((a, b) =>
@@ -132,7 +159,9 @@ export async function gerarPdfPautaDiaBlob(
     doc.setFontSize(8.5);
     const tituloPauta = ehPsicologa
       ? 'PAUTA DO DIA — LAUDO DE APTIDÃO PSICOLÓGICA (MANUSEIO DE ARMA DE FOGO)'
-      : 'PAUTA DIÁRIA DE AGENDAMENTOS DE LAUDOS';
+      : ehInstrutor
+        ? 'PAUTA DE PISTA — LAUDO DE CAPACIDADE TÉCNICA DE TIRO (PF)'
+        : 'PAUTA DIÁRIA DE AGENDAMENTOS DE LAUDOS';
     const linhasTitulo = doc.splitTextToSize(tituloPauta, larguraTextoHeader);
     doc.text(linhasTitulo, xTexto, yCursor);
     yCursor += linhasTitulo.length * 3.8 + 0.8;
@@ -179,8 +208,21 @@ export async function gerarPdfPautaDiaBlob(
     doc.line(margem, ySep, largura - margem, ySep);
     doc.setLineWidth(0.2);
 
+    let yHead = ySep + 4;
+
+    // Resumo de pista / armamento do dia (Instrutor)
+    if (ehInstrutor && resumoPistaTexto) {
+      doc.setFillColor('#FFFBEB');
+      doc.setDrawColor('#F59E0B');
+      doc.roundedRect(margem, ySep + 2.5, largura - margem * 2, 7.5, 1.5, 1.5, 'FD');
+      doc.setTextColor('#92400E');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      doc.text(`PREPARAÇÃO DE PISTA:  ${resumoPistaTexto}`, margem + 3, ySep + 7.4);
+      yHead = ySep + 12.5;
+    }
+
     // Cabeçalho da Tabela
-    const yHead = ySep + 4;
     doc.setFillColor(corPrimaria);
     doc.rect(margem, yHead, largura - margem * 2, 7.5, 'F');
 
@@ -188,12 +230,21 @@ export async function gerarPdfPautaDiaBlob(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(8);
 
-    doc.text('#', margem + 2, yHead + 5);
-    doc.text('HORÁRIO', margem + 9, yHead + 5);
-    doc.text('CANDIDATO', margem + 27, yHead + 5);
-    doc.text('CPF', margem + 91, yHead + 5);
-    doc.text('DESPACHANTE', margem + 122, yHead + 5);
-    doc.text('CONFERÊNCIA', margem + 157, yHead + 5);
+    if (ehInstrutor) {
+      doc.text('#', margem + 2, yHead + 5);
+      doc.text('HORA', margem + 8, yHead + 5);
+      doc.text('CANDIDATO / CPF', margem + 24, yHead + 5);
+      doc.text('ESPÉCIE(S) / CLUBE', margem + 84, yHead + 5);
+      doc.text('DESPACHANTE', margem + 128, yHead + 5);
+      doc.text('RESULTADO / PGTO', margem + 157, yHead + 5);
+    } else {
+      doc.text('#', margem + 2, yHead + 5);
+      doc.text('HORÁRIO', margem + 9, yHead + 5);
+      doc.text('CANDIDATO', margem + 27, yHead + 5);
+      doc.text('CPF', margem + 91, yHead + 5);
+      doc.text('DESPACHANTE', margem + 122, yHead + 5);
+      doc.text('CONFERÊNCIA', margem + 157, yHead + 5);
+    }
 
     // Rodapé da página
     doc.setTextColor(CINZA);
@@ -209,13 +260,20 @@ export async function gerarPdfPautaDiaBlob(
   let y = desenharCabecalho(pagina);
 
   ordenados.forEach((ag, index) => {
-    const nomeLinhas = doc.splitTextToSize((ag.clienteNome || '').toUpperCase(), 61);
+    const nomeLinhas = doc.splitTextToSize((ag.clienteNome || '').toUpperCase(), ehInstrutor ? 57 : 61);
     const despTexto = (ag.despachante || 'PARTICULAR').toUpperCase();
-    const despLinhas = doc.splitTextToSize(despTexto, 33);
+    const despLinhas = doc.splitTextToSize(despTexto, ehInstrutor ? 27 : 33);
+    const armaTexto = (ag.arma || '—').toUpperCase();
+    const armaLinhas = ehInstrutor ? doc.splitTextToSize(armaTexto, 41) : [];
+    const localLinhas = ehInstrutor && ag.local ? doc.splitTextToSize(ag.local.toUpperCase(), 41) : [];
     const temContato = Boolean(ag.clienteContato?.trim());
 
-    const linhasTexto = Math.max(nomeLinhas.length, despLinhas.length);
-    const alturaLinha = Math.max(12, linhasTexto * 4.2 + (temContato ? 5.5 : 3.5));
+    const linhasTexto = Math.max(
+      nomeLinhas.length + (ehInstrutor ? 1 : 0),
+      despLinhas.length,
+      ehInstrutor ? armaLinhas.length + localLinhas.length : 1
+    );
+    const alturaLinha = Math.max(ehInstrutor ? 14.5 : 12, linhasTexto * 4.1 + (temContato ? 5 : 3.5));
 
     // Quebra de página se necessário
     if (y + alturaLinha > altura - 16) {
@@ -243,54 +301,112 @@ export async function gerarPdfPautaDiaBlob(
     // Horário
     doc.setTextColor(corPrimaria);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(9);
-    doc.text(ag.horario || '--:--', margem + 9, y + 5.5);
-
-    // Nome + Contato abaixo (se preenchido)
-    doc.setTextColor(ESCURO);
-    doc.setFont('helvetica', 'bold');
     doc.setFontSize(8.5);
-    doc.text(nomeLinhas, margem + 27, y + 5.2);
+    doc.text(ag.horario || '--:--', margem + (ehInstrutor ? 8 : 9), y + 5.5);
 
-    if (temContato) {
+    if (ehInstrutor) {
+      // Candidato + CPF + Contato
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.2);
+      doc.text(nomeLinhas, margem + 24, y + 5);
+
+      const ySubCand = y + 5 + nomeLinhas.length * 3.8;
+      doc.setTextColor(CINZA);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.2);
+      const infoCand = temContato
+        ? `CPF: ${formatarCPF(ag.clienteCPF || '')} • ${formatarTelefone(ag.clienteContato)}`
+        : `CPF: ${formatarCPF(ag.clienteCPF || '')}`;
+      doc.text(infoCand, margem + 24, ySubCand);
+
+      // Espécie(s) + Clube
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.text(armaLinhas, margem + 84, y + 5);
+      if (localLinhas.length > 0) {
+        doc.setTextColor(CINZA);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7);
+        doc.text(localLinhas, margem + 84, y + 5 + armaLinhas.length * 3.6);
+      }
+
+      // Despachante
+      doc.setTextColor(CINZA);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.2);
+      doc.text(despLinhas, margem + 128, y + 5);
+
+      // Conferência de pista: [ ] Apto  [ ] Inapto  [ ] Falta  + Pgto
+      const xCheck = margem + 157;
+      doc.setDrawColor('#6B7280');
+      doc.setLineWidth(0.3);
+      doc.rect(xCheck, y + 2.4, 2.8, 2.8);
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.text('Apto', xCheck + 3.6, y + 4.7);
+
+      doc.rect(xCheck + 13, y + 2.4, 2.8, 2.8);
+      doc.text('Inapto', xCheck + 16.6, y + 4.7);
+
+      doc.rect(xCheck, y + 6.6, 2.8, 2.8);
+      doc.text('Falta', xCheck + 3.6, y + 8.9);
+
+      doc.rect(xCheck + 13, y + 6.6, 2.8, 2.8);
+      doc.text('Pago', xCheck + 16.6, y + 8.9);
+
+      doc.setTextColor(CINZA);
+      doc.setFontSize(6.5);
+      doc.text(`R$ ${Number(ag.valor || 0).toFixed(0)}`, xCheck, y + 12.8);
+    } else {
+      // Nome + Contato abaixo (se preenchido)
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text(nomeLinhas, margem + 27, y + 5.2);
+
+      if (temContato) {
+        doc.setTextColor(CINZA);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.text(
+          `Tel: ${formatarTelefone(ag.clienteContato)}`,
+          margem + 27,
+          y + 5.2 + nomeLinhas.length * 4
+        );
+      }
+
+      // CPF
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(formatarCPF(ag.clienteCPF || ''), margem + 91, y + 5.5);
+
+      // Despachante
       doc.setTextColor(CINZA);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.5);
-      doc.text(
-        `Tel: ${formatarTelefone(ag.clienteContato)}`,
-        margem + 27,
-        y + 5.2 + nomeLinhas.length * 4
-      );
+      doc.text(despLinhas, margem + 122, y + 5.2);
+
+      // Caixinhas de conferência para riscar na caneta (OK / Falta / Pgto)
+      const xCheck = margem + 157;
+      doc.setDrawColor('#6B7280');
+      doc.setLineWidth(0.3);
+      doc.rect(xCheck, y + 2.8, 3.2, 3.2);
+      doc.setTextColor(ESCURO);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.2);
+      doc.text('OK', xCheck + 4.2, y + 5.3);
+
+      doc.rect(xCheck + 12, y + 2.8, 3.2, 3.2);
+      doc.text('Falta', xCheck + 16.2, y + 5.3);
+
+      doc.setTextColor(CINZA);
+      doc.setFontSize(6.8);
+      doc.text('Pgto: ___________', xCheck, y + 10);
     }
-
-    // CPF
-    doc.setTextColor(ESCURO);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.text(formatarCPF(ag.clienteCPF || ''), margem + 91, y + 5.5);
-
-    // Despachante
-    doc.setTextColor(CINZA);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.5);
-    doc.text(despLinhas, margem + 122, y + 5.2);
-
-    // Caixinhas de conferência para riscar na caneta (OK / Falta / Pgto)
-    const xCheck = margem + 157;
-    doc.setDrawColor('#6B7280');
-    doc.setLineWidth(0.3);
-    doc.rect(xCheck, y + 2.8, 3.2, 3.2);
-    doc.setTextColor(ESCURO);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.2);
-    doc.text('OK', xCheck + 4.2, y + 5.3);
-
-    doc.rect(xCheck + 12, y + 2.8, 3.2, 3.2);
-    doc.text('Falta', xCheck + 16.2, y + 5.3);
-
-    doc.setTextColor(CINZA);
-    doc.setFontSize(6.8);
-    doc.text('Pgto: ___________', xCheck, y + 10);
 
     y += alturaLinha;
   });

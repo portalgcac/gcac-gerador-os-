@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, DollarSign, Calendar, CreditCard, FileText } from 'lucide-react';
-import { Agendamento, StatusPagamentoAgendamento } from '../../types';
+import { X, CheckCircle2, DollarSign, Calendar, CreditCard, FileText, ShieldCheck, AlertTriangle, FileCheck2 } from 'lucide-react';
+import { Agendamento, StatusPagamentoAgendamento, ResultadoLaudoTiro } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 
 interface ModalFinalizarLaudoPsicologaProps {
   agendamento: Agendamento;
@@ -12,6 +13,8 @@ interface ModalFinalizarLaudoPsicologaProps {
     valorPago: number;
     dataPagamento?: string;
     observacaoPagamento?: string;
+    resultadoLaudo?: ResultadoLaudoTiro;
+    laudoEmitido?: boolean;
   }) => Promise<void>;
 }
 
@@ -30,6 +33,8 @@ export function ModalFinalizarLaudoPsicologa({
   onClose,
   onConfirmar,
 }: ModalFinalizarLaudoPsicologaProps) {
+  const { usuario } = useAuth();
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
   const hojeIso = new Date().toISOString().split('T')[0];
 
   const [statusPagamento, setStatusPagamento] = useState<StatusPagamentoAgendamento>(
@@ -37,6 +42,12 @@ export function ModalFinalizarLaudoPsicologa({
       ? agendamento.statusPagamento
       : 'pago'
   );
+  const [resultadoLaudo, setResultadoLaudo] = useState<ResultadoLaudoTiro>(
+    agendamento.resultadoLaudo && agendamento.resultadoLaudo !== 'pendente'
+      ? agendamento.resultadoLaudo
+      : 'apto'
+  );
+  const [laudoEmitido, setLaudoEmitido] = useState<boolean>(Boolean(agendamento.laudoEmitido));
   const [valorPago, setValorPago] = useState<string>(
     String(
       agendamento.statusPagamento === 'pago' && agendamento.valorPago && agendamento.valorPago > 0
@@ -73,6 +84,7 @@ export function ModalFinalizarLaudoPsicologa({
         valorPago: valorNumerico,
         dataPagamento: statusPagamento === 'pago' ? dataPagamento : undefined,
         observacaoPagamento: observacaoPagamento.trim(),
+        ...(isInstrutor ? { resultadoLaudo, laudoEmitido } : {}),
       });
       onClose();
     } catch (err: any) {
@@ -88,7 +100,7 @@ export function ModalFinalizarLaudoPsicologa({
       onClick={onClose}
     >
       <div
-        className="bg-brand-dark-2 border border-purple-500/30 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+        className={`bg-brand-dark-2 border ${isInstrutor ? 'border-amber-500/30' : 'border-purple-500/30'} w-full max-w-md rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200 max-h-[92vh] overflow-y-auto`}
         onClick={e => e.stopPropagation()}
       >
         <div className="p-4 border-b border-brand-dark-5 flex justify-between items-center bg-brand-dark-3">
@@ -96,7 +108,11 @@ export function ModalFinalizarLaudoPsicologa({
             <CheckCircle2 size={20} className="text-emerald-400" />
             <div>
               <h2 className="text-white font-bold text-base leading-tight">
-                {modoApenasPagamento ? 'Registrar / Editar Pagamento' : 'Concluir Laudo Psicológico'}
+                {modoApenasPagamento
+                  ? 'Registrar / Editar Pagamento'
+                  : isInstrutor
+                    ? 'Concluir Laudo de Tiro'
+                    : 'Concluir Laudo Psicológico'}
               </h2>
               <p className="text-[11px] text-gray-400 truncate max-w-[270px]">
                 {agendamento.clienteNome}
@@ -123,10 +139,84 @@ export function ModalFinalizarLaudoPsicologa({
             {agendamento.despachante && (
               <div className="flex justify-between">
                 <span className="text-gray-500">Despachante:</span>
-                <strong className="text-purple-300 uppercase">{agendamento.despachante}</strong>
+                <strong className={`${isInstrutor ? 'text-amber-300' : 'text-purple-300'} uppercase`}>{agendamento.despachante}</strong>
+              </div>
+            )}
+            {isInstrutor && agendamento.arma && (
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500 shrink-0">Espécie(s):</span>
+                <strong className="text-white uppercase text-right">{agendamento.arma}</strong>
+              </div>
+            )}
+            {isInstrutor && agendamento.local && (
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500 shrink-0">Clube / Estande:</span>
+                <strong className="text-gray-200 uppercase text-right">{agendamento.local}</strong>
+              </div>
+            )}
+            {isInstrutor && Number(agendamento.taxaPista || 0) > 0 && (
+              <div className="flex justify-between gap-2 text-amber-300">
+                <span>Taxa de Pista ({agendamento.taxaPistaRepasse !== false ? 'repasse clube' : 'direto no clube'}):</span>
+                <strong>R$ {Number(agendamento.taxaPista).toFixed(2).replace('.', ',')}</strong>
               </div>
             )}
           </div>
+
+          {isInstrutor && (
+            <div className="space-y-3 p-3 rounded-xl bg-brand-dark-3/50 border border-amber-500/20">
+              <div>
+                <label className="label text-xs text-amber-300">Resultado Técnico da Avaliação</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResultadoLaudo('apto')}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-black border transition-all flex items-center justify-center gap-1 ${
+                      resultadoLaudo === 'apto'
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                        : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <ShieldCheck size={13} /> Apto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultadoLaudo('inapto')}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-black border transition-all flex items-center justify-center gap-1 ${
+                      resultadoLaudo === 'inapto'
+                        ? 'bg-red-500/20 text-red-300 border-red-500/50'
+                        : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    <AlertTriangle size={13} /> Inapto
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultadoLaudo('pendente')}
+                    className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all text-center ${
+                      resultadoLaudo === 'pendente'
+                        ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                        : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400 hover:text-white'
+                    }`}
+                  >
+                    Em Análise
+                  </button>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-2.5 rounded-lg bg-brand-dark-2 border border-brand-dark-5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="accent-emerald-500 w-4 h-4"
+                  checked={laudoEmitido}
+                  onChange={e => setLaudoEmitido(e.target.checked)}
+                />
+                <span className="text-xs text-gray-200 flex items-center gap-1.5 font-medium">
+                  <FileCheck2 size={14} className={laudoEmitido ? 'text-emerald-400' : 'text-gray-500'} />
+                  Laudo emitido / enviado (PF / Despachante)
+                </span>
+              </label>
+            </div>
+          )}
 
           <div>
             <label className="label text-xs">Situação do Pagamento</label>

@@ -7,7 +7,7 @@ import { FormularioAgendamento } from './FormularioAgendamento';
 import { ModalConfirmacaoAgendamento } from './ModalConfirmacaoAgendamento';
 import { ModalFechamentoDiaPsicologa } from './ModalFechamentoDiaPsicologa';
 import { CalendarioAgendamentos } from './CalendarioAgendamentos';
-import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X, ClipboardCheck, Printer } from 'lucide-react';
+import { Plus, Search, Calendar, ArrowLeft, CalendarDays, Filter, X, ClipboardCheck, Printer, Crosshair } from 'lucide-react';
 import { Agendamento, TipoAgendamento } from '../../types';
 import { removerAcentos } from '../../utils/formatters';
 import { imprimirPautaDoDia } from '../../services/geradorPdfPautaDia';
@@ -15,6 +15,8 @@ import { imprimirPautaDoDia } from '../../services/geradorPdfPautaDia';
 export function ListaAgendamentos() {
   const { usuario } = useAuth();
   const isPsicologa = usuario?.tipoConta === 'psicologa';
+  const isInstrutor = usuario?.tipoConta === 'instrutor';
+  const isProfissionalAutonomo = isPsicologa || isInstrutor;
   const location = useLocation();
   const navigate = useNavigate();
   const { agendamentos, estaCarregando } = useAgendamentos();
@@ -22,7 +24,7 @@ export function ListaAgendamentos() {
   const stateInicial = location.state as { clientePreDefinido?: { id?: string }; voltarPara?: string } | null;
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState<'pendente' | 'realizado'>('pendente');
-  const [subFiltroHistorico, setSubFiltroHistorico] = useState<'todos' | 'realizado' | 'nao_compareceu'>('todos');
+  const [subFiltroHistorico, setSubFiltroHistorico] = useState<'todos' | 'realizado' | 'nao_compareceu' | 'apto' | 'inapto' | 'pendente_emitir'>('todos');
   const [modalFechamentoAberto, setModalFechamentoAberto] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState<TipoAgendamento | 'Todos'>('Todos');
   const [modo, setModo] = useState<'lista' | 'novo' | 'editar'>(() =>
@@ -82,21 +84,46 @@ export function ListaAgendamentos() {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   })();
 
-  const pendentesFechamento = isPsicologa
+  const pendentesFechamento = isProfissionalAutonomo
     ? (agendamentos || []).filter(
-        a => a.tipo === 'Psicológico' && a.status === 'pendente' && a.data && a.data <= hojeIso
+        a =>
+          a.tipo === (isInstrutor ? 'Tiro' : 'Psicológico') &&
+          a.status === 'pendente' &&
+          a.data &&
+          a.data <= hojeIso
       )
     : [];
 
+  // Resumo de pista do dia (Instrutor)
+  const dataResumoPista = dataSelecionada || hojeIso;
+  const itensResumoPista = isInstrutor
+    ? (agendamentos || []).filter(
+        a => a.tipo === 'Tiro' && a.data === dataResumoPista && a.status !== 'nao_compareceu'
+      )
+    : [];
+  const contagemArmasDia = React.useMemo(() => {
+    const mapa: Record<string, number> = {};
+    itensResumoPista.forEach(a => {
+      (a.arma || '')
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean)
+        .forEach(esp => {
+          mapa[esp] = (mapa[esp] || 0) + 1;
+        });
+    });
+    return Object.entries(mapa).sort((a, b) => b[1] - a[1]);
+  }, [itensResumoPista]);
+
   // Abrir Fechamento do Dia automaticamente quando vier da notificação Push (?fechamento=1)
   useEffect(() => {
-    if (!isPsicologa || estaCarregando) return;
+    if (!isProfissionalAutonomo || estaCarregando) return;
     const params = new URLSearchParams(location.search);
     if (params.get('fechamento') === '1' && pendentesFechamento.length > 0) {
       setModalFechamentoAberto(true);
       navigate('/agendamentos', { replace: true });
     }
-  }, [isPsicologa, estaCarregando, location.search, pendentesFechamento.length, navigate]);
+  }, [isProfissionalAutonomo, estaCarregando, location.search, pendentesFechamento.length, navigate]);
 
   const [imprimindoDia, setImprimindoDia] = useState(false);
 
@@ -105,6 +132,7 @@ export function ListaAgendamentos() {
     const itensDoDia = (agendamentos || []).filter(a => {
       if (a.data !== dataIso) return false;
       if (isPsicologa && a.tipo !== 'Psicológico') return false;
+      if (isInstrutor && a.tipo !== 'Tiro') return false;
       if (a.status === 'nao_compareceu') return false;
       return true;
     });
@@ -126,7 +154,6 @@ export function ListaAgendamentos() {
   };
 
   const handleReagendarFalta = (a: Agendamento) => {
-    // Abre um novo agendamento pré-preenchido com os dados do candidato
     navigate('/agendamentos', {
       state: {
         clientePreDefinido: {
@@ -136,6 +163,25 @@ export function ListaAgendamentos() {
           endereco: a.clienteEndereco || '',
         },
         despachantePreDefinido: a.despachante || '',
+        armaPreDefinida: isInstrutor ? a.arma : undefined,
+        localPreDefinido: isInstrutor ? a.local : undefined,
+      },
+    });
+  };
+
+  const handleAgendarReteste = (a: Agendamento) => {
+    navigate('/agendamentos', {
+      state: {
+        clientePreDefinido: {
+          nome: a.clienteNome,
+          cpf: a.clienteCPF,
+          contato: a.clienteContato,
+          endereco: a.clienteEndereco || '',
+        },
+        despachantePreDefinido: a.despachante || '',
+        retestePreDefinido: true,
+        armaPreDefinida: a.arma || '',
+        localPreDefinido: a.local || '',
       },
     });
   };
@@ -145,22 +191,28 @@ export function ListaAgendamentos() {
     const matchBusca =
       removerAcentos(a.clienteNome.toLowerCase()).includes(termoNorm) ||
       a.clienteCPF.includes(busca) ||
-      (isPsicologa && a.despachante ? removerAcentos(a.despachante.toLowerCase()).includes(termoNorm) : false);
+      (isProfissionalAutonomo && a.despachante ? removerAcentos(a.despachante.toLowerCase()).includes(termoNorm) : false) ||
+      (isInstrutor && a.local ? removerAcentos(a.local.toLowerCase()).includes(termoNorm) : false);
     
     if (statusFiltro === 'pendente') {
       if (a.status !== 'pendente') return false;
     } else {
-      if (isPsicologa) {
+      if (isProfissionalAutonomo) {
         if (a.status !== 'realizado' && a.status !== 'nao_compareceu') return false;
-        if (subFiltroHistorico !== 'todos' && a.status !== subFiltroHistorico) return false;
+        if (subFiltroHistorico === 'realizado' && a.status !== 'realizado') return false;
+        if (subFiltroHistorico === 'nao_compareceu' && a.status !== 'nao_compareceu') return false;
+        if (subFiltroHistorico === 'apto' && (a.status !== 'realizado' || a.resultadoLaudo !== 'apto')) return false;
+        if (subFiltroHistorico === 'inapto' && (a.status !== 'realizado' || a.resultadoLaudo !== 'inapto')) return false;
+        if (subFiltroHistorico === 'pendente_emitir' && (a.status !== 'realizado' || a.laudoEmitido)) return false;
       } else if (a.status !== 'realizado') {
         return false;
       }
     }
 
     if (isPsicologa && a.tipo !== 'Psicológico') return false;
+    if (isInstrutor && a.tipo !== 'Tiro') return false;
 
-    const matchTipo = isPsicologa || filtroTipo === 'Todos' || a.tipo === filtroTipo;
+    const matchTipo = isProfissionalAutonomo || filtroTipo === 'Todos' || a.tipo === filtroTipo;
     if (!matchTipo) return false;
 
     if (dataSelecionada && a.data !== dataSelecionada) {
@@ -189,13 +241,23 @@ export function ListaAgendamentos() {
           <div>
             <h1 className="text-2xl font-bold text-white leading-tight">
               {modo === 'novo'
-                ? (isPsicologa ? 'Agendar Laudo de Aptidão Psicológica' : 'Novo Agendamento de Laudo')
-                : (isPsicologa ? 'Editar Agendamento Psicológico' : 'Editar Agendamento de Laudo')}
+                ? (isPsicologa
+                    ? 'Agendar Laudo de Aptidão Psicológica'
+                    : isInstrutor
+                      ? 'Agendar Laudo de Tiro (PF)'
+                      : 'Novo Agendamento de Laudo')
+                : (isPsicologa
+                    ? 'Editar Agendamento Psicológico'
+                    : isInstrutor
+                      ? 'Editar Agendamento de Tiro'
+                      : 'Editar Agendamento de Laudo')}
             </h1>
             <p className="text-gray-500 text-xs mt-0.5 font-medium uppercase tracking-wider">
               {isPsicologa
                 ? 'Laudo de Aptidão Psicológica para Manuseio de Arma de Fogo (PF)'
-                : (modo === 'novo' ? 'Preencha os detalhes do laudo' : 'Atualize as informações do agendamento')}
+                : isInstrutor
+                  ? 'Laudo de Capacidade Técnica para Manuseio de Arma de Fogo (IAT — PF)'
+                  : (modo === 'novo' ? 'Preencha os detalhes do laudo' : 'Atualize as informações do agendamento')}
             </p>
           </div>
         </div>
@@ -214,13 +276,19 @@ export function ListaAgendamentos() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-            <Calendar className={isPsicologa ? 'text-purple-400' : 'text-brand-blue'} size={28} />
-            {isPsicologa ? 'Agenda de Laudos Psicológicos' : 'Agendamentos de Laudos'}
+            <Calendar className={isPsicologa ? 'text-purple-400' : isInstrutor ? 'text-amber-400' : 'text-brand-blue'} size={28} />
+            {isPsicologa
+              ? 'Agenda de Laudos Psicológicos'
+              : isInstrutor
+                ? 'Agenda de Laudos de Tiro (IAT)'
+                : 'Agendamentos de Laudos'}
           </h1>
           <p className="text-gray-500 text-sm mt-1">
             {isPsicologa
               ? 'Laudo de Aptidão Psicológica para Manuseio de Arma de Fogo — organize datas, conclusões e pagamentos'
-              : 'Gerencie seus laudos e facilite a comunicação com clientes'}
+              : isInstrutor
+                ? 'Laudo de Capacidade Técnica PF — gerencie estandes, espécies, taxas de pista, Apto/Inapto e pagamentos'
+                : 'Gerencie seus laudos e facilite a comunicação com clientes'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -259,11 +327,19 @@ export function ListaAgendamentos() {
         </div>
       </div>
 
-      {/* Banner de Fechamento do Dia (Psicóloga) */}
-      {isPsicologa && pendentesFechamento.length > 0 && (
-        <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-600/20 via-amber-500/10 to-brand-dark-2 border border-purple-500/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg">
+      {/* Banner de Fechamento do Dia (Psicóloga / Instrutor) */}
+      {isProfissionalAutonomo && pendentesFechamento.length > 0 && (
+        <div className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg ${
+          isInstrutor
+            ? 'bg-gradient-to-r from-amber-600/20 via-orange-500/10 to-brand-dark-2 border-amber-500/40'
+            : 'bg-gradient-to-r from-purple-600/20 via-amber-500/10 to-brand-dark-2 border-purple-500/40'
+        }`}>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-purple-300 shrink-0">
+            <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+              isInstrutor
+                ? 'bg-amber-500/20 border-amber-500/30 text-amber-300'
+                : 'bg-purple-500/20 border-purple-500/30 text-purple-300'
+            }`}>
               <ClipboardCheck size={20} />
             </div>
             <div>
@@ -271,18 +347,47 @@ export function ListaAgendamentos() {
                 Fechamento do Dia — {pendentesFechamento.length} {pendentesFechamento.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'}
               </p>
               <p className="text-xs text-gray-300">
-                Informe quem concluiu o laudo e quem não compareceu para manter sua agenda e financeiro em dia.
+                {isInstrutor
+                  ? 'Informe Apto/Inapto, pagamento e faltas para manter sua agenda e financeiro em dia.'
+                  : 'Informe quem concluiu o laudo e quem não compareceu para manter sua agenda e financeiro em dia.'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setModalFechamentoAberto(true)}
-            className="btn-primary bg-purple-600 hover:bg-purple-500 text-xs px-4 py-2.5 shrink-0 justify-center"
+            className={`btn-primary text-xs px-4 py-2.5 shrink-0 justify-center ${
+              isInstrutor ? 'bg-amber-600 hover:bg-amber-500' : 'bg-purple-600 hover:bg-purple-500'
+            }`}
           >
             <ClipboardCheck size={16} />
             Fazer Fechamento do Dia
           </button>
+        </div>
+      )}
+
+      {/* Resumo de Preparação de Pista (Instrutor) */}
+      {isInstrutor && contagemArmasDia.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-brand-dark-2 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
+              <Crosshair size={14} className="text-amber-400" />
+              Preparação de Pista ({dataSelecionada ? formatarDataBr(dataSelecionada) : 'Hoje'}):
+            </span>
+            <span className="text-xs text-gray-400">
+              {itensResumoPista.length} {itensResumoPista.length === 1 ? 'candidato' : 'candidatos'} •
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {contagemArmasDia.map(([esp, qtd]) => (
+                <span
+                  key={esp}
+                  className="px-2 py-0.5 rounded-lg text-[10px] font-black uppercase bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                >
+                  {qtd}× {esp}
+                </span>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
@@ -315,27 +420,38 @@ export function ListaAgendamentos() {
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input 
               type="text" 
-              placeholder={isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
+              placeholder={isInstrutor ? 'Buscar por nome, CPF, clube ou despachante...' : isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
               className="input pl-10 h-11 bg-transparent border-none"
               value={busca}
               onChange={e => setBusca(e.target.value)}
             />
           </div>
           
-          {isPsicologa && statusFiltro === 'realizado' && (
-            <div className="flex items-center gap-1 pr-2">
-              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
-              {([
-                { id: 'todos', label: 'Todos' },
-                { id: 'realizado', label: 'Concluídos' },
-                { id: 'nao_compareceu', label: 'Faltas' },
-              ] as const).map(f => (
+          {isProfissionalAutonomo && statusFiltro === 'realizado' && (
+            <div className="flex items-center gap-1 pr-2 overflow-x-auto">
+              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />
+              {(isInstrutor
+                ? ([
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'apto', label: 'Aptos' },
+                    { id: 'inapto', label: 'Inaptos' },
+                    { id: 'pendente_emitir', label: 'Pend. Emitir' },
+                    { id: 'nao_compareceu', label: 'Faltas' },
+                  ] as const)
+                : ([
+                    { id: 'todos', label: 'Todos' },
+                    { id: 'realizado', label: 'Concluídos' },
+                    { id: 'nao_compareceu', label: 'Faltas' },
+                  ] as const)
+              ).map(f => (
                 <button
                   key={f.id}
                   onClick={() => setSubFiltroHistorico(f.id)}
-                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all ${
+                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all whitespace-nowrap ${
                     subFiltroHistorico === f.id
-                      ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                      ? isInstrutor
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                       : 'text-gray-500 hover:text-gray-300'
                   }`}
                 >
@@ -345,7 +461,7 @@ export function ListaAgendamentos() {
             </div>
           )}
 
-          {!isPsicologa && (
+          {!isProfissionalAutonomo && (
             <div className="flex items-center gap-2 pr-2">
               <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
               {(['Todos', 'Psicológico', 'Tiro'] as const).map(t => (
@@ -371,8 +487,9 @@ export function ListaAgendamentos() {
         <CalendarioAgendamentos
           agendamentos={(agendamentos || []).filter(a => {
             if (isPsicologa && a.tipo !== 'Psicológico') return false;
+            if (isInstrutor && a.tipo !== 'Tiro') return false;
             if (statusFiltro === 'pendente') return a.status === 'pendente';
-            return isPsicologa
+            return isProfissionalAutonomo
               ? (a.status === 'realizado' || a.status === 'nao_compareceu')
               : a.status === 'realizado';
           })}
@@ -382,6 +499,7 @@ export function ListaAgendamentos() {
           onImprimirData={handleImprimirDia}
           statusFiltro={statusFiltro}
           somentePsicologico={isPsicologa}
+          somenteTiro={isInstrutor}
         />
       )}
 
@@ -451,12 +569,14 @@ export function ListaAgendamentos() {
             </div>
           )}
         </div>
-      ) : isPsicologa ? (
+      ) : isProfissionalAutonomo ? (
         <div className="space-y-4">
           <div className="flex items-center gap-2 mb-2 px-2">
-            <div className="w-2 h-6 bg-purple-500 rounded-full" />
+            <div className={`w-2 h-6 rounded-full ${isInstrutor ? 'bg-amber-500' : 'bg-purple-500'}`} />
             <h2 className="text-sm font-black uppercase tracking-widest text-white">
-              Laudos de Aptidão Psicológica — Manuseio de Arma de Fogo
+              {isInstrutor
+                ? 'Laudos de Capacidade Técnica — Manuseio de Arma de Fogo (Tiro)'
+                : 'Laudos de Aptidão Psicológica — Manuseio de Arma de Fogo'}
             </h2>
             <span className="ml-auto bg-brand-dark-3 px-2 py-0.5 rounded text-[10px] font-bold text-gray-400 border border-brand-dark-5">
               {agendamentosFiltrados.length}
@@ -470,6 +590,7 @@ export function ListaAgendamentos() {
                 onEdit={ag => { setAgendamentoEditando(ag); setVoltarPara(null); setModo('editar'); }}
                 onView={ag => setAgendamentoVisualizando(ag)}
                 onReagendar={handleReagendarFalta}
+                onAgendarReteste={isInstrutor ? handleAgendarReteste : undefined}
               />
             ))}
           </div>

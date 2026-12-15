@@ -235,7 +235,7 @@ export function GestaoUsuarios({ abaInicial, modo }: GestaoUsuariosProps = {}) {
   // Empresas State (apenas para master admin)
   const [empresas, setEmpresas] = useState<any[]>([]);
   const [novaEmpresaNome, setNovaEmpresaNome] = useState('');
-  const [novaEmpresaTipo, setNovaEmpresaTipo] = useState<'empresa' | 'cac_individual' | 'psicologa'>('empresa');
+  const [novaEmpresaTipo, setNovaEmpresaTipo] = useState<'empresa' | 'cac_individual' | 'psicologa' | 'instrutor'>('empresa');
   const [carregandoEmpresas, setCarregandoEmpresas] = useState(false);
   
   const [empresaEditando, setEmpresaEditando] = useState<any | null>(null);
@@ -1198,6 +1198,9 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
       if (novaEmpresaTipo === 'psicologa') {
         payloadNovaEmpresa.recursos_liberados = ['modulo_clientes', 'modulo_agendamentos', 'fin_fluxo_caixa', 'config_notificacoes_push'];
         payloadNovaEmpresa.modulos_ativos = ['agendamentos', 'clientes', 'financeiro', 'config'];
+      } else if (novaEmpresaTipo === 'instrutor') {
+        payloadNovaEmpresa.recursos_liberados = ['modulo_clientes', 'modulo_agendamentos', 'modulo_cursos', 'fin_fluxo_caixa', 'config_notificacoes_push'];
+        payloadNovaEmpresa.modulos_ativos = ['agendamentos', 'cursos', 'clientes', 'financeiro', 'config'];
       }
       const { error } = await supabase
         .from('empresas')
@@ -1208,9 +1211,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
       const labelPerfil =
         novaEmpresaTipo === 'psicologa'
           ? 'Psicóloga Credenciada PF'
-          : novaEmpresaTipo === 'cac_individual'
-            ? 'CAC Individual'
-            : 'Empresa Limpa';
+          : novaEmpresaTipo === 'instrutor'
+            ? 'Instrutor de Tiro (IAT)'
+            : novaEmpresaTipo === 'cac_individual'
+              ? 'CAC Individual'
+              : 'Empresa Limpa';
       mostrar('sucesso', 'Cadastro criado com sucesso (Perfil: ' + labelPerfil + ').');
       setNovaEmpresaNome('');
       setNovaEmpresaTipo('empresa');
@@ -1535,7 +1540,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   };
 
   // Filtros de dados com base na aba ou empresa ativa
-  const isEmpresaB2B = (e: any) => e.tipo_conta === 'empresa' || e.tipo_conta === 'despachante' || e.tipo_conta === 'psicologa';
+  const isEmpresaB2B = (e: any) => e.tipo_conta === 'empresa' || e.tipo_conta === 'despachante' || e.tipo_conta === 'psicologa' || e.tipo_conta === 'instrutor';
   const EMPRESA_CASA_ID = '00000000-0000-0000-0000-000000000001';
   // Lista de gestão B2B inclui a própria GCAC Despachante Bélico como tenant/cliente da plataforma (no topo)
   const empresasB2BGestao = empresas
@@ -2203,6 +2208,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 >
                   <option value="empresa" className="bg-brand-dark-2 text-white">Perfil Empresa (Despachante)</option>
                   <option value="psicologa" className="bg-brand-dark-2 text-white">Psicóloga Credenciada (PF)</option>
+                  <option value="instrutor" className="bg-brand-dark-2 text-white">Instrutor de Tiro (IAT — PF)</option>
                   <option value="cac_individual" className="bg-brand-dark-2 text-white">Perfil CAC Individual</option>
                 </select>
                 <button type="submit" className="btn-primary px-4 shrink-0">
@@ -2264,8 +2270,12 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                                      Cliente Interno • Casa
                                    </span>
                                  ) : (
-                                   <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
-                                    {e.tipo_conta === 'psicologa' ? 'Psicóloga PF' : 'B2B'}
+                                   <span className={`text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full tracking-wider border ${
+                                     e.tipo_conta === 'instrutor'
+                                       ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                       : 'bg-purple-500/10 text-purple-400 border-purple-500/20'
+                                   }`}>
+                                    {e.tipo_conta === 'psicologa' ? 'Psicóloga PF' : e.tipo_conta === 'instrutor' ? 'Instrutor PF (IAT)' : 'B2B'}
                                    </span>
                                  )}
                                </div>
@@ -3612,7 +3622,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                               })
                               .map(emp => (
                                 <option key={emp.id} value={emp.id} className="bg-brand-dark-2 text-white text-xs">
-                                  {emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : '🏢 [Despachante] '} {emp.nome}
+                                  {emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : emp.tipo_conta === 'instrutor' ? '🎯 [Instrutor IAT] ' : '🏢 [Despachante] '} {emp.nome}
                                 </option>
                               ))
                             }
@@ -3949,7 +3959,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         {historicoEnvios.map((h) => {
                           const emp = Array.isArray(h.empresas) ? h.empresas[0] : h.empresas;
                           const destinoNome = emp 
-                            ? `${emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : '🏢 [Despachante] '} ${emp.nome}`
+                            ? `${emp.tipo_conta === 'cac_individual' ? '👤 [CAC] ' : emp.tipo_conta === 'psicologa' ? '🧠 [Psicóloga PF] ' : emp.tipo_conta === 'instrutor' ? '🎯 [Instrutor IAT] ' : '🏢 [Despachante] '} ${emp.nome}`
                             : 'Desconhecido';
                           
                           const dataEnvio = new Date(h.criado_em);
@@ -5104,11 +5114,12 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 >
                   <option value="empresa" className="bg-brand-dark-2 text-white">Empresa/Despachante</option>
                   <option value="psicologa" className="bg-brand-dark-2 text-white">Psicóloga Credenciada (PF)</option>
+                  <option value="instrutor" className="bg-brand-dark-2 text-white">Instrutor de Tiro (IAT — PF)</option>
                   <option value="cac_individual" className="bg-brand-dark-2 text-white">CAC Individual</option>
                 </select>
               </div>
 
-              {(empresaEditando.tipo_conta === 'empresa' || empresaEditando.tipo_conta === 'cac_individual' || empresaEditando.tipo_conta === 'psicologa') && (
+              {(empresaEditando.tipo_conta === 'empresa' || empresaEditando.tipo_conta === 'cac_individual' || empresaEditando.tipo_conta === 'psicologa' || empresaEditando.tipo_conta === 'instrutor') && (
                 <>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-1">

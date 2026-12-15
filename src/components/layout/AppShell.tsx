@@ -353,7 +353,9 @@ export function AppShell() {
                       ? 'text-brand-blue-light'
                       : usuario?.tipoConta === 'psicologa'
                         ? 'text-purple-400'
-                        : 'text-emerald-400'
+                        : usuario?.tipoConta === 'instrutor'
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
                 }`}>
                   {contextoAtivo === 'portal_saas' 
                     ? 'Gestão SaaS' 
@@ -361,7 +363,9 @@ export function AppShell() {
                       ? 'Atirador CAC'
                       : usuario?.tipoConta === 'psicologa'
                         ? 'Psicóloga PF'
-                        : 'Escritório'}
+                        : usuario?.tipoConta === 'instrutor'
+                          ? 'Instrutor IAT'
+                          : 'Escritório'}
                 </span>
               </div>
             </div>
