@@ -95,9 +95,12 @@ async function buscarUsuarioAutorizadoPorEmail(emailLower: string) {
     return { registro: null as any, erro: null, encontrouInativo: false };
   }
 
-  const ativo = exatos.find((row: any) => row.ativo === true);
-  if (ativo) {
-    return { registro: ativo, erro: null, encontrouInativo: false };
+  const ativos = exatos.filter((row: any) => row.ativo === true);
+  if (ativos.length > 0) {
+    // Se o mesmo e-mail tiver mais de um registro ativo, prioriza o vínculo com o escritório principal
+    const principal = ativos.find((row: any) => row.empresa_id === EMPRESA_PRINCIPAL_ID);
+    const comEmpresa = ativos.find((row: any) => Boolean(row.empresa_id));
+    return { registro: principal || comEmpresa || ativos[0], erro: null, encontrouInativo: false };
   }
 
   return { registro: exatos[0], erro: null, encontrouInativo: true };
@@ -564,13 +567,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (rawEmpresaId) {
         console.log('[DEBUG Auth] loginComSessaoSupabase fetching company for ID:', rawEmpresaId);
-        const { data: empData, error: empError } = await supabase
+        let { data: empData, error: empError } = await supabase
           .from('empresas')
           .select('*')
           .eq('id', rawEmpresaId)
           .maybeSingle();
+
+        // Se deu timeout (57014) sem cache de empresa, tenta mais uma vez antes de seguir
+        if (empError && !dadosEmpresa) {
+          console.warn('[DEBUG Auth] Primeira tentativa em empresas falhou, retentando em 1.2s...', empError);
+          await new Promise(resolve => setTimeout(resolve, 1200));
+          const retryEmp = await supabase
+            .from('empresas')
+            .select('*')
+            .eq('id', rawEmpresaId)
+            .maybeSingle();
+          empData = retryEmp.data;
+          empError = retryEmp.error;
+        }
+
         if (empError) {
-          console.error('[DEBUG Auth] loginComSessaoSupabase empError (mantendo cache):', empError);
+          if (dadosEmpresa) {
+            console.warn('[DEBUG Auth] loginComSessaoSupabase empError (mantendo cache):', empError);
+          } else {
+            console.error('[DEBUG Auth] loginComSessaoSupabase empError:', empError);
+          }
         } else {
           console.log('[DEBUG Auth] loginComSessaoSupabase company success:', empData);
         }
@@ -704,8 +725,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (u.accessToken) {
             sessionStorage.setItem('gcac_token', u.accessToken);
           }
-
-          refreshUsuario();
+          // Não chamamos refreshUsuario() aqui pois o onAuthStateChange (INITIAL_SESSION)
+          // já dispara automaticamente no boot — evita duplicar consultas simultâneas ao Supabase.
         } catch {
           localStorage.removeItem('gcac_usuario');
         }

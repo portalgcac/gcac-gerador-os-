@@ -197,11 +197,15 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
         .order('numero', { ascending: false });
       
       if (error) {
-        const isNetwork = error.message?.includes('Failed to fetch') || error.message?.includes('NetworkError');
+        const isNetwork =
+          error.code === '57014' ||
+          error.message?.includes('statement timeout') ||
+          error.message?.includes('Failed to fetch') ||
+          error.message?.includes('NetworkError');
         
-        // Retentativa automática com backoff em caso de oscilação momentânea de rede
+        // Retentativa automática com backoff em caso de timeout (57014) ou oscilação momentânea de rede
         if (isNetwork && tentativa <= 2) {
-          console.warn(`[DEBUG Ordens] Oscilação transitória de conexão ao carregar ordens. Retentando em 2s (tentativa ${tentativa})...`);
+          console.warn(`[DEBUG Ordens] Oscilação/timeout ao carregar ordens. Retentando em 2s (tentativa ${tentativa})...`);
           setTimeout(() => carregarOrdens(tentativa + 1), 2000);
           return;
         }

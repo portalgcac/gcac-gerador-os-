@@ -193,7 +193,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     clientesRef.current = clientes;
   }, [clientes]);
 
-  const carregarClientes = useCallback(async () => {
+  const carregarClientes = useCallback(async (tentativa = 1) => {
     if (!usuario?.empresaId || !estaAutenticado) return;
     try {
       const { data, error } = await supabase
@@ -203,6 +203,16 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
         .order('nome', { ascending: true });
       
       if (error) {
+        const isRetryable =
+          error.code === '57014' ||
+          error.message?.includes('statement timeout') ||
+          error.message?.includes('Failed to fetch') ||
+          error.message?.includes('NetworkError');
+        if (isRetryable && tentativa <= 2) {
+          console.warn(`[DEBUG Clientes] Timeout/oscilação ao carregar clientes (tentativa ${tentativa}). Retentando em 1.5s...`, error);
+          setTimeout(() => carregarClientes(tentativa + 1), 1500);
+          return;
+        }
         console.error('Erro ao buscar clientes no supabase:', error);
         setCarregado(true);
         return;
