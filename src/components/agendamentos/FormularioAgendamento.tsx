@@ -13,6 +13,7 @@ import { lerClubesLocais } from '../config/ConfiguracoesInstrutor';
 interface FormularioAgendamentoProps {
   agendamentoExistente?: Agendamento;
   dataInicial?: string;
+  horarioInicial?: string;
   onSuccess?: () => void;
   onCancel?: () => void;
 }
@@ -30,7 +31,7 @@ const DEFAULTS = {
   }
 };
 
-export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuccess, onCancel }: FormularioAgendamentoProps) {
+export function FormularioAgendamento({ agendamentoExistente, dataInicial, horarioInicial, onSuccess, onCancel }: FormularioAgendamentoProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { 
@@ -91,7 +92,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     clienteEndereco:    agendamentoExistente?.clienteEndereco   ?? '',
     arma:               agendamentoExistente?.arma              ?? (isPsicologa ? 'APTIDÃO PSICOLÓGICA — MANUSEIO DE ARMA DE FOGO' : ''),
     data:               agendamentoExistente?.data              ?? dataInicial ?? '',
-    horario:            agendamentoExistente?.horario           ?? '',
+    horario:            agendamentoExistente?.horario           ?? horarioInicial ?? '',
     local:              agendamentoExistente?.local             ?? (isPsicologa ? localPsicologaPadrao : isInstrutor ? (primeiroClubeInstrutor?.nome || usuario?.dadosEmpresa?.endereco || '') : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].local : '')),
     profissional:       agendamentoExistente?.profissional      ?? (isPsicologa ? profissionalPsicologaPadrao : isInstrutor ? profissionalInstrutorPadrao : (usuario?.role === 'colaborador' ? usuario.nome : (ehEmpresaPrincipal ? DEFAULTS['Psicológico'].profissional : ''))),
     valor:              agendamentoExistente?.valor             ?? (isPsicologa ? valorLaudoPadraoProf : isInstrutor ? (valorLaudoPadraoProf + (primeiroClubeInstrutor?.taxaCobradaPeloInstrutor ? Number(primeiroClubeInstrutor.taxaPistaDia || 0) : 0)) : DEFAULTS['Psicológico'].valor),

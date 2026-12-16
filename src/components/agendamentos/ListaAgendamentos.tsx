@@ -35,6 +35,7 @@ export function ListaAgendamentos() {
   const [agendamentoVisualizando, setAgendamentoVisualizando] = useState<Agendamento | null>(null);
   const [dataSelecionada, setDataSelecionada] = useState<string | null>(null);
   const [dataInicialForm, setDataInicialForm] = useState<string | undefined>(undefined);
+  const [horarioInicialForm, setHorarioInicialForm] = useState<string | undefined>(undefined);
   const [mostrarCalendario, setMostrarCalendario] = useState<boolean>(true);
   const [voltarPara, setVoltarPara] = useState<string | null>(() => {
     if (!stateInicial?.clientePreDefinido) return null;
@@ -52,6 +53,7 @@ export function ListaAgendamentos() {
         state.voltarPara ||
         (state.clientePreDefinido.id ? `/clientes/${state.clientePreDefinido.id}` : null);
       setDataInicialForm(undefined);
+      setHorarioInicialForm(undefined);
       setAgendamentoEditando(null);
       setVoltarPara(destinoRetorno);
       setModo('novo');
@@ -67,15 +69,17 @@ export function ListaAgendamentos() {
     if (main) main.scrollTop = 0;
   }, [modo]);
 
-  const abrirNovoAgendamento = (dataPreDefinida?: string) => {
+  const abrirNovoAgendamento = (dataPreDefinida?: string, horarioPreDefinido?: string) => {
     setAgendamentoEditando(null);
     setDataInicialForm(dataPreDefinida);
+    setHorarioInicialForm(horarioPreDefinido);
     setVoltarPara(null);
     setModo('novo');
   };
 
   const sairDoFormulario = () => {
     setDataInicialForm(undefined);
+    setHorarioInicialForm(undefined);
     setAgendamentoEditando(null);
     if (voltarPara) {
       const destino = voltarPara;
@@ -286,6 +290,7 @@ export function ListaAgendamentos() {
         <FormularioAgendamento 
           agendamentoExistente={agendamentoEditando || undefined}
           dataInicial={dataInicialForm}
+          horarioInicial={horarioInicialForm}
           onSuccess={sairDoFormulario}
           onCancel={sairDoFormulario}
         />
@@ -547,6 +552,7 @@ export function ListaAgendamentos() {
           dataSelecionada={dataSelecionada}
           onSelectData={setDataSelecionada}
           onNovoAgendamentoNaData={abrirNovoAgendamento}
+          onSelectAgendamento={ag => setAgendamentoVisualizando(ag)}
           onImprimirData={handleImprimirDia}
           statusFiltro={statusFiltro}
           somentePsicologico={isPsicologa}

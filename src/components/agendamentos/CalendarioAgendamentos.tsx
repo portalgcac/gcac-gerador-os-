@@ -1,16 +1,37 @@
 import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, Plus, X, Sparkles, Filter, Printer } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, CheckCircle2, Plus, X, Sparkles, Filter, Printer, Clock } from 'lucide-react';
 import { Agendamento } from '../../types';
 
 interface CalendarioAgendamentosProps {
   agendamentos: Agendamento[];
   dataSelecionada: string | null;
   onSelectData: (data: string | null) => void;
-  onNovoAgendamentoNaData?: (data: string) => void;
+  onNovoAgendamentoNaData?: (data: string, horario?: string) => void;
+  onSelectAgendamento?: (agendamento: Agendamento) => void;
   onImprimirData?: (data: string) => void;
   statusFiltro?: 'pendente' | 'realizado';
   somentePsicologico?: boolean;
   somenteTiro?: boolean;
+}
+
+function normalizarHorarioParaSlot(horario?: string): string {
+  if (!horario) return 'SEM_HORARIO';
+  const match = horario.trim().match(/^(\d{1,2})(?:\s*[:hH]\s*(\d{1,2}))?/);
+  if (!match) return 'SEM_HORARIO';
+  const hh = Math.min(23, Math.max(0, Number(match[1])));
+  const mm = match[2] !== undefined ? Math.min(59, Math.max(0, Number(match[2]))) : 0;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+function formatarRotuloHorario(slot: string): string {
+  if (slot === 'SEM_HORARIO') return 'Sem horário';
+  const [hh, mm] = slot.split(':');
+  return mm === '00' ? `${hh}h` : `${hh}:${mm}h`;
+}
+
+function slotParaHorarioForm(slot: string): string | undefined {
+  if (!slot || slot === 'SEM_HORARIO') return undefined;
+  return `${slot}H`;
 }
 
 const NOMES_MESES = [
@@ -25,11 +46,14 @@ export function CalendarioAgendamentos({
   dataSelecionada,
   onSelectData,
   onNovoAgendamentoNaData,
+  onSelectAgendamento,
   onImprimirData,
   statusFiltro = 'pendente',
   somentePsicologico = false,
   somenteTiro = false
 }: CalendarioAgendamentosProps) {
+  const [intervaloGradeMin, setIntervaloGradeMin] = useState<30 | 60>(30);
+  const [somenteHorariosOcupados, setSomenteHorariosOcupados] = useState(false);
   // Inicializa com a data selecionada ou com a data atual
   const [dataVisualizada, setDataVisualizada] = useState(() => {
     if (dataSelecionada) {
@@ -177,6 +201,61 @@ export function CalendarioAgendamentos({
 
   const dadosDataSelecionada = dataSelecionada ? mapaAgendamentos.get(dataSelecionada) : undefined;
   const isDataSelecionadaLivre = Boolean(dataSelecionada && (!dadosDataSelecionada || dadosDataSelecionada.total === 0));
+
+  // Grade de horários do dia (08h às 18h) para o perfil Psicóloga
+  const gradeHorariosDia = useMemo(() => {
+    if (!somentePsicologico || !dataSelecionada) return [];
+
+    const itensDoDia = dadosDataSelecionada?.itens || [];
+    const mapaPorSlot = new Map<string, Agendamento[]>();
+
+    itensDoDia.forEach(ag => {
+      const slot = normalizarHorarioParaSlot(ag.horario);
+      const lista = mapaPorSlot.get(slot) || [];
+      lista.push(ag);
+      mapaPorSlot.set(slot, lista);
+    });
+
+    const slotsSet = new Set<string>();
+    for (let min = 8 * 60; min <= 18 * 60; min += intervaloGradeMin) {
+      const hh = String(Math.floor(min / 60)).padStart(2, '0');
+      const mm = String(min % 60).padStart(2, '0');
+      slotsSet.add(`${hh}:${mm}`);
+    }
+
+    // Inclui qualquer horário fora da grade padrão (ex: 07:30, 08:15, 19:00) para nunca ocultar agendamentos
+    mapaPorSlot.forEach((_, slot) => {
+      slotsSet.add(slot);
+    });
+
+    const ordenados = Array.from(slotsSet).sort((a, b) => {
+      if (a === 'SEM_HORARIO') return 1;
+      if (b === 'SEM_HORARIO') return -1;
+      return a.localeCompare(b);
+    });
+
+    return ordenados.map(slot => ({
+      slot,
+      rotulo: formatarRotuloHorario(slot),
+      itens: (mapaPorSlot.get(slot) || []).sort((a, b) =>
+        (a.clienteNome || '').localeCompare(b.clienteNome || '')
+      ),
+    }));
+  }, [somentePsicologico, dataSelecionada, dadosDataSelecionada, intervaloGradeMin]);
+
+  const statsGradeDia = useMemo(() => {
+    let ocupados = 0;
+    let livres = 0;
+    gradeHorariosDia.forEach(s => {
+      if (s.itens.length > 0) ocupados += 1;
+      else livres += 1;
+    });
+    return { ocupados, livres };
+  }, [gradeHorariosDia]);
+
+  const slotsVisiveisGrade = somenteHorariosOcupados
+    ? gradeHorariosDia.filter(s => s.itens.length > 0)
+    : gradeHorariosDia;
 
   const formatarDataAmigavel = (iso: string) => {
     const [ano, mes, dia] = iso.split('-');
@@ -467,6 +546,173 @@ export function CalendarioAgendamentos({
               <X size={14} /> Ver Todas as Datas
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Grade de Horários do Dia (08h às 18h) — Perfil Psicóloga */}
+      {somentePsicologico && dataSelecionada && (
+        <div className="bg-brand-dark-3/50 border border-brand-dark-5 rounded-2xl p-3 sm:p-4 space-y-3 animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-2.5 border-b border-brand-dark-5/80">
+            <div className="flex items-center gap-2.5">
+              <div className="p-2 rounded-xl bg-purple-500/15 text-purple-300 border border-purple-500/30 shrink-0">
+                <Clock size={16} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-white">
+                    Horários de {formatarDataAmigavel(dataSelecionada)}
+                  </h3>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                    {statsGradeDia.ocupados} {statsGradeDia.ocupados === 1 ? 'ocupado' : 'ocupados'}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    {statsGradeDia.livres} {statsGradeDia.livres === 1 ? 'livre' : 'livres'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-400 mt-0.5">
+                  Grade das 08h às 18h • Toque em um horário livre (ou no +) para agendar direto na hora
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center bg-brand-dark-2 p-0.5 rounded-lg border border-brand-dark-5 text-[10px] font-black">
+                <button
+                  type="button"
+                  onClick={() => setIntervaloGradeMin(30)}
+                  className={`px-2 py-1 rounded-md transition-all ${
+                    intervaloGradeMin === 30
+                      ? 'bg-purple-600 text-white'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  30 min
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIntervaloGradeMin(60)}
+                  className={`px-2 py-1 rounded-md transition-all ${
+                    intervaloGradeMin === 60
+                      ? 'bg-purple-600 text-white'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  1h
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSomenteHorariosOcupados(prev => !prev)}
+                className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase border transition-all ${
+                  somenteHorariosOcupados
+                    ? 'bg-purple-500/20 text-purple-200 border-purple-500/40'
+                    : 'bg-brand-dark-2 text-gray-400 border-brand-dark-5 hover:text-white'
+                }`}
+              >
+                {somenteHorariosOcupados ? 'Mostrando só ocupados' : 'Só ocupados'}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[10px] text-gray-400 px-0.5">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              Agendado no DPA Base
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              Agendamento pendente no DPA Base
+            </span>
+          </div>
+
+          {slotsVisiveisGrade.length === 0 ? (
+            <div className="py-6 text-center text-xs text-gray-400 bg-brand-dark-2/60 rounded-xl border border-dashed border-brand-dark-5">
+              Nenhum horário ocupado nesta data. Desative "Só ocupados" para visualizar todos os horários livres (08h às 18h).
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2">
+              {slotsVisiveisGrade.map(({ slot, rotulo, itens }) => {
+                const ocupado = itens.length > 0;
+                const horarioParaForm = slotParaHorarioForm(slot);
+
+                if (!ocupado) {
+                  return (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => onNovoAgendamentoNaData?.(dataSelecionada, horarioParaForm)}
+                      className="min-h-[82px] p-2.5 rounded-xl text-left transition-all flex flex-col justify-between border bg-brand-dark-2/70 border-emerald-500/20 hover:border-emerald-500/60 hover:bg-emerald-500/10 group"
+                      title={`Horário livre — clique para agendar às ${rotulo}`}
+                    >
+                      <div className="flex items-center justify-between w-full">
+                        <span className="text-xs sm:text-sm font-black text-gray-200 group-hover:text-white">
+                          {rotulo}
+                        </span>
+                        <span className="w-5 h-5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center justify-center opacity-75 group-hover:opacity-100 transition-opacity">
+                          <Plus size={11} />
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 w-fit">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Livre
+                      </span>
+                    </button>
+                  );
+                }
+
+                return (
+                  <div
+                    key={slot}
+                    className="min-h-[82px] p-2.5 rounded-xl flex flex-col justify-between gap-1.5 border bg-brand-dark-2 border-purple-500/45 shadow-md shadow-purple-950/20 transition-all hover:border-purple-400/70"
+                  >
+                    <div className="flex items-center justify-between gap-1 border-b border-brand-dark-5/70 pb-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-xs sm:text-sm font-black text-purple-300">
+                          {rotulo}
+                        </span>
+                        <span className="px-1.5 py-0.2 rounded text-[9px] font-black bg-purple-500/25 text-purple-200 border border-purple-500/40">
+                          {itens.length}
+                        </span>
+                      </div>
+                      {onNovoAgendamentoNaData && horarioParaForm && (
+                        <button
+                          type="button"
+                          onClick={() => onNovoAgendamentoNaData(dataSelecionada, horarioParaForm)}
+                          className="w-5 h-5 rounded-md bg-purple-500/20 hover:bg-purple-500/40 text-purple-200 border border-purple-500/40 flex items-center justify-center transition-colors shrink-0"
+                          title={`Agendar mais um candidato às ${rotulo}`}
+                        >
+                          <Plus size={11} />
+                        </button>
+                      )}
+                    </div>
+
+                    <ul className="space-y-0.5 flex-1">
+                      {itens.map(ag => (
+                        <li key={ag.id}>
+                          <button
+                            type="button"
+                            onClick={() => onSelectAgendamento?.(ag)}
+                            className="w-full text-left flex items-center gap-1.5 py-0.5 px-1 -mx-1 rounded hover:bg-white/5 transition-colors group"
+                            title={`${ag.clienteNome}${ag.despachante ? ` • ${ag.despachante}` : ''} • ${ag.agendadoDpaBase ? 'Agendado no DPA Base' : 'Agendamento pendente no DPA Base'}`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                ag.agendadoDpaBase ? 'bg-emerald-400' : 'bg-amber-400'
+                              }`}
+                            />
+                            <span className="text-[11px] font-semibold text-gray-100 group-hover:text-white truncate">
+                              {ag.clienteNome}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>
