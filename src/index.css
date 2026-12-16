@@ -17,6 +17,7 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     font-size: 16px;
+    background-color: #0D0D0D;
   }
 
   @media (max-width: 480px) {
@@ -40,7 +41,9 @@
   body {
     @apply bg-brand-dark text-gray-100 antialiased;
     min-height: 100vh;
+    min-height: 100dvh;
     overflow-x: hidden;
+    overscroll-behavior-y: none;
   }
 
   .lucide {
@@ -222,6 +225,16 @@
 }
 
 @layer utilities {
+  .app-shell-height {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }

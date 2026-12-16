@@ -383,13 +383,24 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
     : (usuario?.empresaNome || "Portal G CAC");
 
   return (
-    <aside className={`w-64 bg-brand-dark-2 border-r border-brand-dark-5 flex flex-col h-full relative ${isMobile ? 'shadow-2xl' : ''}`}>
+    <aside
+      className={`w-64 bg-brand-dark-2 border-r border-brand-dark-5 flex flex-col h-full relative ${isMobile ? 'shadow-2xl' : ''}`}
+      style={
+        isMobile
+          ? {
+              paddingTop: 'env(safe-area-inset-top, 0px)',
+              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+            }
+          : undefined
+      }
+    >
       {/* Botão de Fechar no topo se for Mobile Drawer */}
       {isMobile && (
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-3 right-3 z-30 p-2 rounded-xl text-gray-400 hover:text-white bg-brand-dark-3/80 hover:bg-brand-dark-4 border border-brand-dark-5 transition-colors"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+          className="absolute right-3 z-30 p-2 rounded-xl text-gray-300 hover:text-white bg-brand-dark-3/90 hover:bg-brand-dark-4 border border-brand-dark-5 transition-colors"
           title="Fechar menu"
         >
           <X size={18} />
@@ -735,13 +746,18 @@ export function NavegacaoInferior({ onAbrirMenu }: NavegacaoInferiorProps = {}) 
     }
   };
 
+  const distribuicaoCompacta = contextoAtivo !== 'portal_saas' && !ehSocioPortal && linksFiltrados.length <= 4;
+
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-brand-dark-2/95 backdrop-blur-md border-t border-brand-dark-5 flex sm:hidden overflow-x-auto no-scrollbar scroll-smooth px-2 items-center pb-[env(safe-area-inset-bottom,0px)]">
+    <nav
+      className={`fixed bottom-0 left-0 right-0 z-40 bg-brand-dark-2/95 backdrop-blur-md border-t border-brand-dark-5 flex sm:hidden overflow-x-auto no-scrollbar scroll-smooth px-2 items-center ${distribuicaoCompacta ? 'justify-around' : ''}`}
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
       {onAbrirMenu && (
         <button
           type="button"
           onClick={onAbrirMenu}
-          className="flex-shrink-0 min-w-[65px] flex flex-col items-center gap-1 py-3 text-[10px] font-bold text-gray-400 hover:text-white transition-colors border-r border-brand-dark-5/50 pr-1 mr-1"
+          className={`${distribuicaoCompacta ? 'flex-1' : 'flex-shrink-0 min-w-[65px]'} flex flex-col items-center gap-1 py-2.5 text-[10px] font-bold text-gray-400 hover:text-white transition-colors border-r border-brand-dark-5/50 pr-1 mr-1`}
           title="Abrir menu lateral completo"
         >
           <div className="relative">
@@ -805,7 +821,7 @@ export function NavegacaoInferior({ onAbrirMenu }: NavegacaoInferiorProps = {}) 
                 key={link.to}
                 to={link.to}
                 className={({ isActive }) =>
-                  `flex-shrink-0 min-w-[75px] flex flex-col items-center gap-1 py-3 text-[10px] font-medium transition-colors ${
+                  `relative ${distribuicaoCompacta ? 'flex-1' : 'flex-shrink-0 min-w-[75px]'} flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-colors ${
                     isActive ? 'text-brand-blue-light' : 'text-gray-500 hover:text-gray-300'
                   }`
                 }

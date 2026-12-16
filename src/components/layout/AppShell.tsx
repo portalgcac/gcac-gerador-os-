@@ -15,7 +15,7 @@ import { buscarVinculosPendentesCAC, VinculoDespachanteCac } from '../../service
 import { NotificacaoVinculo } from '../vinculos/NotificacaoVinculo';
 import { supabase } from '../../db/supabase';
 import { InstallPwaPrompt } from '../common/InstallPwaPrompt';
-import { Lock, MessageCircle, Check, Menu, Bell } from 'lucide-react';
+import { Lock, MessageCircle, Check, Menu, Bell, ArrowLeft } from 'lucide-react';
 import { getDebugLogs, subscribeToLogs, clearDebugLogs, DebugLog } from '../../utils/debugLogger';
 
 export function AppShell() {
@@ -301,29 +301,47 @@ export function AppShell() {
     );
   }
 
+  const segmentosRota = location.pathname.split('/').filter(Boolean);
+  const mostrarBotaoVoltarMobile = segmentosRota.length > 1;
+
   return (
-    <div className="flex h-screen bg-brand-dark overflow-hidden">
+    <div className="flex flex-col sm:flex-row app-shell-height w-full bg-brand-dark overflow-hidden">
       {/* Sidebar — visível apenas em sm+ */}
       <div className="hidden sm:flex flex-shrink-0">
         <Sidebar />
       </div>
 
-      {/* Conteúdo principal */}
-      <main id="scroll-main" className="flex-1 overflow-y-auto">
-        {/* Header Superior Mobile — Visível apenas no Celular */}
-        <header className="sticky top-0 z-30 sm:hidden bg-brand-dark-2/95 backdrop-blur-md border-b border-brand-dark-5 px-3 py-2 flex items-center justify-between gap-2 shadow-md">
-          {/* Esquerda: Botão Menu Gaveta + Logo + Nome do Ambiente */}
-          <div className="flex items-center gap-2 min-w-0">
+      {/* Header Superior Mobile Fixo (sempre visível abaixo da barra de status / Dynamic Island do iPhone) */}
+      <header
+        className="shrink-0 z-30 sm:hidden bg-brand-dark-2/95 backdrop-blur-md border-b border-brand-dark-5 shadow-md"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="px-3 py-2.5 flex items-center justify-between gap-2 min-h-[52px]">
+          {/* Esquerda: Botão Voltar (em subtelas) + Menu Gaveta + Logo + Nome do Ambiente */}
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {mostrarBotaoVoltarMobile && (
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="p-2 rounded-lg bg-brand-dark-3 text-gray-200 hover:text-white border border-brand-dark-5 transition-colors shrink-0 flex items-center gap-1"
+                title="Voltar"
+                aria-label="Voltar"
+              >
+                <ArrowLeft size={18} />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setDrawerAberto(true)}
-              className="p-1.5 rounded-lg bg-brand-dark-3 text-gray-400 hover:text-white border border-brand-dark-5 transition-colors shrink-0"
+              className="p-2 rounded-lg bg-brand-dark-3 text-gray-300 hover:text-white border border-brand-dark-5 transition-colors shrink-0"
               title="Abrir menu lateral"
+              aria-label="Abrir menu lateral"
             >
-              <Menu size={20} />
+              <Menu size={19} />
             </button>
 
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <img
                 key={contextoAtivo}
                 src={
@@ -338,8 +356,8 @@ export function AppShell() {
                   target.src = (contextoAtivo === 'portal_saas' || usuario?.empresaId !== EMPRESA_PRINCIPAL_ID) ? "/usar no site/LOGO PORTAL SEM FRASE.png" : "/Logo oficial.png";
                 }}
               />
-              <div className="flex flex-col min-w-0 leading-tight">
-                <span className="text-[10px] uppercase font-black tracking-wider text-gray-300 truncate max-w-[105px] xs:max-w-none">
+              <div className="flex flex-col min-w-0 flex-1 leading-tight">
+                <span className="text-[11px] uppercase font-black tracking-wider text-white truncate">
                   {contextoAtivo === 'portal_saas' 
                     ? 'Portal G CAC' 
                     : (usuario?.tipoConta === 'cac_individual'
@@ -383,12 +401,12 @@ export function AppShell() {
                 <button
                   type="button"
                   onClick={() => setDropdownNotifAberto(!dropdownNotifAberto)}
-                  className={`p-1.5 rounded-xl transition-all h-8 w-8 flex items-center justify-center relative ${
-                    dropdownNotifAberto ? 'bg-brand-blue/20 text-brand-blue-light' : 'bg-brand-dark-3 text-gray-400 hover:text-white border border-brand-dark-5'
+                  className={`p-1.5 rounded-xl transition-all h-9 w-9 flex items-center justify-center relative ${
+                    dropdownNotifAberto ? 'bg-brand-blue/20 text-brand-blue-light' : 'bg-brand-dark-3 text-gray-300 hover:text-white border border-brand-dark-5'
                   }`}
                   title="Notificações"
                 >
-                  <Bell size={16} />
+                  <Bell size={17} />
                   {naoLidas > 0 && (
                     <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 bg-brand-blue text-white text-[8px] font-bold rounded-full border border-brand-dark-2 flex items-center justify-center animate-pulse">
                       {naoLidas}
@@ -402,7 +420,11 @@ export function AppShell() {
               </div>
             )}
           </div>
-        </header>
+        </div>
+      </header>
+
+      {/* Conteúdo principal */}
+      <main id="scroll-main" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
 
         {/* Banner Vales Pendentes de Confirmação para o Colaborador */}
         {valesPendentesColaborador > 0 && (
@@ -461,7 +483,7 @@ export function AppShell() {
           </div>
         )}
 
-        <div className="p-3 sm:p-6 pb-32 sm:pb-8 min-h-[calc(100vh-4rem)] flex flex-col justify-between">
+        <div className="p-3 sm:p-6 pb-28 sm:pb-8 min-h-full flex flex-col justify-between">
           <div className="flex-grow">
             <Outlet />
           </div>

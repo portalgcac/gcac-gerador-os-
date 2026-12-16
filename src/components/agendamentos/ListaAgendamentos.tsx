@@ -61,6 +61,12 @@ export function ListaAgendamentos() {
     }
   }, [location]);
 
+  // Garante que ao abrir formulário (Novo/Editar) ou voltar para lista, o scroll vá para o topo (título e Voltar sempre visíveis)
+  useEffect(() => {
+    const main = document.getElementById('scroll-main');
+    if (main) main.scrollTop = 0;
+  }, [modo]);
+
   const abrirNovoAgendamento = (dataPreDefinida?: string) => {
     setAgendamentoEditando(null);
     setDataInicialForm(dataPreDefinida);
@@ -243,17 +249,19 @@ export function ListaAgendamentos() {
 
   if (modo === 'novo' || modo === 'editar') {
     return (
-      <div className="max-w-2xl mx-auto py-2">
-        <div className="flex items-center gap-4 mb-8">
+      <div className="max-w-2xl mx-auto py-1 sm:py-2">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8">
           <button 
+            type="button"
             onClick={sairDoFormulario}
             title={voltarPara ? 'Voltar ao perfil do cliente' : 'Voltar para agendamentos'}
-            className="p-3 bg-brand-dark-3 text-gray-400 hover:text-white hover:bg-brand-dark-4 rounded-xl transition-all border border-brand-dark-5"
+            className="w-fit px-3.5 py-2.5 sm:p-3 bg-brand-dark-3 text-gray-200 hover:text-white hover:bg-brand-dark-4 rounded-xl transition-all border border-brand-dark-5 flex items-center gap-2 text-xs font-bold shrink-0"
           >
-            <ArrowLeft size={20} />
+            <ArrowLeft size={18} />
+            <span className="sm:hidden">Voltar</span>
           </button>
-          <div>
-            <h1 className="text-2xl font-bold text-white leading-tight">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold text-white leading-tight">
               {modo === 'novo'
                 ? (isPsicologa
                     ? 'Agendar Laudo de Aptidão Psicológica'
@@ -305,15 +313,15 @@ export function ListaAgendamentos() {
                 : 'Gerencie seus laudos e facilite a comunicação com clientes'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             disabled={imprimindoDia}
             onClick={() => handleImprimirDia(dataSelecionada || hojeIso)}
-            className="px-4 py-3 h-12 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 bg-purple-600/20 text-purple-200 border-purple-500/40 hover:bg-purple-600/30 disabled:opacity-50"
+            className="px-3 sm:px-4 py-3 h-11 sm:h-12 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 bg-purple-600/20 text-purple-200 border-purple-500/40 hover:bg-purple-600/30 disabled:opacity-50"
             title="Imprimir lista de candidatos agendados para a data selecionada (ou hoje)"
           >
-            <Printer size={18} />
+            <Printer size={17} />
             {imprimindoDia
               ? 'Gerando...'
               : dataSelecionada
@@ -323,20 +331,20 @@ export function ListaAgendamentos() {
           <button
             type="button"
             onClick={() => setMostrarCalendario(prev => !prev)}
-            className={`px-4 py-3 h-12 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 ${
+            className={`px-3 sm:px-4 py-3 h-11 sm:h-12 rounded-xl text-xs font-bold transition-all border flex items-center justify-center gap-2 ${
               mostrarCalendario
                 ? 'bg-brand-blue/20 text-brand-blue-light border-brand-blue/40 shadow-lg shadow-brand-blue/10'
                 : 'bg-brand-dark-2 text-gray-300 border-brand-dark-5 hover:text-white hover:bg-brand-dark-3'
             }`}
           >
-            <CalendarDays size={18} />
+            <CalendarDays size={17} />
             {mostrarCalendario ? 'Ocultar Calendário' : 'Exibir Calendário'}
           </button>
           <button 
             onClick={() => abrirNovoAgendamento(dataSelecionada || undefined)}
-            className="btn-primary shadow-lg shadow-brand-blue/20 px-6 py-3 h-12 flex items-center gap-2"
+            className="col-span-2 sm:col-span-1 btn-primary shadow-lg shadow-brand-blue/20 px-5 sm:px-6 py-3 h-11 sm:h-12 flex items-center justify-center gap-2"
           >
-            <Plus size={20} /> Novo Agendamento
+            <Plus size={19} /> Novo Agendamento
           </button>
         </div>
       </div>
@@ -405,45 +413,45 @@ export function ListaAgendamentos() {
         </div>
       )}
 
-      <div className="flex flex-col md:flex-row gap-4 items-center">
-        <div className="flex bg-brand-dark-2 p-1 rounded-2xl border border-brand-dark-5 w-fit">
+      <div className="flex flex-col lg:flex-row gap-3 lg:gap-4 items-stretch lg:items-center">
+        <div className="flex bg-brand-dark-2 p-1 rounded-2xl border border-brand-dark-5 w-full lg:w-fit shrink-0">
           <button 
             onClick={() => setStatusFiltro('pendente')}
-            className={`py-2 px-6 rounded-xl text-sm font-bold transition-all ${
+            className={`flex-1 lg:flex-none py-2.5 px-4 sm:px-6 rounded-xl text-xs sm:text-sm font-bold transition-all text-center ${
               statusFiltro === 'pendente' 
                 ? 'bg-brand-blue text-white shadow-lg shadow-brand-blue/20' 
-                : 'text-gray-500 hover:text-white'
+                : 'text-gray-400 hover:text-white'
             }`}
           >
             Agendamentos de Laudos
           </button>
           <button 
             onClick={() => setStatusFiltro('realizado')}
-            className={`py-2 px-6 rounded-xl text-sm font-bold transition-all ${
+            className={`flex-1 lg:flex-none py-2.5 px-4 sm:px-6 rounded-xl text-xs sm:text-sm font-bold transition-all text-center ${
               statusFiltro === 'realizado' 
                 ? 'bg-brand-blue text-white shadow-lg shadow-brand-blue/20' 
-                : 'text-gray-500 hover:text-white'
+                : 'text-gray-400 hover:text-white'
             }`}
           >
             Histórico
           </button>
         </div>
         
-        <div className="relative flex-1 w-full flex items-center bg-brand-dark-2 p-1 rounded-2xl border border-brand-dark-5 shadow-lg">
-          <div className="relative flex-1">
+        <div className="relative flex-1 w-full flex flex-col lg:flex-row lg:items-center gap-2 bg-brand-dark-2 p-2 lg:p-1.5 rounded-2xl border border-brand-dark-5 shadow-lg">
+          <div className="relative w-full lg:flex-1">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
             <input 
               type="text" 
               placeholder={isInstrutor ? 'Buscar por nome, CPF, clube ou despachante...' : isPsicologa ? 'Buscar por nome, CPF ou despachante...' : 'Buscar por nome ou CPF...'}
-              className="input pl-10 h-11 bg-transparent border-none"
+              className="input pl-10 h-10 bg-brand-dark-3/60 lg:bg-transparent border-brand-dark-5/70 lg:border-none"
               value={busca}
               onChange={e => setBusca(e.target.value)}
             />
           </div>
           
           {isProfissionalAutonomo && statusFiltro === 'pendente' && (
-            <div className="flex items-center gap-1 pr-2 overflow-x-auto">
-              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 lg:pt-0 lg:pr-1 border-t lg:border-t-0 border-brand-dark-5/70">
+              <div className="hidden lg:block w-[1px] h-6 bg-brand-dark-5 mx-1 shrink-0" />
               {([
                 { id: 'todos', label: 'Todos' },
                 { id: 'pendente_dpa', label: pendentesDpaBaseCount > 0 ? `Agendamento pendente DPA Base (${pendentesDpaBaseCount})` : 'Agendamento pendente DPA Base' },
@@ -452,7 +460,7 @@ export function ListaAgendamentos() {
                 <button
                   key={f.id}
                   onClick={() => setSubFiltroDpaBase(f.id)}
-                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all whitespace-nowrap ${
+                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all ${
                     subFiltroDpaBase === f.id
                       ? f.id === 'pendente_dpa'
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -461,7 +469,7 @@ export function ListaAgendamentos() {
                           : isInstrutor
                             ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                             : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                      : 'text-gray-500 hover:text-gray-300'
+                      : 'bg-brand-dark-3/60 lg:bg-transparent text-gray-400 hover:text-gray-200 border border-brand-dark-5/60 lg:border-transparent'
                   }`}
                 >
                   {f.label}
@@ -471,8 +479,8 @@ export function ListaAgendamentos() {
           )}
 
           {isProfissionalAutonomo && statusFiltro === 'realizado' && (
-            <div className="flex items-center gap-1 pr-2 overflow-x-auto">
-              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 lg:pt-0 lg:pr-1 border-t lg:border-t-0 border-brand-dark-5/70">
+              <div className="hidden lg:block w-[1px] h-6 bg-brand-dark-5 mx-1 shrink-0" />
               {(isInstrutor
                 ? ([
                     { id: 'todos', label: 'Todos' },
@@ -490,12 +498,12 @@ export function ListaAgendamentos() {
                 <button
                   key={f.id}
                   onClick={() => setSubFiltroHistorico(f.id)}
-                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all whitespace-nowrap ${
+                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all ${
                     subFiltroHistorico === f.id
                       ? isInstrutor
                         ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                         : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
-                      : 'text-gray-500 hover:text-gray-300'
+                      : 'bg-brand-dark-3/60 lg:bg-transparent text-gray-400 hover:text-gray-200 border border-brand-dark-5/60 lg:border-transparent'
                   }`}
                 >
                   {f.label}
@@ -505,8 +513,8 @@ export function ListaAgendamentos() {
           )}
 
           {!isProfissionalAutonomo && (
-            <div className="flex items-center gap-2 pr-2">
-              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2" />
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 lg:pt-0 lg:pr-1 border-t lg:border-t-0 border-brand-dark-5/70">
+              <div className="hidden lg:block w-[1px] h-6 bg-brand-dark-5 mx-1 shrink-0" />
               {(['Todos', 'Psicológico', 'Tiro'] as const).map(t => (
                 <button
                   key={t}
@@ -514,7 +522,7 @@ export function ListaAgendamentos() {
                   className={`py-2 px-4 rounded-xl text-[10px] font-black uppercase transition-all ${
                     filtroTipo === t 
                       ? 'bg-brand-dark-4 text-brand-blue-light border border-brand-blue/20' 
-                      : 'text-gray-500 hover:text-gray-300'
+                      : 'bg-brand-dark-3/60 lg:bg-transparent text-gray-400 hover:text-gray-200 border border-brand-dark-5/60 lg:border-transparent'
                   }`}
                 >
                   {t}

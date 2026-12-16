@@ -880,10 +880,13 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
         <div className="flex items-center gap-4">
           {usuario?.tipoConta !== 'cac_individual' && (
             <button 
+              type="button"
               onClick={() => navigate('/clientes')}
-              className="p-2 bg-brand-dark-3 border border-brand-dark-5 rounded-xl text-gray-400 hover:text-white transition-colors"
+              className="px-3 py-2 sm:p-2 bg-brand-dark-3 border border-brand-dark-5 rounded-xl text-gray-200 hover:text-white transition-colors flex items-center gap-1.5 text-xs font-bold shrink-0"
+              title="Voltar para clientes"
             >
-              <ArrowLeft size={20} />
+              <ArrowLeft size={18} />
+              <span className="sm:hidden">Voltar</span>
             </button>
           )}
           <div>
