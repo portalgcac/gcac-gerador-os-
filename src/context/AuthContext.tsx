@@ -7,6 +7,8 @@ import { resetarCacheDrive } from '../services/driveSync';
 export const EMPRESA_PRINCIPAL_ID = '00000000-0000-0000-0000-000000000001';
 const AUTH_ERROR_STORAGE_KEY = 'gcac_auth_error';
 
+const INTERVALO_REVALIDACAO_MS = 5 * 60 * 1000; // 5 minutos
+
 function estaEmCallbackOAuth(): boolean {
   if (typeof window === 'undefined') return false;
   const hash = window.location.hash || '';
@@ -20,20 +22,72 @@ function estaEmCallbackOAuth(): boolean {
   );
 }
 
+function lerUsuarioCacheMesmoEmail(emailLower: string): UsuarioGoogle | null {
+  try {
+    const raw = localStorage.getItem('gcac_usuario');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UsuarioGoogle;
+    if (parsed?.email?.trim().toLowerCase() === emailLower) {
+      return parsed;
+    }
+  } catch {
+    // ignore corrupted cache
+  }
+  return null;
+}
+
+function usuarioMudou(anterior: UsuarioGoogle | null, novo: UsuarioGoogle): boolean {
+  if (!anterior) return true;
+  return (
+    anterior.email !== novo.email ||
+    anterior.nome !== novo.nome ||
+    anterior.role !== novo.role ||
+    anterior.empresaId !== novo.empresaId ||
+    anterior.empresaNome !== novo.empresaNome ||
+    anterior.tipoConta !== novo.tipoConta ||
+    anterior.fotoPerfil !== novo.fotoPerfil ||
+    anterior.cpf !== novo.cpf ||
+    anterior.contato !== novo.contato ||
+    anterior.ehGestorPrincipal !== novo.ehGestorPrincipal ||
+    anterior.ehSocioPortal !== novo.ehSocioPortal ||
+    anterior.contextoAtivo !== novo.contextoAtivo ||
+    JSON.stringify(anterior.permissoes) !== JSON.stringify(novo.permissoes) ||
+    JSON.stringify(anterior.modulosAtivos) !== JSON.stringify(novo.modulosAtivos) ||
+    JSON.stringify(anterior.dadosEmpresa) !== JSON.stringify(novo.dadosEmpresa)
+  );
+}
+
 async function buscarUsuarioAutorizadoPorEmail(emailLower: string) {
-  // Busca case-insensitive e tolerante a espaços/duplicidades acidentais (sem usar .single())
-  const { data, error } = await supabase
+  // 1. Tenta busca exata primeiro (mais rápida e usa índice quando existir)
+  const { data: exactData, error: exactError } = await supabase
     .from('usuarios_autorizados')
     .select('*')
-    .ilike('email', `%${emailLower}%`)
+    .eq('email', emailLower)
     .order('ativo', { ascending: false })
-    .limit(10);
+    .limit(5);
 
-  if (error) {
-    return { registro: null as any, erro: error, encontrouInativo: false };
+  if (exactError) {
+    return { registro: null as any, erro: exactError, encontrouInativo: false };
   }
 
-  const exatos = (data || []).filter(
+  let candidatos = exactData || [];
+
+  // 2. Fallback case-insensitive (sem wildcard inicial para evitar full scan desnecessário)
+  if (candidatos.length === 0) {
+    const { data: ilikeData, error: ilikeError } = await supabase
+      .from('usuarios_autorizados')
+      .select('*')
+      .ilike('email', emailLower)
+      .order('ativo', { ascending: false })
+      .limit(5);
+
+    if (ilikeError) {
+      return { registro: null as any, erro: ilikeError, encontrouInativo: false };
+    }
+    candidatos = ilikeData || [];
+  }
+
+  const exatos = candidatos.filter(
     (row: any) => typeof row.email === 'string' && row.email.trim().toLowerCase() === emailLower
   );
 
@@ -82,6 +136,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return salvo === 'portal_saas' ? 'portal_saas' : 'escritorio';
   });
   const processandoTokenRef = useRef<string | null>(null);
+  const usuarioRef = useRef<UsuarioGoogle | null>(null);
+  const ultimaValidacaoRef = useRef<{ email: string; timestamp: number } | null>(null);
+
+  useEffect(() => {
+    usuarioRef.current = usuario;
+  }, [usuario]);
 
   const setErroAutenticacao = useCallback((msg: string | null) => {
     setErroAutenticacaoState(msg);
@@ -107,6 +167,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    usuarioRef.current = null;
+    ultimaValidacaoRef.current = null;
     setUsuario(null);
     localStorage.removeItem('gcac_usuario');
     sessionStorage.removeItem('gcac_token');
@@ -138,6 +200,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
+
+      if (
+        ultimaValidacaoRef.current?.email === emailLower &&
+        Date.now() - ultimaValidacaoRef.current.timestamp < INTERVALO_REVALIDACAO_MS
+      ) {
+        return;
+      }
 
       console.log('[DEBUG Auth] refreshUsuario starting for:', emailLower);
       const { registro: data, erro: error, encontrouInativo } = await buscarUsuarioAutorizadoPorEmail(emailLower);
@@ -395,6 +464,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.warn('[DEBUG Auth] Aviso ao persistir gcac_usuario no localStorage:', storageErr);
         }
       }
+      // Marca validação recente bem-sucedida para evitar tempestade de consultas no foco da aba
+      ultimaValidacaoRef.current = { email: emailLower, timestamp: Date.now() };
+
       // Registra o último acesso (não-bloqueante)
       registrarAcesso(u.email).catch(() => {});
     } catch (err) {
@@ -403,6 +475,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [logout, setErroAutenticacao]);
 
   const loginComSessaoSupabase = useCallback(async (session: any) => {
+    const emailLower = session?.user?.email?.trim().toLowerCase();
+    if (!emailLower) return;
+
     const tokenKey = `${session?.user?.id || ''}:${session?.access_token || ''}`;
     if (processandoTokenRef.current === tokenKey) {
       return;
@@ -410,26 +485,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     processandoTokenRef.current = tokenKey;
 
     try {
-      const emailLower = session.user.email.trim().toLowerCase();
       const meta = session.user.user_metadata || {};
+      const cachedSameUser = lerUsuarioCacheMesmoEmail(emailLower);
 
-      // Limpa eventual cache local de outro usuário antes de validar a nova conta
-      try {
-        const cachedRaw = localStorage.getItem('gcac_usuario');
-        if (cachedRaw) {
-          const cachedUser = JSON.parse(cachedRaw) as UsuarioGoogle;
-          if (cachedUser?.email?.trim().toLowerCase() !== emailLower) {
+      // Limpa eventual cache local de OUTRO usuário antes de validar a nova conta
+      if (!cachedSameUser) {
+        try {
+          const cachedRaw = localStorage.getItem('gcac_usuario');
+          if (cachedRaw) {
             localStorage.removeItem('gcac_usuario');
             sessionStorage.removeItem('gcac_token');
           }
+        } catch {
+          localStorage.removeItem('gcac_usuario');
         }
-      } catch {
-        localStorage.removeItem('gcac_usuario');
       }
 
-      // 1. Busca na Whitelist do Banco de Dados (case-insensitive e tolerante a duplicidades)
+      // 1. Busca na Whitelist do Banco de Dados (com 1 retentativa silenciosa em caso de timeout 57014)
       console.log('[DEBUG Auth] loginComSessaoSupabase starting for:', emailLower);
-      const { registro: whitelistData, erro: whitelistError, encontrouInativo } = await buscarUsuarioAutorizadoPorEmail(emailLower);
+      let busca = await buscarUsuarioAutorizadoPorEmail(emailLower);
+      if (busca.erro && !cachedSameUser) {
+        console.warn('[DEBUG Auth] Primeira tentativa falhou, retentando busca de usuário em 1.2s...', busca.erro);
+        await new Promise(resolve => setTimeout(resolve, 1200));
+        busca = await buscarUsuarioAutorizadoPorEmail(emailLower);
+      }
+
+      const { registro: whitelistData, erro: whitelistError, encontrouInativo } = busca;
 
       if (whitelistError) {
         console.error('[DEBUG Auth] loginComSessaoSupabase whitelistError:', whitelistError);
@@ -440,8 +521,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // 2. Cadeado de segurança para Administrador Mestre (Fallback)
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
 
+      // CRÍTICO: Nunca deslogar um usuário já autenticado em caso de erro transitório/timeout (ex.: 57014) do banco!
       if (!ehMasterAdmin && whitelistError) {
-        setErroAutenticacao('Não foi possível validar suas permissões agora (erro de conexão com o banco). Tente entrar novamente.');
+        if (cachedSameUser) {
+          console.warn('[DEBUG Auth] Mantendo sessão ativa em cache após erro temporário/timeout do Supabase.');
+          if (!usuarioRef.current) {
+            setUsuario(cachedSameUser);
+          }
+          return;
+        }
+        setErroAutenticacao('O servidor demorou para responder ao validar seu acesso. Clique em "Entrar com Google" novamente.');
         await supabase.auth.signOut().catch(() => {});
         throw new Error('ERRO_VALIDACAO_ACESSO');
       }
@@ -459,18 +548,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Login autorizado: limpa mensagens de erro anteriores
       setErroAutenticacao(null);
 
-      const rawRole = whitelistData?.role;
-      const rawEmpresaId = whitelistData?.empresa_id || (ehMasterAdmin ? '00000000-0000-0000-0000-000000000001' : null);
+      const rawRole = whitelistData?.role || cachedSameUser?.role;
+      const rawEmpresaId = whitelistData?.empresa_id || cachedSameUser?.empresaId || (ehMasterAdmin ? '00000000-0000-0000-0000-000000000001' : null);
       const role = ((ehMasterAdmin || rawRole === 'admin') ? 'admin' : 'colaborador') as 'admin' | 'colaborador';
       const permissoes = (ehMasterAdmin 
         ? ["painel", "rotina", "agenda", "financeiro", "orcamentos", "ordens", "recibos", "agendamentos", "clientes", "relatorios", "config"]
-        : (whitelistData?.permissoes || ["ordens"])) as string[];
+        : (whitelistData?.permissoes || cachedSameUser?.permissoes || ["ordens"])) as string[];
 
-      let rawEmpresaNome = 'GCAC Principal';
-      let tipoConta: TipoConta = 'empresa';
-      let modulosAtivos: string[] = [];
-      let fotoPerfil = meta.avatar_url || meta.picture || '';
-      let dadosEmpresa: any = null;
+      // Preserva dados da empresa já cacheados caso a consulta à tabela empresas sofra timeout (57014)
+      let rawEmpresaNome = cachedSameUser?.empresaNome || 'GCAC Principal';
+      let tipoConta: TipoConta = cachedSameUser?.tipoConta || 'empresa';
+      let modulosAtivos: string[] = cachedSameUser?.modulosAtivos || [];
+      let fotoPerfil = cachedSameUser?.fotoPerfil || meta.avatar_url || meta.picture || '';
+      let dadosEmpresa: any = cachedSameUser?.dadosEmpresa || null;
 
       if (rawEmpresaId) {
         console.log('[DEBUG Auth] loginComSessaoSupabase fetching company for ID:', rawEmpresaId);
@@ -480,7 +570,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .eq('id', rawEmpresaId)
           .maybeSingle();
         if (empError) {
-          console.error('[DEBUG Auth] loginComSessaoSupabase empError:', empError);
+          console.error('[DEBUG Auth] loginComSessaoSupabase empError (mantendo cache):', empError);
         } else {
           console.log('[DEBUG Auth] loginComSessaoSupabase company success:', empData);
         }
@@ -549,7 +639,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const novoUsuario: UsuarioGoogle = {
         id: meta.sub || session.user.id,
-        nome: whitelistData?.nome?.trim() || meta.name || meta.full_name || '',
+        nome: whitelistData?.nome?.trim() || cachedSameUser?.nome || meta.name || meta.full_name || '',
         email: emailLower,
         fotoPerfil,
         accessToken: googleAccessToken,
@@ -559,25 +649,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         empresaNome: rawEmpresaNome,
         tipoConta,
         modulosAtivos,
-        cpf: whitelistData?.cpf || undefined,
-        contato: whitelistData?.contato || undefined,
+        cpf: whitelistData?.cpf || cachedSameUser?.cpf || undefined,
+        contato: whitelistData?.contato || cachedSameUser?.contato || undefined,
         dadosEmpresa,
         ehGestorPrincipal: ehMasterAdmin,
         ehSocioPortal: ehSocio,
         contextoAtivo: contextoUsuario
       };
 
-      setUsuario(novoUsuario);
-      try {
-        localStorage.setItem('gcac_usuario', JSON.stringify(novoUsuario));
-      } catch (storageErr) {
-        console.warn('[DEBUG Auth] Aviso ao persistir novoUsuario no localStorage:', storageErr);
-      }
+      ultimaValidacaoRef.current = { email: emailLower, timestamp: Date.now() };
+
       if (googleAccessToken) {
         sessionStorage.setItem('gcac_token', googleAccessToken);
       }
 
-      // Registra o acesso no banco (para estatísticas do painel admin)
+      // Só chama setUsuario se ainda não estiver carregado em memória ou se houve mudança real,
+      // evitando re-fetches simultâneos em todos os contextos do app a cada foco de aba / refresh de token.
+      const usuarioAtualEmMemoria = usuarioRef.current;
+      if (!usuarioAtualEmMemoria || usuarioMudou(usuarioAtualEmMemoria, novoUsuario)) {
+        setUsuario(novoUsuario);
+        try {
+          localStorage.setItem('gcac_usuario', JSON.stringify(novoUsuario));
+        } catch (storageErr) {
+          console.warn('[DEBUG Auth] Aviso ao persistir novoUsuario no localStorage:', storageErr);
+        }
+      }
+
+      // Registra o acesso no banco (não-bloqueante)
       registrarAcesso(novoUsuario.email).catch(() => {});
     } catch (err) {
       console.error('Erro no loginComSessaoSupabase:', err);
@@ -599,6 +697,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (dados) {
         try {
           const u = JSON.parse(dados) as UsuarioGoogle;
+          usuarioRef.current = u;
           setUsuario(u);
 
           // Recupera o token para o sessionStorage
@@ -638,14 +737,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        // Processa login/recarga se for login inicial, recarga de token, sessão inicial ou se não tiver dados salvos
+        // Atualiza token do Google silenciosamente se veio renovado
+        if (session.provider_token) {
+          sessionStorage.setItem('gcac_token', session.provider_token);
+        }
+
+        const jaLogadoMesmoEmail =
+          usuarioRef.current?.email?.trim().toLowerCase() === emailLower ||
+          Boolean(lerUsuarioCacheMesmoEmail(emailLower));
+
+        // Se o usuário JÁ está logado e foi validado recentemente, ignora eventos repetitivos
+        // de foco de aba (SIGNED_IN / TOKEN_REFRESHED / INITIAL_SESSION) para não recarregar a tela nem sobrecarregar o banco.
+        if (
+          jaLogadoMesmoEmail &&
+          ultimaValidacaoRef.current?.email === emailLower &&
+          Date.now() - ultimaValidacaoRef.current.timestamp < INTERVALO_REVALIDACAO_MS
+        ) {
+          setEstaCarregando(false);
+          return;
+        }
+
+        // Processa login/revalidação
         if (
           event === 'SIGNED_IN' || 
           event === 'TOKEN_REFRESHED' || 
           event === 'INITIAL_SESSION' || 
-          !localStorage.getItem('gcac_usuario')
+          !jaLogadoMesmoEmail
         ) {
-          if (event === 'SIGNED_IN' || !localStorage.getItem('gcac_usuario')) {
+          // CRÍTICO: Só ativa tela de carregamento se o usuário AINDA NÃO está logado.
+          // Nunca desmontar o AppShell durante revalidações em segundo plano!
+          if (!jaLogadoMesmoEmail) {
             setEstaCarregando(true);
           }
           setTimeout(() => {
@@ -672,6 +793,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && (typeof navigator === 'undefined' || navigator.onLine))) {
+          usuarioRef.current = null;
+          ultimaValidacaoRef.current = null;
           setUsuario(null);
           localStorage.removeItem('gcac_usuario');
           sessionStorage.removeItem('gcac_token');

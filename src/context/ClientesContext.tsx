@@ -644,7 +644,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [usuario, estaAutenticado]);
+  }, [usuario?.empresaId, usuario?.tipoConta, estaAutenticado]);
 
   const criarCliente = useCallback(async (
     dados: Omit<Cliente, 'id' | 'criadoEm' | 'atualizadoEm'>
