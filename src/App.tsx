@@ -1,9 +1,10 @@
 // v1.0.1 - Adição do campo de endereço em Clientes
 import React from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { obterRotaInicialUsuario } from './components/layout/Sidebar';
 import { OrdensProvider } from './context/OrdensContext';
 import { OrcamentosProvider } from './context/OrcamentosContext';
 import { AppShell } from './components/layout/AppShell';
@@ -175,8 +176,28 @@ function PaginaDetalheCliente() {
 
 // ── Guard de Autenticação ────────────────────────────────────────────────
 
+function colaboradorTemPermissaoModulo(usuario: any, modulo: string): boolean {
+  const perms: string[] = usuario?.permissoes || [];
+  if (perms.includes(modulo)) return true;
+
+  if (modulo === 'painel') return perms.some(p => p.startsWith('dash_'));
+  if (modulo === 'rotina') return perms.includes('dash_atencao_diaria');
+  if (modulo === 'agenda') return perms.includes('dash_lembretes');
+  if (modulo === 'ordens') return perms.includes('modulo_ordens');
+  if (modulo === 'orcamentos') return perms.includes('modulo_orcamentos');
+  if (modulo === 'recibos') return perms.includes('modulo_recibos');
+  if (modulo === 'agendamentos') return perms.includes('modulo_agendamentos');
+  if (modulo === 'clientes') return perms.includes('modulo_clientes') || perms.includes('modulo_clientes_cac');
+  if (modulo === 'declaracoes') return perms.includes('clientes') || perms.includes('modulo_clientes') || perms.includes('modulo_declaracoes');
+  if (modulo === 'financeiro') return perms.some(p => p.startsWith('fin_'));
+  if (modulo === 'contabilidade') return perms.includes('modulo_contabilidade');
+  if (modulo === 'config') return perms.some(p => p.startsWith('config_'));
+  return false;
+}
+
 function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo?: string }) {
   const { usuario, estaAutenticado, estaCarregando, temAcessoRecurso } = useAuth();
+  const location = useLocation();
 
   if (estaCarregando) {
     return (
@@ -190,6 +211,17 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
   }
 
   if (!estaAutenticado || !usuario) return <Navigate to="/login" replace />;
+
+  const redirecionarParaRotaPermitida = () => {
+    const destino = obterRotaInicialUsuario(usuario, temAcessoRecurso);
+    if (destino && destino !== location.pathname) {
+      return <Navigate to={destino} replace />;
+    }
+    if (location.pathname !== '/ponto' && usuario.tipoConta === 'empresa') {
+      return <Navigate to="/ponto" replace />;
+    }
+    return <>{children}</>;
+  };
 
   // Restrição estrita para CAC Individual
   if (usuario.tipoConta === 'cac_individual') {
@@ -261,7 +293,7 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
     }
 
     if (!temAcessoTenant) {
-      return <Navigate to="/" replace />;
+      return redirecionarParaRotaPermitida();
     }
   }
 
@@ -284,17 +316,16 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
     return <>{children}</>;
   }
 
-  // Se houver um módulo específico, verifica permissão do colaborador
-  const permKey = modulo === 'declaracoes' ? 'clientes' : (modulo || '');
-  if (modulo && !usuario.permissoes?.includes(modulo) && !usuario.permissoes?.includes(permKey)) {
-    return <Navigate to="/" replace />;
+  // Se houver um módulo específico, verifica permissão do colaborador (slug legado ou chave granular)
+  if (modulo && !colaboradorTemPermissaoModulo(usuario, modulo)) {
+    return redirecionarParaRotaPermitida();
   }
 
   return <>{children}</>;
 }
 
 function RotaMasterAdmin({ children }: { children: React.ReactNode }) {
-  const { usuario, estaAutenticado, estaCarregando, ehSocioPortal } = useAuth();
+  const { usuario, estaAutenticado, estaCarregando, ehSocioPortal, temAcessoRecurso } = useAuth();
   if (estaCarregando) {
     return (
       <div className="min-h-screen bg-brand-dark flex items-center justify-center p-6">
@@ -306,30 +337,17 @@ function RotaMasterAdmin({ children }: { children: React.ReactNode }) {
     );
   }
   if (!estaAutenticado || !usuario) return <Navigate to="/login" replace />;
-  if (usuario.email !== 'gui.gomesassis@gmail.com' && !ehSocioPortal) return <Navigate to="/" replace />;
+  if (usuario.email !== 'gui.gomesassis@gmail.com' && !ehSocioPortal) {
+    return <Navigate to={obterRotaInicialUsuario(usuario, temAcessoRecurso)} replace />;
+  }
   return <>{children}</>;
 }
 
-function ProtecaoIndex() {
-  const { usuario } = useAuth();
-  if (usuario?.tipoConta === 'cac_individual') {
-    return <Navigate to="/agenda" replace />;
-  }
-  if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') {
-    return <Navigate to="/agendamentos" replace />;
-  }
-  return <Navigate to="/dashboard" replace />;
-}
-
 function WildcardRedirect() {
-  const { usuario } = useAuth();
-  if (usuario?.tipoConta === 'cac_individual') {
-    return <Navigate to="/agenda" replace />;
-  }
-  if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') {
-    return <Navigate to="/agendamentos" replace />;
-  }
-  return <Navigate to="/dashboard" replace />;
+  const { usuario, estaAutenticado, estaCarregando, temAcessoRecurso } = useAuth();
+  if (estaCarregando) return null;
+  if (!estaAutenticado || !usuario) return <Navigate to="/login" replace />;
+  return <Navigate to={obterRotaInicialUsuario(usuario, temAcessoRecurso)} replace />;
 }
 
 // ── App Principal ────────────────────────────────────────────────────────
@@ -482,12 +500,19 @@ export default function App() {
 }
 
 function PaginaLoginGuard() {
-  const { estaAutenticado, estaCarregando, usuario } = useAuth();
-  if (estaCarregando) return null;
-  if (estaAutenticado) {
-    if (usuario?.tipoConta === 'psicologa' || usuario?.tipoConta === 'instrutor') return <Navigate to="/agendamentos" replace />;
-    if (usuario?.tipoConta === 'cac_individual') return <Navigate to="/agenda" replace />;
-    return <Navigate to="/dashboard" replace />;
+  const { estaAutenticado, estaCarregando, usuario, temAcessoRecurso } = useAuth();
+  if (estaCarregando) {
+    return (
+      <div className="min-h-screen bg-brand-dark flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-2 border-brand-blue border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-400 text-sm">Validando acesso...</p>
+        </div>
+      </div>
+    );
+  }
+  if (estaAutenticado && usuario) {
+    return <Navigate to={obterRotaInicialUsuario(usuario, temAcessoRecurso)} replace />;
   }
   return <PaginaLogin />;
 }

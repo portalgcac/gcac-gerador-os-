@@ -155,12 +155,26 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
     return temAcessoRecurso('modulo_ia_whatsapp');
   }
 
-  // Verificar permissão no nível de usuário
-  const temPermissaoUser = usuario?.permissoes?.includes(link.slug) || 
-                           (link.slug === 'declaracoes' && usuario?.permissoes?.includes('clientes')) ||
-                           (link.slug === 'financeiro' && usuario?.permissoes?.includes('fin_gestao_colaboradores')) ||
-                           (link.slug === 'contabilidade' && usuario?.permissoes?.includes('modulo_contabilidade')) ||
-                           usuario?.role === 'admin';
+  // Verificar permissão no nível de usuário (suporta slugs de módulo e chaves granulares)
+  const perms: string[] = usuario?.permissoes || [];
+  const temPermissaoGranularSlug =
+    (link.slug === 'painel' && perms.some(p => p.startsWith('dash_'))) ||
+    (link.slug === 'rotina' && perms.includes('dash_atencao_diaria')) ||
+    (link.slug === 'agenda' && perms.includes('dash_lembretes')) ||
+    (link.slug === 'ordens' && perms.includes('modulo_ordens')) ||
+    (link.slug === 'orcamentos' && perms.includes('modulo_orcamentos')) ||
+    (link.slug === 'recibos' && perms.includes('modulo_recibos')) ||
+    (link.slug === 'agendamentos' && perms.includes('modulo_agendamentos')) ||
+    (link.slug === 'clientes' && (perms.includes('modulo_clientes') || perms.includes('modulo_clientes_cac'))) ||
+    (link.slug === 'declaracoes' && (perms.includes('clientes') || perms.includes('modulo_clientes') || perms.includes('modulo_declaracoes'))) ||
+    (link.slug === 'financeiro' && perms.some(p => p.startsWith('fin_'))) ||
+    (link.slug === 'contabilidade' && perms.includes('modulo_contabilidade')) ||
+    (link.slug === 'config' && perms.some(p => p.startsWith('config_')));
+
+  const temPermissaoUser =
+    perms.includes(link.slug) ||
+    temPermissaoGranularSlug ||
+    usuario?.role === 'admin';
   if (!temPermissaoUser) return false;
 
   // Verificar permissão no nível de empresa (tenant)
@@ -211,6 +225,41 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
 
   return true;
 };
+
+export function obterRotaInicialUsuario(
+  usuario: any,
+  temAcessoRecurso: (r: string) => boolean
+): string {
+  if (!usuario) return '/login';
+  if (usuario.tipoConta === 'cac_individual') return '/agenda';
+  if (usuario.tipoConta === 'psicologa' || usuario.tipoConta === 'instrutor') return '/agendamentos';
+
+  const rotasPrioritarias = [
+    '/dashboard',
+    '/rotina',
+    '/ordens',
+    '/clientes',
+    '/agendamentos',
+    '/agenda',
+    '/orcamentos',
+    '/recibos',
+    '/chat-whatsapp',
+    '/financeiro',
+    '/contabilidade',
+    '/ponto',
+    '/configuracoes'
+  ];
+
+  for (const rota of rotasPrioritarias) {
+    const link = LINKS_MENU_BASE.find(l => l.to === rota);
+    if (link && temAcessoLink(link, usuario, temAcessoRecurso)) {
+      return rota;
+    }
+  }
+
+  // Fallback seguro: Registro de Ponto é acessível para todos os colaboradores do escritório
+  return '/ponto';
+}
 
 const filtrarLinks = (usuario: any, temAcessoRecurso: (r: string) => boolean) => {
   const acessiveis = LINKS_MENU_BASE.filter(link => temAcessoLink(link, usuario, temAcessoRecurso));
@@ -682,7 +731,7 @@ export function NavegacaoInferior({ onAbrirMenu }: NavegacaoInferiorProps = {}) 
     if (novoCtx === 'portal_saas') {
       navigate('/portal-admin');
     } else {
-      navigate('/dashboard');
+      navigate(obterRotaInicialUsuario(usuario, temAcessoRecurso));
     }
   };
 

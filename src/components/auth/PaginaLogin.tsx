@@ -63,13 +63,14 @@ const SLIDES = [
 ];
 
 export function PaginaLogin() {
-  const { login } = useAuth();
+  const { erroAutenticacao, limparErroAutenticacao, estaCarregando } = useAuth();
   const online = useStatusConexao();
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [aceitouTermos, setAceitouTermos] = useState(false);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const mensagemErro = erro || erroAutenticacao;
 
   // Efeito de reprodução automática (Autoplay)
   useEffect(() => {
@@ -92,6 +93,7 @@ export function PaginaLogin() {
   const handleLogin = async () => {
     setCarregando(true);
     setErro('');
+    limparErroAutenticacao();
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -172,9 +174,9 @@ export function PaginaLogin() {
               </div>
             )}
 
-            {erro && (
-              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-center">
-                <p className="text-xs text-red-400">{erro}</p>
+            {mensagemErro && (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-center space-y-1">
+                <p className="text-xs text-red-300 font-medium leading-relaxed">{mensagemErro}</p>
               </div>
             )}
 
@@ -195,11 +197,11 @@ export function PaginaLogin() {
             {/* Botão Google */}
             <button
               id="btn-login-google"
-              onClick={() => { setErro(''); handleLogin(); }}
-              disabled={carregando || !online || !aceitouTermos}
+              onClick={() => { setErro(''); limparErroAutenticacao(); handleLogin(); }}
+              disabled={carregando || estaCarregando || !online || !aceitouTermos}
               className="w-full flex items-center justify-center gap-3 bg-white hover:bg-gray-50 text-gray-800 font-semibold py-3 px-4 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {carregando ? (
+              {(carregando || estaCarregando) ? (
                 <div className="w-5 h-5 border-2 border-gray-400 border-t-gray-800 rounded-full animate-spin" />
               ) : (
                 <svg viewBox="0 0 24 24" className="w-5 h-5" xmlns="http://www.w3.org/2000/svg">
@@ -209,7 +211,7 @@ export function PaginaLogin() {
                   <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                 </svg>
               )}
-              {carregando ? 'Entrando...' : 'Entrar com Google'}
+              {(carregando || estaCarregando) ? 'Validando acesso...' : 'Entrar com Google'}
             </button>
 
             {/* Segurança */}

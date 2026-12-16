@@ -1,15 +1,60 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { UsuarioGoogle, ContextoAtivo, TipoConta } from '../types';
 import { supabase } from '../db/supabase';
 import { registrarAcesso } from '../services/adminCacService';
 import { resetarCacheDrive } from '../services/driveSync';
 
 export const EMPRESA_PRINCIPAL_ID = '00000000-0000-0000-0000-000000000001';
+const AUTH_ERROR_STORAGE_KEY = 'gcac_auth_error';
+
+function estaEmCallbackOAuth(): boolean {
+  if (typeof window === 'undefined') return false;
+  const hash = window.location.hash || '';
+  const search = window.location.search || '';
+  return (
+    hash.includes('access_token=') ||
+    hash.includes('refresh_token=') ||
+    hash.includes('error=') ||
+    search.includes('code=') ||
+    search.includes('error=')
+  );
+}
+
+async function buscarUsuarioAutorizadoPorEmail(emailLower: string) {
+  // Busca case-insensitive e tolerante a espaços/duplicidades acidentais (sem usar .single())
+  const { data, error } = await supabase
+    .from('usuarios_autorizados')
+    .select('*')
+    .ilike('email', `%${emailLower}%`)
+    .order('ativo', { ascending: false })
+    .limit(10);
+
+  if (error) {
+    return { registro: null as any, erro: error, encontrouInativo: false };
+  }
+
+  const exatos = (data || []).filter(
+    (row: any) => typeof row.email === 'string' && row.email.trim().toLowerCase() === emailLower
+  );
+
+  if (exatos.length === 0) {
+    return { registro: null as any, erro: null, encontrouInativo: false };
+  }
+
+  const ativo = exatos.find((row: any) => row.ativo === true);
+  if (ativo) {
+    return { registro: ativo, erro: null, encontrouInativo: false };
+  }
+
+  return { registro: exatos[0], erro: null, encontrouInativo: true };
+}
 
 interface AuthContextType {
   usuario: UsuarioGoogle | null;
   estaAutenticado: boolean;
   estaCarregando: boolean;
+  erroAutenticacao: string | null;
+  limparErroAutenticacao: () => void;
   login: (tokenResponse: { access_token: string }) => Promise<void>;
   logout: () => void;
   refreshUsuario: () => Promise<void>;
@@ -25,10 +70,35 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [usuario, setUsuario] = useState<UsuarioGoogle | null>(null);
   const [estaCarregando, setEstaCarregando] = useState(true);
+  const [erroAutenticacao, setErroAutenticacaoState] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem(AUTH_ERROR_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
   const [contextoAtivo, setContextoAtivoState] = useState<ContextoAtivo>(() => {
     const salvo = localStorage.getItem('gcac_contexto_ativo') as ContextoAtivo | null;
     return salvo === 'portal_saas' ? 'portal_saas' : 'escritorio';
   });
+  const processandoTokenRef = useRef<string | null>(null);
+
+  const setErroAutenticacao = useCallback((msg: string | null) => {
+    setErroAutenticacaoState(msg);
+    try {
+      if (msg) {
+        sessionStorage.setItem(AUTH_ERROR_STORAGE_KEY, msg);
+      } else {
+        sessionStorage.removeItem(AUTH_ERROR_STORAGE_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const limparErroAutenticacao = useCallback(() => {
+    setErroAutenticacao(null);
+  }, [setErroAutenticacao]);
 
   const setContextoAtivo = useCallback((ctx: ContextoAtivo) => {
     setContextoAtivoState(ctx);
@@ -45,12 +115,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshUsuario = useCallback(async () => {
+    // Não interfere enquanto um retorno OAuth do Google ainda está sendo processado
+    if (estaEmCallbackOAuth()) return;
+
     const dados = localStorage.getItem('gcac_usuario');
     if (!dados) return;
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       if (!sessionData?.session) {
-        if (typeof navigator === 'undefined' || navigator.onLine) {
+        if ((typeof navigator === 'undefined' || navigator.onLine) && !estaEmCallbackOAuth()) {
           console.warn('[DEBUG Auth] Sessão Supabase ausente/expirada. Encerrando sessão local obsoleta.');
           logout();
         }
@@ -67,11 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
 
       console.log('[DEBUG Auth] refreshUsuario starting for:', emailLower);
-      const { data, error } = await supabase
-        .from('usuarios_autorizados')
-        .select('nome, role, permissoes, ativo, empresa_id, cpf, contato')
-        .eq('email', emailLower)
-        .single();
+      const { registro: data, erro: error, encontrouInativo } = await buscarUsuarioAutorizadoPorEmail(emailLower);
 
       if (error) {
         console.error('[DEBUG Auth] refreshUsuario error fetching user auth:', error);
@@ -83,6 +152,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (!data || !data.ativo) {
         if (!ehMasterAdmin) {
+          setErroAutenticacao(
+            encontrouInativo
+              ? `O acesso do e-mail ${emailLower} está desativado. Solicite ao administrador para reativar seu cadastro em Equipe.`
+              : `O e-mail ${emailLower} não está autorizado no sistema. Verifique com o administrador.`
+          );
           logout();
           return;
         }
@@ -326,80 +400,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Erro ao atualizar permissões em background:', err);
     }
-  }, [logout]);
+  }, [logout, setErroAutenticacao]);
 
-  useEffect(() => {
-    // 1. Carrega dados do usuário do localStorage se existirem
-    const dados = localStorage.getItem('gcac_usuario');
-    if (dados) {
+  const loginComSessaoSupabase = useCallback(async (session: any) => {
+    const tokenKey = `${session?.user?.id || ''}:${session?.access_token || ''}`;
+    if (processandoTokenRef.current === tokenKey) {
+      return;
+    }
+    processandoTokenRef.current = tokenKey;
+
+    try {
+      const emailLower = session.user.email.trim().toLowerCase();
+      const meta = session.user.user_metadata || {};
+
+      // Limpa eventual cache local de outro usuário antes de validar a nova conta
       try {
-        const u = JSON.parse(dados) as UsuarioGoogle;
-        setUsuario(u);
-        
-        // Recupera o token para o sessionStorage
-        if (u.accessToken) {
-          sessionStorage.setItem('gcac_token', u.accessToken);
+        const cachedRaw = localStorage.getItem('gcac_usuario');
+        if (cachedRaw) {
+          const cachedUser = JSON.parse(cachedRaw) as UsuarioGoogle;
+          if (cachedUser?.email?.trim().toLowerCase() !== emailLower) {
+            localStorage.removeItem('gcac_usuario');
+            sessionStorage.removeItem('gcac_token');
+          }
         }
-
-        refreshUsuario();
       } catch {
         localStorage.removeItem('gcac_usuario');
       }
-    }
-    setEstaCarregando(false);
 
-    // 2. Escuta mudanças de autenticação do Supabase
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('[DEBUG Auth] onAuthStateChange event:', event, 'session:', session);
-      if (session) {
-        const emailLower = session.user.email?.trim().toLowerCase();
-        if (!emailLower) {
-          setEstaCarregando(false);
-          return;
-        }
-
-        // Processa login/recarga se for login inicial, recarga de token, sessão inicial ou se não tiver dados salvos
-        if (
-          event === 'SIGNED_IN' || 
-          event === 'TOKEN_REFRESHED' || 
-          event === 'INITIAL_SESSION' || 
-          !localStorage.getItem('gcac_usuario')
-        ) {
-          setTimeout(() => {
-            loginComSessaoSupabase(session).catch((err: any) => {
-              console.error('[DEBUG Auth] Erro no processamento de sessão do Supabase:', err);
-            });
-          }, 0);
-        }
-      } else {
-        if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && (typeof navigator === 'undefined' || navigator.onLine))) {
-          setUsuario(null);
-          localStorage.removeItem('gcac_usuario');
-          sessionStorage.removeItem('gcac_token');
-          resetarCacheDrive();
-        }
-      }
-      setEstaCarregando(false);
-    });
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [refreshUsuario]);
-
-  const loginComSessaoSupabase = useCallback(async (session: any) => {
-    try {
-      const emailLower = session.user.email.trim().toLowerCase();
-      const meta = session.user.user_metadata;
-
-      // 1. Busca na Whitelist do Banco de Dados
+      // 1. Busca na Whitelist do Banco de Dados (case-insensitive e tolerante a duplicidades)
       console.log('[DEBUG Auth] loginComSessaoSupabase starting for:', emailLower);
-      const { data: whitelistData, error: whitelistError } = await supabase
-        .from('usuarios_autorizados')
-        .select('*')
-        .eq('email', emailLower)
-        .eq('ativo', true)
-        .single();
+      const { registro: whitelistData, erro: whitelistError, encontrouInativo } = await buscarUsuarioAutorizadoPorEmail(emailLower);
 
       if (whitelistError) {
         console.error('[DEBUG Auth] loginComSessaoSupabase whitelistError:', whitelistError);
@@ -410,10 +440,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // 2. Cadeado de segurança para Administrador Mestre (Fallback)
       const ehMasterAdmin = emailLower === 'gui.gomesassis@gmail.com';
 
-      if (!ehMasterAdmin && (whitelistError || !whitelistData)) {
-        await supabase.auth.signOut();
+      if (!ehMasterAdmin && whitelistError) {
+        setErroAutenticacao('Não foi possível validar suas permissões agora (erro de conexão com o banco). Tente entrar novamente.');
+        await supabase.auth.signOut().catch(() => {});
+        throw new Error('ERRO_VALIDACAO_ACESSO');
+      }
+
+      if (!ehMasterAdmin && (!whitelistData || !whitelistData.ativo)) {
+        setErroAutenticacao(
+          encontrouInativo
+            ? `O acesso do e-mail ${emailLower} está desativado. Peça ao administrador para reativar seu usuário em Equipe do Escritório.`
+            : `O e-mail ${emailLower} não está cadastrado na lista de usuários autorizados. Verifique se escolheu o Gmail correto ou peça ao administrador para liberar seu acesso.`
+        );
+        await supabase.auth.signOut().catch(() => {});
         throw new Error('ACESSO_REJEITADO');
       }
+
+      // Login autorizado: limpa mensagens de erro anteriores
+      setErroAutenticacao(null);
 
       const rawRole = whitelistData?.role;
       const rawEmpresaId = whitelistData?.empresa_id || (ehMasterAdmin ? '00000000-0000-0000-0000-000000000001' : null);
@@ -434,7 +478,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .from('empresas')
           .select('*')
           .eq('id', rawEmpresaId)
-          .single();
+          .maybeSingle();
         if (empError) {
           console.error('[DEBUG Auth] loginComSessaoSupabase empError:', empError);
         } else {
@@ -500,6 +544,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         whitelistData?.role === 'socio_portal' || 
         emailLower === 'hectoruk80@gmail.com';
 
+      const contextoSalvo = localStorage.getItem('gcac_contexto_ativo') as ContextoAtivo | null;
+      const contextoUsuario: ContextoAtivo = ehSocio && contextoSalvo === 'portal_saas' ? 'portal_saas' : 'escritorio';
+
       const novoUsuario: UsuarioGoogle = {
         id: meta.sub || session.user.id,
         nome: whitelistData?.nome?.trim() || meta.name || meta.full_name || '',
@@ -517,7 +564,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         dadosEmpresa,
         ehGestorPrincipal: ehMasterAdmin,
         ehSocioPortal: ehSocio,
-        contextoAtivo: ehSocio ? contextoAtivo : 'escritorio'
+        contextoAtivo: contextoUsuario
       };
 
       setUsuario(novoUsuario);
@@ -535,8 +582,110 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       console.error('Erro no loginComSessaoSupabase:', err);
       throw err;
+    } finally {
+      if (processandoTokenRef.current === tokenKey) {
+        processandoTokenRef.current = null;
+      }
     }
-  }, []);
+  }, [setErroAutenticacao]);
+
+  useEffect(() => {
+    const emCallbackOAuth = estaEmCallbackOAuth();
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // 1. Carrega dados do usuário do localStorage se existirem (exceto durante retorno OAuth)
+    if (!emCallbackOAuth) {
+      const dados = localStorage.getItem('gcac_usuario');
+      if (dados) {
+        try {
+          const u = JSON.parse(dados) as UsuarioGoogle;
+          setUsuario(u);
+
+          // Recupera o token para o sessionStorage
+          if (u.accessToken) {
+            sessionStorage.setItem('gcac_token', u.accessToken);
+          }
+
+          refreshUsuario();
+        } catch {
+          localStorage.removeItem('gcac_usuario');
+        }
+      }
+      setEstaCarregando(false);
+    } else {
+      // Se voltou do Google com erro explícito na URL, exibe ao usuário
+      const paramsHash = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+      const paramsSearch = new URLSearchParams(window.location.search || '');
+      const oauthError = paramsHash.get('error_description') || paramsSearch.get('error_description') || paramsHash.get('error') || paramsSearch.get('error');
+      if (oauthError) {
+        setErroAutenticacao(`Falha na autenticação Google: ${oauthError}`);
+        setEstaCarregando(false);
+      } else {
+        // Segurança para nunca travar na tela de carregamento caso o callback OAuth não entregue sessão
+        fallbackTimer = setTimeout(() => {
+          setEstaCarregando(false);
+        }, 10000);
+      }
+    }
+
+    // 2. Escuta mudanças de autenticação do Supabase
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      console.log('[DEBUG Auth] onAuthStateChange event:', event, 'session:', session);
+      if (session) {
+        const emailLower = session.user.email?.trim().toLowerCase();
+        if (!emailLower) {
+          setEstaCarregando(false);
+          return;
+        }
+
+        // Processa login/recarga se for login inicial, recarga de token, sessão inicial ou se não tiver dados salvos
+        if (
+          event === 'SIGNED_IN' || 
+          event === 'TOKEN_REFRESHED' || 
+          event === 'INITIAL_SESSION' || 
+          !localStorage.getItem('gcac_usuario')
+        ) {
+          if (event === 'SIGNED_IN' || !localStorage.getItem('gcac_usuario')) {
+            setEstaCarregando(true);
+          }
+          setTimeout(() => {
+            loginComSessaoSupabase(session)
+              .catch((err: any) => {
+                console.error('[DEBUG Auth] Erro no processamento de sessão do Supabase:', err);
+              })
+              .finally(() => {
+                if (fallbackTimer) {
+                  clearTimeout(fallbackTimer);
+                  fallbackTimer = null;
+                }
+                setEstaCarregando(false);
+              });
+          }, 0);
+          return;
+        }
+        setEstaCarregando(false);
+      } else {
+        // Durante o retorno OAuth (#access_token= ou ?code=), um INITIAL_SESSION nulo pode disparar
+        // antes do Supabase finalizar a troca do token — não desloga prematuramente.
+        if (event === 'INITIAL_SESSION' && estaEmCallbackOAuth()) {
+          return;
+        }
+
+        if (event === 'SIGNED_OUT' || (event === 'INITIAL_SESSION' && (typeof navigator === 'undefined' || navigator.onLine))) {
+          setUsuario(null);
+          localStorage.removeItem('gcac_usuario');
+          sessionStorage.removeItem('gcac_token');
+          resetarCacheDrive();
+        }
+        setEstaCarregando(false);
+      }
+    });
+
+    return () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      subscription.unsubscribe();
+    };
+  }, [refreshUsuario, loginComSessaoSupabase, setErroAutenticacao]);
 
   const login = useCallback(async (session: any) => {
     await loginComSessaoSupabase(session);
@@ -597,24 +746,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return recursosTenant.includes('modulo_ia_whatsapp') && (usuario.role === 'admin' || userPerms.includes('modulo_ia_whatsapp') || userPerms.includes('painel'));
     }
 
-    if (!recursosTenant.includes(recurso)) return false;
+    // Escritório principal (GCAC Despachante Bélico): se recursosLiberados ainda não estiver populado
+    // no registro da empresa, não bloqueia os colaboradores da casa (respeitando as permissões individuais).
+    const ehEscritorioPrincipalSemListaTenant =
+      usuario.empresaId === EMPRESA_PRINCIPAL_ID && recursosTenant.length === 0;
 
-    // Se o usuário tem alguma das chaves de recursos do sistema em seu array de permissões,
-    // significa que ele foi personalizado de forma granular. Portanto, validamos estritamente.
-    const chavesRecursosSistema = [
-      'dash_atencao_diaria', 'dash_alertas_vencimento', 'dash_lembretes', 'dash_resumo_os',
-      'dash_margem_operacional', 'dash_resumo_operacional', 'dash_resumo_orcamentos', 'dash_ordens_recentes',
-      'fin_fluxo_caixa', 'fin_relatorio_equipe', 'fin_gestao_colaboradores', 'fin_exportacao',
-      'modulo_contabilidade',
-      'modulo_ordens', 'modulo_orcamentos', 'modulo_recibos', 'modulo_agendamentos', 'modulo_clientes',
-      'modulo_clientes_cac', 'acervo_anexos', 'acervo_gerenciador',
-      'config_alertas_vencimento', 'config_notificacoes_push', 'config_servicos', 'config_manual'
-    ];
-    
-    const temCustomizacaoGranular = userPerms.some(p => chavesRecursosSistema.includes(p));
+    if (!ehEscritorioPrincipalSemListaTenant && !recursosTenant.includes(recurso)) return false;
 
-    if (temCustomizacaoGranular) {
-      return userPerms.includes(recurso);
+    // Customização granular por domínio/grupo:
+    // Marcar uma permissão especial (ex.: fin_gestao_colaboradores ou modulo_contabilidade) ou personalizar
+    // apenas um grupo (ex.: config_*) NÃO pode bloquear os demais módulos liberados para o colaborador.
+    const gruposGranulares: Record<string, string[]> = {
+      dash: [
+        'dash_atencao_diaria', 'dash_alertas_vencimento', 'dash_lembretes', 'dash_resumo_os',
+        'dash_margem_operacional', 'dash_resumo_operacional', 'dash_resumo_orcamentos', 'dash_ordens_recentes'
+      ],
+      fin: ['fin_fluxo_caixa', 'fin_relatorio_equipe', 'fin_exportacao'],
+      modulo: [
+        'modulo_ordens', 'modulo_orcamentos', 'modulo_recibos', 'modulo_agendamentos',
+        'modulo_clientes', 'modulo_clientes_cac'
+      ],
+      acervo: ['acervo_anexos', 'acervo_gerenciador'],
+      config: ['config_alertas_vencimento', 'config_notificacoes_push', 'config_servicos', 'config_manual']
+    };
+
+    const chavesDoGrupo = Object.values(gruposGranulares).find(lista => lista.includes(recurso));
+    if (chavesDoGrupo) {
+      const temGranularNoGrupo = userPerms.some(p => chavesDoGrupo.includes(p));
+      if (temGranularNoGrupo) {
+        return userPerms.includes(recurso);
+      }
     }
 
     // Caso contrário, usamos a regra de retrocompatibilidade baseada no papel ou nos módulos padrão
@@ -623,6 +784,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Mapeamento de retrocompatibilidade para colaboradores legados
     if (recurso.startsWith('fin_') && userPerms.includes('financeiro')) return true;
     if (recurso.startsWith('dash_') && userPerms.includes('painel')) return true;
+    if (recurso === 'dash_atencao_diaria' && userPerms.includes('rotina')) return true;
+    if (recurso === 'dash_lembretes' && userPerms.includes('agenda')) return true;
     if (recurso === 'modulo_ordens' && userPerms.includes('ordens')) return true;
     if (recurso === 'modulo_orcamentos' && userPerms.includes('orcamentos')) return true;
     if (recurso === 'modulo_recibos' && userPerms.includes('recibos')) return true;
@@ -641,6 +804,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       usuario,
       estaAutenticado: !!usuario,
       estaCarregando,
+      erroAutenticacao,
+      limparErroAutenticacao,
       login,
       logout,
       refreshUsuario,

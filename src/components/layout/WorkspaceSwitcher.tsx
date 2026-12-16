@@ -3,6 +3,7 @@ import { Building2, Shield, ChevronDown, Check, Sparkles, ArrowRightLeft, X } fr
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ContextoAtivo } from '../../types';
+import { obterRotaInicialUsuario } from './Sidebar';
 
 interface WorkspaceSwitcherProps {
   variant?: 'sidebar' | 'compact' | 'header';
@@ -10,7 +11,7 @@ interface WorkspaceSwitcherProps {
 }
 
 export function WorkspaceSwitcher({ variant = 'sidebar', onTrocar }: WorkspaceSwitcherProps) {
-  const { usuario, contextoAtivo, setContextoAtivo, ehSocioPortal, ehGestorPrincipal } = useAuth();
+  const { usuario, contextoAtivo, setContextoAtivo, ehSocioPortal, ehGestorPrincipal, temAcessoRecurso } = useAuth();
   const [aberto, setAberto] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
@@ -43,7 +44,7 @@ export function WorkspaceSwitcher({ variant = 'sidebar', onTrocar }: WorkspaceSw
     if (novoContexto === 'portal_saas') {
       navigate('/portal-admin');
     } else {
-      navigate('/dashboard');
+      navigate(obterRotaInicialUsuario(usuario, temAcessoRecurso));
     }
   };
 

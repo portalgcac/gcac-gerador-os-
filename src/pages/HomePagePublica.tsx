@@ -2,10 +2,11 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, Sparkles, Smartphone, Award, ArrowRight, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { obterRotaInicialUsuario } from '../components/layout/Sidebar';
 
 export function HomePagePublica() {
   const navigate = useNavigate();
-  const { estaAutenticado } = useAuth();
+  const { estaAutenticado, usuario, temAcessoRecurso } = useAuth();
 
   return (
     <div className="min-h-screen bg-brand-dark text-white flex flex-col relative overflow-hidden">
@@ -41,7 +42,7 @@ export function HomePagePublica() {
           <div className="flex items-center gap-4">
             {estaAutenticado ? (
               <button 
-                onClick={() => navigate('/dashboard')}
+                onClick={() => navigate(obterRotaInicialUsuario(usuario, temAcessoRecurso))}
                 className="bg-brand-blue/10 hover:bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30 px-5 py-2 rounded-xl text-xs uppercase tracking-wider font-bold transition-all shadow-md hover:shadow-glow-blue"
               >
                 Acessar Painel
