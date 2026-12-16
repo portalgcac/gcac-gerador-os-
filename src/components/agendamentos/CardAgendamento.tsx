@@ -24,12 +24,14 @@ export function CardAgendamento({ agendamento, onEdit, onView, onReagendar, onAg
     finalizarLaudo,
     marcarNaoCompareceu,
     alternarLaudoEmitido,
+    alternarAgendadoDpaBase,
     registrarPagamentoAgendamento,
     deletarAgendamento,
   } = useAgendamentos();
   const [modalFinalizarAberto, setModalFinalizarAberto] = useState(false);
   const [modoApenasPagamento, setModoApenasPagamento] = useState(false);
   const [alternandoEmitido, setAlternandoEmitido] = useState(false);
+  const [alternandoDpaBase, setAlternandoDpaBase] = useState(false);
 
   const handleToggleConfirmar = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -121,6 +123,49 @@ export function CardAgendamento({ agendamento, onEdit, onView, onReagendar, onAg
           </span>
         </div>
       </div>
+
+      {isProfissionalAutonomo && agendamento.status !== 'nao_compareceu' && (
+        <div className="flex items-center justify-between gap-2 pb-2 text-[10px]">
+          <button
+            type="button"
+            disabled={alternandoDpaBase}
+            onClick={async (e) => {
+              e.stopPropagation();
+              setAlternandoDpaBase(true);
+              try {
+                await alternarAgendadoDpaBase(agendamento.id, !agendamento.agendadoDpaBase);
+              } catch (err: any) {
+                console.error('Erro ao atualizar status DPA Base:', err);
+                alert(err?.message || 'Não foi possível atualizar o status no DPA Base.');
+              } finally {
+                setAlternandoDpaBase(false);
+              }
+            }}
+            className={`w-full px-2.5 py-1.5 rounded-lg font-black uppercase border flex items-center justify-between gap-2 transition-all disabled:opacity-60 ${
+              agendamento.agendadoDpaBase
+                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25'
+                : 'bg-amber-500/10 text-amber-300 border-amber-500/35 hover:bg-amber-500/20'
+            }`}
+            title={
+              agendamento.agendadoDpaBase
+                ? 'Candidato agendado no DPA Base (PF). Clique para desmarcar.'
+                : 'Clique para marcar que o candidato já foi agendado no DPA Base (PF).'
+            }
+          >
+            <span className="flex items-center gap-1.5 truncate">
+              {agendamento.agendadoDpaBase ? <ShieldCheck size={12} className="shrink-0" /> : <Clock size={12} className="shrink-0" />}
+              {agendamento.agendadoDpaBase ? 'Agendado no DPA Base' : 'Pendente no DPA Base'}
+            </span>
+            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+              agendamento.agendadoDpaBase
+                ? 'bg-emerald-500/20 text-emerald-200'
+                : 'bg-amber-500/20 text-amber-200'
+            }`}>
+              {alternandoDpaBase ? '...' : agendamento.agendadoDpaBase ? 'PF OK' : 'Marcar'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {isProfissionalAutonomo && agendamento.status === 'nao_compareceu' && (
         <div className="flex items-center justify-between gap-2 pb-2 text-[10px]">

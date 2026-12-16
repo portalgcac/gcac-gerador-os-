@@ -23,6 +23,7 @@ interface AgendamentosContextType {
   }) => Promise<void>;
   marcarNaoCompareceu: (id: string, motivo?: string) => Promise<void>;
   alternarLaudoEmitido: (id: string, emitido: boolean) => Promise<void>;
+  alternarAgendadoDpaBase: (id: string, agendado: boolean) => Promise<void>;
   atualizarResultadoLaudo: (id: string, resultado: ResultadoLaudoTiro) => Promise<void>;
   registrarPagamentoAgendamento: (id: string, dadosPagamento: {
     statusPagamento: StatusPagamentoAgendamento;
@@ -84,6 +85,8 @@ const mapFromDB = (row: any): Agendamento => ({
   resultadoLaudo: (row.resultado_laudo || 'pendente') as ResultadoLaudoTiro,
   laudoEmitido: Boolean(row.laudo_emitido),
   laudoEmitidoEm: row.laudo_emitido_em || undefined,
+  agendadoDpaBase: Boolean(row.agendado_dpa_base),
+  agendadoDpaBaseEm: row.agendado_dpa_base_em || undefined,
   criadoEm: row.criado_em,
 });
 
@@ -119,6 +122,13 @@ const mapToDB = (dados: any) => {
   if (dados.resultadoLaudo !== undefined) payload.resultado_laudo = dados.resultadoLaudo;
   if (dados.laudoEmitido !== undefined) payload.laudo_emitido = Boolean(dados.laudoEmitido);
   if (dados.laudoEmitidoEm !== undefined) payload.laudo_emitido_em = dados.laudoEmitidoEm || null;
+  if (dados.agendadoDpaBase !== undefined) {
+    payload.agendado_dpa_base = Boolean(dados.agendadoDpaBase);
+    if (dados.agendadoDpaBaseEm === undefined) {
+      payload.agendado_dpa_base_em = dados.agendadoDpaBase ? new Date().toISOString() : null;
+    }
+  }
+  if (dados.agendadoDpaBaseEm !== undefined) payload.agendado_dpa_base_em = dados.agendadoDpaBaseEm || null;
   return payload;
 };
 
@@ -255,6 +265,8 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       delete fallbackPayload.resultado_laudo;
       delete fallbackPayload.laudo_emitido;
       delete fallbackPayload.laudo_emitido_em;
+      delete fallbackPayload.agendado_dpa_base;
+      delete fallbackPayload.agendado_dpa_base_em;
       const retry = await supabase
         .from('agendamentos')
         .insert([fallbackPayload])
@@ -298,6 +310,8 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       delete fallbackPayload.resultado_laudo;
       delete fallbackPayload.laudo_emitido;
       delete fallbackPayload.laudo_emitido_em;
+      delete fallbackPayload.agendado_dpa_base;
+      delete fallbackPayload.agendado_dpa_base_em;
       const retry = await supabase
         .from('agendamentos')
         .update(fallbackPayload)
@@ -423,6 +437,25 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
     if (error) throw error;
     await carregarAgendamentos();
   }, [carregarAgendamentos]);
+
+  const alternarAgendadoDpaBase = useCallback(async (id: string, agendado: boolean) => {
+    const agora = agendado ? new Date().toISOString() : null;
+    const { error } = await supabase
+      .from('agendamentos')
+      .update({
+        agendado_dpa_base: agendado,
+        agendado_dpa_base_em: agora,
+      })
+      .eq('id', id);
+    if (error) throw error;
+    setAgendamentos(prev =>
+      prev.map(a =>
+        a.id === id
+          ? { ...a, agendadoDpaBase: agendado, agendadoDpaBaseEm: agora || undefined }
+          : a
+      )
+    );
+  }, []);
 
   const atualizarResultadoLaudo = useCallback(async (id: string, resultado: ResultadoLaudoTiro) => {
     const { error } = await supabase
@@ -595,6 +628,7 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
       finalizarLaudo,
       marcarNaoCompareceu,
       alternarLaudoEmitido,
+      alternarAgendadoDpaBase,
       atualizarResultadoLaudo,
       registrarPagamentoAgendamento,
       buscarAgendamentoPorCPF,

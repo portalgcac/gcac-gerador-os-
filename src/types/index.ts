@@ -524,6 +524,8 @@ export interface Agendamento {
   resultadoLaudo?: ResultadoLaudoTiro;
   laudoEmitido?: boolean;
   laudoEmitidoEm?: string;
+  agendadoDpaBase?: boolean;
+  agendadoDpaBaseEm?: string;
   criadoEm: string;
 }
 

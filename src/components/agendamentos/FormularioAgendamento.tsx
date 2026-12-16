@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, Clock, Info, CheckCircle, Settings } from 'lucide-react';
+import { Save, X, Users, Phone, MapPin, User, Crosshair, DollarSign, Calendar, Clock, Info, CheckCircle, Settings, ShieldCheck } from 'lucide-react';
 import { Agendamento, TipoAgendamento, TipoAtendimentoTiro, Cliente } from '../../types';
 import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useClientes } from '../../context/ClientesContext';
@@ -100,6 +100,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
     despachante:        agendamentoExistente?.despachante       ?? (isProfissionalAutonomo ? 'PARTICULAR — CLIENTE DIRETO' : despachantePadrao),
     dataPsicologico:    agendamentoExistente?.dataPsicologico    ?? '',
     horarioPsicologico: agendamentoExistente?.horarioPsicologico ?? '',
+    agendadoDpaBase:    Boolean(agendamentoExistente?.agendadoDpaBase),
   });
 
   // Preenchimento automático vindo do perfil do cliente ou botão Reagendar / Reteste
@@ -404,6 +405,7 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
         taxaPista: isInstrutor ? Number(form.taxaPista || 0) : undefined,
         taxaPistaRepasse: isInstrutor ? Boolean(form.taxaPistaRepasse) : undefined,
         tipoAtendimento: isInstrutor ? form.tipoAtendimento : undefined,
+        agendadoDpaBase: isProfissionalAutonomo ? Boolean(form.agendadoDpaBase) : undefined,
       };
 
       if (agendamentoExistente) {
@@ -1043,6 +1045,36 @@ export function FormularioAgendamento({ agendamentoExistente, dataInicial, onSuc
                 )}
               </div>
             </>
+          )}
+
+          {isProfissionalAutonomo && (
+            <div className="pt-2">
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                  form.agendadoDpaBase
+                    ? 'bg-emerald-500/10 border-emerald-500/40'
+                    : 'bg-brand-dark-3/70 border-brand-dark-5 hover:border-brand-blue/40'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 w-4 h-4 accent-emerald-500 shrink-0"
+                  checked={form.agendadoDpaBase}
+                  onChange={e => atualizar('agendadoDpaBase', e.target.checked)}
+                />
+                <div className="min-w-0">
+                  <span className={`text-xs font-black uppercase tracking-wider flex items-center gap-1.5 ${
+                    form.agendadoDpaBase ? 'text-emerald-300' : 'text-white'
+                  }`}>
+                    <ShieldCheck size={14} className={form.agendadoDpaBase ? 'text-emerald-400' : 'text-gray-400'} />
+                    Agendado no DPA Base (PF)
+                  </span>
+                  <p className="text-[11px] text-gray-400 mt-0.5 leading-snug">
+                    Marque quando o candidato já estiver agendado no sistema DPA Base da Polícia Federal.
+                  </p>
+                </div>
+              </label>
+            </div>
           )}
         </div>
 

@@ -24,6 +24,7 @@ export function ListaAgendamentos() {
   const stateInicial = location.state as { clientePreDefinido?: { id?: string }; voltarPara?: string } | null;
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState<'pendente' | 'realizado'>('pendente');
+  const [subFiltroDpaBase, setSubFiltroDpaBase] = useState<'todos' | 'pendente_dpa' | 'agendado_dpa'>('todos');
   const [subFiltroHistorico, setSubFiltroHistorico] = useState<'todos' | 'realizado' | 'nao_compareceu' | 'apto' | 'inapto' | 'pendente_emitir'>('todos');
   const [modalFechamentoAberto, setModalFechamentoAberto] = useState(false);
   const [filtroTipo, setFiltroTipo] = useState<TipoAgendamento | 'Todos'>('Todos');
@@ -93,6 +94,15 @@ export function ListaAgendamentos() {
           a.data <= hojeIso
       )
     : [];
+
+  const pendentesDpaBaseCount = isProfissionalAutonomo
+    ? (agendamentos || []).filter(
+        a =>
+          a.tipo === (isInstrutor ? 'Tiro' : 'Psicológico') &&
+          a.status === 'pendente' &&
+          !a.agendadoDpaBase
+      ).length
+    : 0;
 
   // Resumo de pista do dia (Instrutor)
   const dataResumoPista = dataSelecionada || hojeIso;
@@ -196,6 +206,10 @@ export function ListaAgendamentos() {
     
     if (statusFiltro === 'pendente') {
       if (a.status !== 'pendente') return false;
+      if (isProfissionalAutonomo) {
+        if (subFiltroDpaBase === 'pendente_dpa' && a.agendadoDpaBase) return false;
+        if (subFiltroDpaBase === 'agendado_dpa' && !a.agendadoDpaBase) return false;
+      }
     } else {
       if (isProfissionalAutonomo) {
         if (a.status !== 'realizado' && a.status !== 'nao_compareceu') return false;
@@ -427,6 +441,35 @@ export function ListaAgendamentos() {
             />
           </div>
           
+          {isProfissionalAutonomo && statusFiltro === 'pendente' && (
+            <div className="flex items-center gap-1 pr-2 overflow-x-auto">
+              <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />
+              {([
+                { id: 'todos', label: 'Todos' },
+                { id: 'pendente_dpa', label: pendentesDpaBaseCount > 0 ? `Pend. DPA Base (${pendentesDpaBaseCount})` : 'Pend. DPA Base' },
+                { id: 'agendado_dpa', label: 'DPA Base OK' },
+              ] as const).map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setSubFiltroDpaBase(f.id)}
+                  className={`py-2 px-3 rounded-xl text-[10px] font-black uppercase transition-all whitespace-nowrap ${
+                    subFiltroDpaBase === f.id
+                      ? f.id === 'pendente_dpa'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        : f.id === 'agendado_dpa'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                          : isInstrutor
+                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                            : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                      : 'text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {isProfissionalAutonomo && statusFiltro === 'realizado' && (
             <div className="flex items-center gap-1 pr-2 overflow-x-auto">
               <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />

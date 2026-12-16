@@ -270,10 +270,10 @@ export async function gerarPdfPautaDiaBlob(
 
     const linhasTexto = Math.max(
       nomeLinhas.length + (ehInstrutor ? 1 : 0),
-      despLinhas.length,
+      despLinhas.length + (ehInstrutor ? 1 : 0),
       ehInstrutor ? armaLinhas.length + localLinhas.length : 1
     );
-    const alturaLinha = Math.max(ehInstrutor ? 14.5 : 12, linhasTexto * 4.1 + (temContato ? 5 : 3.5));
+    const alturaLinha = Math.max(ehInstrutor ? 15 : ehPsicologa ? 13 : 12, linhasTexto * 4.1 + (temContato ? 5 : 3.5));
 
     // Quebra de página se necessário
     if (y + alturaLinha > altura - 16) {
@@ -332,11 +332,19 @@ export async function gerarPdfPautaDiaBlob(
         doc.text(localLinhas, margem + 84, y + 5 + armaLinhas.length * 3.6);
       }
 
-      // Despachante
+      // Despachante + Status DPA Base
       doc.setTextColor(CINZA);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(7.2);
       doc.text(despLinhas, margem + 128, y + 5);
+      doc.setTextColor(ag.agendadoDpaBase ? '#047857' : '#B45309');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.5);
+      doc.text(
+        ag.agendadoDpaBase ? 'DPA Base: OK' : 'DPA Base: Pendente',
+        margem + 128,
+        y + 5 + despLinhas.length * 3.6 + 0.6
+      );
 
       // Conferência de pista: [ ] Apto  [ ] Inapto  [ ] Falta  + Pgto
       const xCheck = margem + 157;
@@ -378,11 +386,21 @@ export async function gerarPdfPautaDiaBlob(
         );
       }
 
-      // CPF
+      // CPF (+ Status DPA Base para Psicóloga)
       doc.setTextColor(ESCURO);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8.5);
       doc.text(formatarCPF(ag.clienteCPF || ''), margem + 91, y + 5.5);
+      if (ehPsicologa) {
+        doc.setTextColor(ag.agendadoDpaBase ? '#047857' : '#B45309');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.8);
+        doc.text(
+          ag.agendadoDpaBase ? 'DPA Base: OK' : 'DPA Base: Pendente',
+          margem + 91,
+          y + 9.8
+        );
+      }
 
       // Despachante
       doc.setTextColor(CINZA);
