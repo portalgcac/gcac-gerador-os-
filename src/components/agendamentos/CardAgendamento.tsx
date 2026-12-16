@@ -152,9 +152,9 @@ export function CardAgendamento({ agendamento, onEdit, onView, onReagendar, onAg
                 : 'Clique para marcar que o candidato já foi agendado no DPA Base (PF).'
             }
           >
-            <span className="flex items-center gap-1.5 truncate">
+            <span className="flex items-center gap-1.5 text-left leading-tight">
               {agendamento.agendadoDpaBase ? <ShieldCheck size={12} className="shrink-0" /> : <Clock size={12} className="shrink-0" />}
-              {agendamento.agendadoDpaBase ? 'Agendado no DPA Base' : 'Pendente no DPA Base'}
+              {agendamento.agendadoDpaBase ? 'Agendado no DPA Base' : 'Agendamento pendente no DPA Base'}
             </span>
             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
               agendamento.agendadoDpaBase

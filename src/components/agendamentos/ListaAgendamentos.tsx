@@ -446,8 +446,8 @@ export function ListaAgendamentos() {
               <div className="w-[1px] h-6 bg-brand-dark-5 mx-2 shrink-0" />
               {([
                 { id: 'todos', label: 'Todos' },
-                { id: 'pendente_dpa', label: pendentesDpaBaseCount > 0 ? `Pend. DPA Base (${pendentesDpaBaseCount})` : 'Pend. DPA Base' },
-                { id: 'agendado_dpa', label: 'DPA Base OK' },
+                { id: 'pendente_dpa', label: pendentesDpaBaseCount > 0 ? `Agendamento pendente DPA Base (${pendentesDpaBaseCount})` : 'Agendamento pendente DPA Base' },
+                { id: 'agendado_dpa', label: 'Agendado no DPA Base' },
               ] as const).map(f => (
                 <button
                   key={f.id}

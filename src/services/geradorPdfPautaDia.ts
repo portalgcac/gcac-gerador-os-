@@ -339,9 +339,9 @@ export async function gerarPdfPautaDiaBlob(
       doc.text(despLinhas, margem + 128, y + 5);
       doc.setTextColor(ag.agendadoDpaBase ? '#047857' : '#B45309');
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(6.5);
+      doc.setFontSize(6.0);
       doc.text(
-        ag.agendadoDpaBase ? 'DPA Base: OK' : 'DPA Base: Pendente',
+        ag.agendadoDpaBase ? 'Agendado no DPA Base' : 'Agend. pendente DPA Base',
         margem + 128,
         y + 5 + despLinhas.length * 3.6 + 0.6
       );
@@ -394,9 +394,9 @@ export async function gerarPdfPautaDiaBlob(
       if (ehPsicologa) {
         doc.setTextColor(ag.agendadoDpaBase ? '#047857' : '#B45309');
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.8);
+        doc.setFontSize(6.2);
         doc.text(
-          ag.agendadoDpaBase ? 'DPA Base: OK' : 'DPA Base: Pendente',
+          ag.agendadoDpaBase ? 'Agendado no DPA Base' : 'Agend. pendente DPA Base',
           margem + 91,
           y + 9.8
         );

@@ -1326,7 +1326,7 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                                     ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
                                     : 'bg-amber-500/15 text-amber-300 border border-amber-500/35'
                                 }`}>
-                                  {a.agendadoDpaBase ? 'DPA Base OK' : 'Pend. DPA Base'}
+                                  {a.agendadoDpaBase ? 'Agendado no DPA Base' : 'Agendamento pendente no DPA Base'}
                                 </span>
                               )}
                               {a.status === 'realizado' && (
