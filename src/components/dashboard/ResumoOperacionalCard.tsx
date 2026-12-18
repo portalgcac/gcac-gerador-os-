@@ -13,6 +13,7 @@ import {
   FileText,
   RefreshCw,
   Send,
+  Shield,
   TrendingUp,
   FileCheck,
 } from 'lucide-react';
@@ -32,6 +33,10 @@ import { useAgendamentos } from '../../context/AgendamentosContext';
 import { useAuth } from '../../context/AuthContext';
 import { useIA } from '../../context/IAContext';
 import { enviarMensagemEvolution } from '../../services/evolutionService';
+import {
+  baixarDocumentoOficialPortalGcac,
+  EMPRESA_GCAC_ID,
+} from '../../services/geradorPdfOficialPortalGcac';
 import {
   formatarMoeda,
   formatarNumeroOS,
@@ -56,14 +61,17 @@ export function ResumoOperacionalCard() {
   const { ordens } = useOrdens();
   const { orcamentos } = useOrcamentos();
   const { agendamentos } = useAgendamentos();
-  const { usuario } = useAuth();
+  const { usuario, ehGestorPrincipal } = useAuth();
   const { configuracao } = useIA();
 
   const [periodo, setPeriodo] = useState<PeriodoResumo>('hoje');
   const [mostrarDetalhesGargalos, setMostrarDetalhesGargalos] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [enviandoWhats, setEnviandoWhats] = useState(false);
+  const [gerandoDocOficial, setGerandoDocOficial] = useState(false);
   const [feedbackWhats, setFeedbackWhats] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const ehEscritorioCriador = Boolean(ehGestorPrincipal && usuario?.empresaId === EMPRESA_GCAC_ID);
 
   const ehAdmin = usuario?.role === 'admin';
   const podeVerFaturamento = ehAdmin || Boolean(usuario?.permissoes?.includes('fat_geral'));
@@ -365,6 +373,27 @@ export function ResumoOperacionalCard() {
     }
   };
 
+  const handleGerarDocOficialPf = async () => {
+    setGerandoDocOficial(true);
+    setFeedbackWhats(null);
+    try {
+      const resumo = await baixarDocumentoOficialPortalGcac();
+      const e = resumo.escritorio;
+      setFeedbackWhats({
+        ok: true,
+        msg: `Documento Oficial PF gerado! ${e.totalOsRegistradas} O.S. (${e.totalOsAbertas} abertas, ${e.osPendentesProtocolar} p/ protocolar, ${e.osEmAndamentoAguardandoPf} ag. PF, ${e.osConcluidas} concluídas) • ${e.totalClientesCadastrados} clientes • ${e.totalArmasCadastradas} armas • ${e.totalGuiasTrafego} GTs • ${e.totalAutorizacoesManejo} manejos.`,
+      });
+    } catch (err: any) {
+      console.error('Erro ao gerar Documento Oficial PF:', err);
+      setFeedbackWhats({
+        ok: false,
+        msg: err?.message || 'Falha ao gerar o Documento Oficial em PDF.',
+      });
+    } finally {
+      setGerandoDocOficial(false);
+    }
+  };
+
   const totalAlertasGargalo =
     dados.osPagasSemProtocolo +
     dados.osParadasMais7Dias.length +
@@ -626,6 +655,23 @@ export function ResumoOperacionalCard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {ehEscritorioCriador && (
+            <button
+              type="button"
+              disabled={gerandoDocOficial}
+              onClick={handleGerarDocOficialPf}
+              className="btn-ghost py-1.5 px-3 text-xs border border-sky-500/40 bg-sky-500/10 text-sky-300 hover:bg-sky-500/20 hover:text-white flex items-center gap-1.5 font-bold"
+              title="Emitir Declaração Técnica e Relatório Estatístico Oficial do Portal G CAC SaaS (Anexo Efetiva Necessidade — SINARM/PF)"
+            >
+              {gerandoDocOficial ? (
+                <RefreshCw size={13} className="animate-spin text-sky-300" />
+              ) : (
+                <Shield size={13} className="text-sky-300" />
+              )}
+              <span>{gerandoDocOficial ? 'Gerando Doc. Oficial...' : 'Doc. Oficial PF (PDF)'}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleCopiarResumo}

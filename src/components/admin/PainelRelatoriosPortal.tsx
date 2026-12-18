@@ -37,6 +37,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { formatarMoeda, formatarData, formatarCPF, formatarCNPJ } from '../../utils/formatters';
 import { baixarRelatorioExecutivoPdf, RelatorioExecutivoDados } from '../../services/geradorPdfRelatorioExecutivo';
+import { baixarDocumentoOficialPortalGcac } from '../../services/geradorPdfOficialPortalGcac';
 
 export function PainelRelatoriosPortal() {
   const { usuario, ehGestorPrincipal } = useAuth();
@@ -45,6 +46,7 @@ export function PainelRelatoriosPortal() {
   // Estados de Carregamento
   const [carregando, setCarregando] = useState(true);
   const [gerandoPdf, setGerandoPdf] = useState(false);
+  const [gerandoDocOficialPf, setGerandoDocOficialPf] = useState(false);
   const [exportandoCsv, setExportandoCsv] = useState(false);
 
   // Aba ativa interna de relatórios
@@ -549,6 +551,24 @@ export function PainelRelatoriosPortal() {
     }
   };
 
+  // 1B. Emitir Documento Oficial Portal G CAC SaaS (Anexo Efetiva Necessidade — SINARM/PF)
+  const handleBaixarDocumentoOficialPf = async () => {
+    setGerandoDocOficialPf(true);
+    try {
+      const resumo = await baixarDocumentoOficialPortalGcac();
+      const e = resumo.escritorio;
+      mostrar(
+        'sucesso',
+        `Documento Oficial PF gerado! ${e.totalOsRegistradas} O.S. (${e.totalOsAbertas} abertas, ${e.osConcluidas} concluídas) • ${e.totalClientesCadastrados} clientes • ${e.totalArmasCadastradas} armas.`
+      );
+    } catch (err: any) {
+      console.error('Erro ao gerar Documento Oficial PF:', err);
+      mostrar('erro', 'Falha ao gerar o Documento Oficial do Portal G CAC em PDF.');
+    } finally {
+      setGerandoDocOficialPf(false);
+    }
+  };
+
   // 2. Exportar Base em CSV / Planilha Excel
   const handleExportarCsv = () => {
     setExportandoCsv(true);
@@ -653,6 +673,28 @@ export function PainelRelatoriosPortal() {
             <FileSpreadsheet size={15} />
             <span>Exportar Excel (CSV)</span>
           </button>
+
+          {ehGestorPrincipal && (
+            <button
+              type="button"
+              onClick={handleBaixarDocumentoOficialPf}
+              disabled={gerandoDocOficialPf}
+              className="flex items-center gap-2 px-3.5 py-2 bg-sky-600/20 hover:bg-sky-600/30 border border-sky-400/40 text-sky-200 hover:text-white rounded-xl text-xs font-black uppercase tracking-wider transition-all shadow-sm"
+              title="Gerar Declaração Técnica e Relatório Estatístico Oficial Anonimizado (Anexo Efetiva Necessidade — SINARM/PF)"
+            >
+              {gerandoDocOficialPf ? (
+                <>
+                  <RefreshCw size={15} className="animate-spin text-sky-300" />
+                  <span>Gerando Doc. Oficial...</span>
+                </>
+              ) : (
+                <>
+                  <Shield size={15} className="text-sky-300" />
+                  <span>Doc. Oficial PF (PDF)</span>
+                </>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
