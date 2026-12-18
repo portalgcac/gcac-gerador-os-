@@ -23,7 +23,8 @@ import {
   ChevronDown,
   Filter,
   Eye,
-  EyeOff
+  EyeOff,
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useOrdens } from '../../context/OrdensContext';
@@ -31,6 +32,10 @@ import { useClientes } from '../../context/ClientesContext';
 import { useFinanceiro, CATEGORIAS_DESPESA } from '../../context/FinanceiroContext';
 import { useServicos } from '../../context/ServicosContext';
 import { buscarAlertasGlobais, buscarAlertasCacsVinculados } from '../../services/vencimentosService';
+import {
+  baixarDocumentoOficialPortalGcac,
+  EMPRESA_GCAC_ID,
+} from '../../services/geradorPdfOficialPortalGcac';
 import { formatarMoeda, formatarData, formatarCPF, formatarTelefone, padronizarNomeServico, normalizarChaveServico, stemChaveServico } from '../../utils/formatters';
 import { 
   format, 
@@ -80,11 +85,36 @@ function safeIsWithinInterval(date: Date, start: Date | null, end: Date | null):
 }
 
 export function Relatorios() {
-  const { usuario } = useAuth();
+  const { usuario, ehGestorPrincipal } = useAuth();
   const { ordens } = useOrdens();
   const { clientes } = useClientes();
   const { despesas } = useFinanceiro();
   const { servicos: servicosCatalog } = useServicos();
+
+  const [gerandoDocOficialPf, setGerandoDocOficialPf] = useState(false);
+  const [avisoDocOficialPf, setAvisoDocOficialPf] = useState<{ ok: boolean; msg: string } | null>(null);
+  const ehEscritorioCriador = Boolean(ehGestorPrincipal && usuario?.empresaId === EMPRESA_GCAC_ID);
+
+  const handleGerarDocOficialPf = async () => {
+    setGerandoDocOficialPf(true);
+    setAvisoDocOficialPf(null);
+    try {
+      const resumo = await baixarDocumentoOficialPortalGcac();
+      const e = resumo.escritorio;
+      setAvisoDocOficialPf({
+        ok: true,
+        msg: `Documento Oficial PF gerado com sucesso! ${e.totalOsRegistradas} O.S. (${e.totalOsAbertas} abertas, ${e.osPendentesProtocolar} p/ protocolar, ${e.osEmAndamentoAguardandoPf} ag. PF, ${e.osConcluidas} concluídas) • ${e.totalClientesCadastrados} clientes • ${e.totalArmasCadastradas} armas • ${e.totalGuiasTrafego} GTs • ${e.totalAutorizacoesManejo} manejos.`,
+      });
+    } catch (err: any) {
+      console.error('Erro ao gerar Documento Oficial PF:', err);
+      setAvisoDocOficialPf({
+        ok: false,
+        msg: err?.message || 'Falha ao gerar o Documento Oficial do Portal G CAC em PDF.',
+      });
+    } finally {
+      setGerandoDocOficialPf(false);
+    }
+  };
 
   // Abas e Filtro de Período Geral
   const [activeTab, setActiveTab] = useState<TabType>('ordens');
@@ -1228,7 +1258,23 @@ export function Relatorios() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-end sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-end sm:self-auto">
+          {ehEscritorioCriador && (
+            <button
+              type="button"
+              disabled={gerandoDocOficialPf}
+              onClick={handleGerarDocOficialPf}
+              className="btn-ghost btn-sm text-xs flex items-center gap-1.5 font-bold bg-sky-500/15 border border-sky-400/40 text-sky-200 hover:bg-sky-500/25 hover:text-white"
+              title="Emitir Declaração Técnica e Relatório Estatístico Oficial do Portal G CAC SaaS (Anexo Efetiva Necessidade — SINARM/PF)"
+            >
+              {gerandoDocOficialPf ? (
+                <RefreshCw size={14} className="animate-spin text-sky-300" />
+              ) : (
+                <Shield size={14} className="text-sky-300" />
+              )}
+              <span>{gerandoDocOficialPf ? 'Gerando Doc. Oficial...' : 'Doc. Oficial PF (PDF)'}</span>
+            </button>
+          )}
           <button
             onClick={() => setMostrarFiltros(!mostrarFiltros)}
             className={`btn-ghost btn-sm text-xs flex items-center gap-1.5 ${
@@ -1257,6 +1303,25 @@ export function Relatorios() {
           </button>
         </div>
       </div>
+
+      {avisoDocOficialPf && (
+        <div
+          className={`p-3 rounded-xl border text-xs flex items-center justify-between gap-3 print:hidden ${
+            avisoDocOficialPf.ok
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              : 'bg-red-500/10 border-red-500/30 text-red-300'
+          }`}
+        >
+          <span>{avisoDocOficialPf.msg}</span>
+          <button
+            type="button"
+            onClick={() => setAvisoDocOficialPf(null)}
+            className="text-xs font-bold opacity-70 hover:opacity-100 shrink-0"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {/* FILTRO DE DATA GERAL */}
       <div className="card bg-brand-dark-2/50 border-brand-dark-5 p-4 sm:p-5 flex flex-col gap-4 print:hidden">
