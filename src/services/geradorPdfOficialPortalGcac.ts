@@ -60,17 +60,6 @@ export interface DadosEstatisticosOficiaisPortal {
     totalOrcamentos: number;
     totalRecibos: number;
   };
-
-  plataformaSaas: {
-    totalEmpresasB2B: number;
-    totalContasCacIndividuais: number;
-    totalUsuariosAutorizados: number;
-    totalClientesGlobal: number;
-    totalArmasGlobal: number;
-    totalGtsGlobal: number;
-    totalManejosGlobal: number;
-    totalOsGlobal: number;
-  };
 }
 
 // ── HELPERS DE CONSULTA PAGINADA & UTILITÁRIOS ───────────────────────────────
@@ -239,13 +228,6 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
     manejosDb,
     orcamentosCountOffice,
     recibosCountOffice,
-    empresasDb,
-    totalUsuariosGlobal,
-    totalClientesGlobal,
-    totalArmasGlobal,
-    totalGtsGlobal,
-    totalManejosGlobal,
-    totalOsGlobal,
   ] = await Promise.all([
     buscarTodosPaginado<any>(
       'ordens',
@@ -271,15 +253,6 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
     ),
     contarTabela('orcamentos', (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)),
     contarTabela('recibos', (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)),
-
-    // Métricas agregadas globais da Plataforma Portal G CAC SaaS
-    buscarTodosPaginado<any>('empresas', 'id, tipo_conta, plano_status'),
-    contarTabela('usuarios_autorizados'),
-    contarTabela('clientes'),
-    contarTabela('armas'),
-    contarTabela('guias_trafego'),
-    contarTabela('autorizacoes_manejo'),
-    contarTabela('ordens'),
   ]);
 
   // ── Processamento de O.S. e Serviços ──────────────────────────────────────
@@ -409,14 +382,6 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
   // ── Manejos ───────────────────────────────────────────────────────────────
   const manejoAtivos = manejosDb.filter((m) => m.status !== 'Inerte').length;
 
-  // ── Escala Global SaaS ────────────────────────────────────────────────────
-  const totalEmpresasB2B = empresasDb.filter(
-    (e) => !e.tipo_conta || e.tipo_conta === 'empresa'
-  ).length;
-  const totalContasCacIndividuais = empresasDb.filter(
-    (e) => e.tipo_conta === 'cac_individual'
-  ).length;
-
   const totalClientesOffice = Math.max(clientesDb.length, clientesCountOffice);
 
   const baseDados = {
@@ -455,16 +420,6 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
       manejoAtivos,
       totalOrcamentos: orcamentosCountOffice,
       totalRecibos: recibosCountOffice,
-    },
-    plataformaSaas: {
-      totalEmpresasB2B: Math.max(1, totalEmpresasB2B),
-      totalContasCacIndividuais,
-      totalUsuariosAutorizados: totalUsuariosGlobal,
-      totalClientesGlobal: Math.max(totalClientesOffice, totalClientesGlobal),
-      totalArmasGlobal: Math.max(armasDb.length, totalArmasGlobal),
-      totalGtsGlobal: Math.max(gtsCountOffice, totalGtsGlobal),
-      totalManejosGlobal: Math.max(manejosDb.length, totalManejosGlobal),
-      totalOsGlobal: Math.max(totalOsRegistradas, totalOsGlobal),
     },
   };
 
@@ -1047,7 +1002,7 @@ export async function gerarPdfOficialPortalGcac(
   doc.addPage();
   desenharCabecalhoInstitucional(
     3,
-    'Custódia de Acervos Bélicos (Anonimizada), Escala do Ecossistema SaaS, LGPD e Autenticação'
+    'Custódia de Acervos Bélicos (Anonimizada), Arquitetura de Segurança, LGPD e Autenticação'
   );
 
   y = 28;
@@ -1111,41 +1066,40 @@ export async function gerarPdfOficialPortalGcac(
 
   y = Math.max(yFimClientes, yFimArmas) + 7;
 
-  // SEÇÃO 8: DIMENSÃO GLOBAL DA PLATAFORMA PORTAL G CAC (SAAS)
-  y = desenharTituloSecao(y, '8', 'Dimensão Global da Plataforma Portal G CAC (Ecossistema SaaS Multi-Tenant)');
+  // SEÇÃO 8: ARQUITETURA TECNOLÓGICA E CRITICIDADE DOS DADOS (PORTAL G CAC SAAS)
+  y = desenharTituloSecao(y, '8', 'Arquitetura Tecnológica e Criticidade dos Dados Custodiados (Portal G CAC SaaS)');
 
-  const s = dados.plataformaSaas;
-  y = desenharTabelaSimples(
-    margem,
-    y,
-    larguraUtil,
-    ['Indicador Consolidado da Infraestrutura Portal G CAC (www.portalgcac.com.br)', 'Volume Global'],
-    [
-      {
-        col1: 'Empresas / Escritórios de Despachante Bélico & Clubes (inclui G CAC Despachante Bélico como criador/usuário)',
-        col2: formatarNumeroInt(s.totalEmpresasB2B),
-      },
-      {
-        col1: 'Contas Individuais de Atiradores, Caçadores e Colecionadores (Módulo CAC Individual)',
-        col2: formatarNumeroInt(s.totalContasCacIndividuais),
-      },
-      {
-        col1: 'Total de Usuários Autorizados com acesso autenticado à plataforma SaaS',
-        col2: formatarNumeroInt(s.totalUsuariosAutorizados),
-      },
-      {
-        col1: 'Base Consolidada sob Infraestrutura Portal G CAC (Clientes • Armas • GTs • Manejos • O.S.)',
-        col2: `${formatarNumeroInt(s.totalClientesGlobal)} cli. | ${formatarNumeroInt(s.totalArmasGlobal)} armas | ${formatarNumeroInt(s.totalOsGlobal)} O.S.`,
-        destaque: true,
-      },
-    ],
-    5.8
-  );
+  const specsSaaS: Array<[string, string]> = [
+    ['Plataforma & Domínio Oficial:', 'Portal G CAC (SaaS Web / PWA) — www.portalgcac.com.br • Arquitetura multi-tenant em nuvem'],
+    ['Segurança Lógica & Banco:', 'PostgreSQL gerenciado com Row Level Security (RLS), autenticação individual e criptografia HTTPS/TLS'],
+    ['Natureza dos Dados Custodiados:', 'Endereços residenciais de CACs, CR/IBAMA, acervos bélicos (armas/CRAFs), GTs, Manejos e O.S.'],
+    ['Conformidade Legal (LGPD):', 'Relatório estritamente agregado e anonimizado (arts. 5º e 12, Lei nº 13.709/2018 — zero PII ou nº de série)'],
+  ];
+
+  doc.setDrawColor(...CORES.border);
+  doc.setLineWidth(0.22);
+  specsSaaS.forEach(([chave, valor], idx) => {
+    const hRow = 6.2;
+    doc.setFillColor(...(idx % 2 === 0 ? CORES.white : CORES.bgLight));
+    doc.rect(margem, y, larguraUtil, hRow, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...CORES.navy);
+    doc.text(chave, margem + 2.5, y + 4.2);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...CORES.slateDark);
+    const valLinha = doc.splitTextToSize(valor, larguraUtil - 50)[0] || valor;
+    doc.text(valLinha, margem + 48, y + 4.2);
+    y += hRow;
+  });
 
   y += 7;
 
-  // SEÇÃO 9: SEGURANÇA CIBERNÉTICA, CONFORMIDADE LGPD & AUTENTICAÇÃO
-  y = desenharTituloSecao(y, '9', 'Governança, Conformidade LGPD e Declaração de Veracidade');
+  // SEÇÃO 9: DECLARAÇÃO DE VERACIDADE, LIMITE DA PROTEÇÃO LÓGICA E AUTENTICAÇÃO
+  y = desenharTituloSecao(y, '9', 'Declaração de Veracidade, Limite da Proteção Lógica e Autenticação');
 
   const notaSeguranca =
     'A plataforma Portal G CAC opera em nuvem sobre PostgreSQL gerenciado com políticas estritas de isolamento multi-tenant (Row Level Security — RLS), autenticação individualizada e criptografia de tráfego (HTTPS/TLS), em conformidade com a Lei nº 13.709/2018 (LGPD). Nenhuma informação pessoal identificável de clientes ou numeração de série de armamentos consta deste documento. Ressalta-se, sob o aspecto de segurança pessoal que fundamenta a Declaração de Efetiva Necessidade, que embora as barreiras lógicas protejam contra invasões remotas, a titularidade administrativa do banco de dados somada ao atendimento presencial contínuo em sala adjacente a cofres bélicos mantém o responsável técnico exposto a risco concreto de coação física direta no local de trabalho.';
