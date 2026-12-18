@@ -57,16 +57,12 @@ export interface DadosEstatisticosOficiaisPortal {
     manejoAtivos: number;
 
     // Demais Movimentações Operacionais
-    totalAgendamentosLaudos: number;
-    agendamentosPsicologico: number;
-    agendamentosTiro: number;
     totalOrcamentos: number;
     totalRecibos: number;
   };
 
   plataformaSaas: {
     totalEmpresasB2B: number;
-    totalProfissionaisCredenciados: number;
     totalContasCacIndividuais: number;
     totalUsuariosAutorizados: number;
     totalClientesGlobal: number;
@@ -86,12 +82,13 @@ async function buscarTodosPaginado<T = any>(
 ): Promise<T[]> {
   const tamanhoPagina = 1000;
   let inicio = 0;
+  let colunasAtuais = colunas;
   const acumulado: T[] = [];
 
   while (true) {
     let query = supabase
       .from(tabela)
-      .select(colunas)
+      .select(colunasAtuais)
       .range(inicio, inicio + tamanhoPagina - 1);
 
     if (filtro) {
@@ -100,6 +97,11 @@ async function buscarTodosPaginado<T = any>(
 
     const { data, error } = await query;
     if (error) {
+      if (inicio === 0 && colunasAtuais !== '*') {
+        console.warn(`[DocOficial] Fallback para '*' ao consultar ${tabela}:`, error.message);
+        colunasAtuais = '*';
+        continue;
+      }
       console.warn(`[DocOficial] Aviso ao consultar ${tabela}:`, error.message);
       break;
     }
@@ -231,10 +233,10 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
   const [
     ordensDb,
     clientesDb,
+    clientesCountOffice,
     armasDb,
     gtsCountOffice,
     manejosDb,
-    agendamentosDb,
     orcamentosCountOffice,
     recibosCountOffice,
     empresasDb,
@@ -252,9 +254,10 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
     ),
     buscarTodosPaginado<any>(
       'clientes',
-      'id, numero_cr, numero_cr_ibama, filiado_pro_tiro, clube_filiado, endereco, logradouro, cidade',
+      '*',
       (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)
     ),
+    contarTabela('clientes', (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)),
     buscarTodosPaginado<any>(
       'armas',
       'id, tipo, acervo, vencimento_craf, craf_url',
@@ -264,11 +267,6 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
     buscarTodosPaginado<any>(
       'autorizacoes_manejo',
       'id, status',
-      (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)
-    ),
-    buscarTodosPaginado<any>(
-      'agendamentos',
-      'id, tipo, status',
       (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)
     ),
     contarTabela('orcamentos', (q) => q.eq('empresa_id', EMPRESA_GCAC_ID)),
@@ -408,21 +406,18 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
     .sort((a, b) => b.quantidade - a.quantidade)
     .slice(0, 6);
 
-  // ── Manejos & Agendamentos ────────────────────────────────────────────────
+  // ── Manejos ───────────────────────────────────────────────────────────────
   const manejoAtivos = manejosDb.filter((m) => m.status !== 'Inerte').length;
-  const agendamentosPsicologico = agendamentosDb.filter((a) => a.tipo === 'Psicológico').length;
-  const agendamentosTiro = agendamentosDb.filter((a) => a.tipo === 'Tiro').length;
 
   // ── Escala Global SaaS ────────────────────────────────────────────────────
   const totalEmpresasB2B = empresasDb.filter(
     (e) => !e.tipo_conta || e.tipo_conta === 'empresa'
   ).length;
-  const totalProfissionaisCredenciados = empresasDb.filter(
-    (e) => e.tipo_conta === 'psicologa' || e.tipo_conta === 'instrutor'
-  ).length;
   const totalContasCacIndividuais = empresasDb.filter(
     (e) => e.tipo_conta === 'cac_individual'
   ).length;
+
+  const totalClientesOffice = Math.max(clientesDb.length, clientesCountOffice);
 
   const baseDados = {
     dataEmissaoISO: agora.toISOString(),
@@ -445,7 +440,7 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
       servicosPorStatus,
       topServicos,
       canaisAtendimento,
-      totalClientesCadastrados: clientesDb.length,
+      totalClientesCadastrados: totalClientesOffice,
       clientesComCr,
       clientesComCrIbama,
       clientesComEnderecoRegistrado,
@@ -458,18 +453,14 @@ export async function coletarEstatisticasOficiaisPortal(): Promise<DadosEstatist
       totalGuiasTrafego: gtsCountOffice,
       totalAutorizacoesManejo: manejosDb.length,
       manejoAtivos,
-      totalAgendamentosLaudos: agendamentosDb.length,
-      agendamentosPsicologico,
-      agendamentosTiro,
       totalOrcamentos: orcamentosCountOffice,
       totalRecibos: recibosCountOffice,
     },
     plataformaSaas: {
       totalEmpresasB2B: Math.max(1, totalEmpresasB2B),
-      totalProfissionaisCredenciados,
       totalContasCacIndividuais,
       totalUsuariosAutorizados: totalUsuariosGlobal,
-      totalClientesGlobal: Math.max(clientesDb.length, totalClientesGlobal),
+      totalClientesGlobal: Math.max(totalClientesOffice, totalClientesGlobal),
       totalArmasGlobal: Math.max(armasDb.length, totalArmasGlobal),
       totalGtsGlobal: Math.max(gtsCountOffice, totalGtsGlobal),
       totalManejosGlobal: Math.max(manejosDb.length, totalManejosGlobal),
@@ -771,7 +762,7 @@ export async function gerarPdfOficialPortalGcac(
     'Para fins de instrução de processo administrativo de aquisição e registro de arma de fogo na modalidade POSSE para estabelecimento comercial (art. 5º da Lei nº 10.826/2003 e Decreto nº 11.615/2023), DECLARA-SE formalmente, sob as penas da lei, que o escritório G CAC DESPACHANTE BÉLICO (CNPJ MEI nº 63.820.168/0001-63), sob titularidade e responsabilidade técnica de GUILHERME GOMES LOPES ASSIS, é o CRIADOR, DESENVOLVEDOR, PROPRIETÁRIO E USUÁRIO OPERACIONAL ATIVO da plataforma tecnológica em nuvem denominada PORTAL G CAC (modelo SaaS — Software as a Service), acessível pelo domínio oficial www.portalgcac.com.br.';
 
   const p2 =
-    'Concebida originalmente para suprir as rotinas críticas do próprio escritório e estruturada em arquitetura multi-tenant para atender também outros despachantes bélicos, clubes de tiro, profissionais credenciados pela Polícia Federal (psicólogos e instrutores de armamento e tiro) e atiradores/caçadores/colecionadores (CACs), a plataforma centraliza em banco de dados estruturado o controle integral de Ordens de Serviço (O.S.), processos perante o SINARM/PF, SisGCorp e IBAMA, cadastros de clientes com endereços residenciais, mapeamento de acervos bélicos (armas, tipos, calibres e CRAFs), Guias de Tráfego (GTs), Autorizações de Manejo de Fauna e agendamentos de laudos.';
+    'Concebida originalmente para suprir as rotinas críticas do próprio escritório e estruturada em arquitetura multi-tenant para atender também outros despachantes bélicos, clubes de tiro e atiradores, caçadores e colecionadores (CACs), a plataforma centraliza em banco de dados estruturado o controle integral de Ordens de Serviço (O.S.), processos documentais perante o SINARM/PF, SisGCorp e IBAMA, cadastros de clientes com endereços residenciais, mapeamento de acervos bélicos (armas, tipos, calibres e CRAFs), Guias de Tráfego (GTs) e Autorizações de Manejo de Fauna.';
 
   const p3 =
     'Todos os indicadores numéricos consignados nas seções seguintes foram extraídos diretamente do banco de dados de produção do Portal G CAC no ato da emissão deste documento, sendo apresentados em formato estritamente agregado e anonimizado (sem exibição de nomes, CPFs, endereços ou numerações de série de armas de terceiros), em pleno cumprimento à Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).';
@@ -990,8 +981,8 @@ export async function gerarPdfOficialPortalGcac(
 
   y += 7;
 
-  // SEÇÃO 6: TOP SERVIÇOS BÉLICOS & CANAIS DE ATENDIMENTO / LAUDOS (LADO A LADO)
-  y = desenharTituloSecao(y, '6', 'Natureza dos Serviços Bélicos Demandados, Canais de Atendimento e Laudos');
+  // SEÇÃO 6: TOP SERVIÇOS BÉLICOS & CANAIS DE ATENDIMENTO / FLUXO DOCUMENTAL (LADO A LADO)
+  y = desenharTituloSecao(y, '6', 'Natureza dos Serviços Bélicos Demandados, Canais de Atendimento e Fluxo Documental');
 
   const colGap = 5;
   const colEsqW = 104;
@@ -1033,20 +1024,17 @@ export async function gerarPdfOficialPortalGcac(
     5.8
   );
 
-  // Mini-tabela de Agendamentos de Laudos logo abaixo de Canais
+  // Mini-tabela de Movimentação Documental logo abaixo de Canais
   desenharTabelaSimples(
     margem + colEsqW + colGap,
     yFimCanais + 4,
     colDirW,
-    ['Agendamentos de Laudos PF', 'Qtd.'],
+    ['Movimentação Documental & Ritmo', 'Qtd.'],
     [
-      { col1: 'Laudos de Aptidão Psicológica', col2: formatarNumeroInt(e.agendamentosPsicologico) },
-      { col1: 'Laudos de Capacidade Técnica (Tiro)', col2: formatarNumeroInt(e.agendamentosTiro) },
-      {
-        col1: 'TOTAL DE LAUDOS GERENCIADOS',
-        col2: formatarNumeroInt(e.totalAgendamentosLaudos),
-        destaque: true,
-      },
+      { col1: 'Novas O.S. (últimos 30 dias)', col2: formatarNumeroInt(e.osUltimos30Dias) },
+      { col1: 'Novas O.S. (últimos 90 dias)', col2: formatarNumeroInt(e.osUltimos90Dias) },
+      { col1: 'Orçamentos Emitidos', col2: formatarNumeroInt(e.totalOrcamentos) },
+      { col1: 'Recibos Emitidos', col2: formatarNumeroInt(e.totalRecibos) },
     ],
     5.6
   );
@@ -1136,10 +1124,6 @@ export async function gerarPdfOficialPortalGcac(
       {
         col1: 'Empresas / Escritórios de Despachante Bélico & Clubes (inclui G CAC Despachante Bélico como criador/usuário)',
         col2: formatarNumeroInt(s.totalEmpresasB2B),
-      },
-      {
-        col1: 'Profissionais Credenciados PF cadastrados na plataforma (Psicólogos Credenciados e Instrutores IAT)',
-        col2: formatarNumeroInt(s.totalProfissionaisCredenciados),
       },
       {
         col1: 'Contas Individuais de Atiradores, Caçadores e Colecionadores (Módulo CAC Individual)',
