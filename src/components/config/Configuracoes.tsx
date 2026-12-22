@@ -13,7 +13,7 @@ import {
   HelpCircle, FileText, CheckSquare, Square, DownloadCloud,
   ShieldAlert, Shield, Target, MapPin, Calendar, Download,
   Link2, Unlink, Landmark, Loader2, Bell, BellOff, Smartphone, CheckCircle2,
-  Upload, Database
+  Upload, Database, Printer, FileDown
 } from 'lucide-react';
 import { supabase } from '../../db/supabase';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
@@ -28,6 +28,7 @@ import { compressImage, fileToBase64, uploadBase64File } from '../../utils/fileU
 import { ServicoConfig, CategoriaServico } from '../../types';
 import { CONTEUDO_MANUAL } from '../../services/manualService';
 import { baixarManualPdf } from '../../services/geradorPdfManual';
+import { baixarPdfTabelaPrecos, imprimirPdfTabelaPrecos } from '../../services/geradorPdfTabelaPrecos';
 import { exportarAcervoPdf, exportarAcervoExcel } from '../../services/geradorExportacaoAcervo';
 import { incrementarExportacao } from '../../services/adminCacService';
 import { buscarVinculosCAC, revogarVinculo } from '../../services/vinculosService';
@@ -84,6 +85,7 @@ function ConfiguracoesPadrao() {
   // Controle de Modal de Serviços
   const [modalAberto, setModalAberto] = useState(false);
   const [servicoEditando, setServicoEditando] = useState<ServicoConfig | null>(null);
+  const [gerandoTabelaPrecos, setGerandoTabelaPrecos] = useState<'pdf' | 'imprimir' | null>(null);
 
   // Controle de Modal de Categorias
   const [modalCategoriaAberto, setModalCategoriaAberto] = useState(false);
@@ -738,6 +740,49 @@ function ConfiguracoesPadrao() {
   const abrirEditarServico = (s: ServicoConfig) => {
     setServicoEditando(s);
     setModalAberto(true);
+  };
+
+  const handleBaixarPdfTabelaPrecos = async () => {
+    if (servicos.length === 0) {
+      mostrar('aviso', 'Cadastre ao menos um serviço antes de gerar o PDF.');
+      return;
+    }
+    setGerandoTabelaPrecos('pdf');
+    try {
+      await baixarPdfTabelaPrecos(servicos, {
+        dadosEmpresa: usuario?.dadosEmpresa,
+        empresaId: usuario?.empresaId,
+        usuarioEmail: usuario?.email,
+        tipoConta: usuario?.tipoConta,
+      });
+      mostrar('sucesso', 'PDF da tabela de preços gerado com sucesso!');
+    } catch (e) {
+      console.error('Erro ao gerar PDF da tabela de preços:', e);
+      mostrar('erro', 'Falha ao gerar o PDF da tabela de preços.');
+    } finally {
+      setGerandoTabelaPrecos(null);
+    }
+  };
+
+  const handleImprimirTabelaPrecos = async () => {
+    if (servicos.length === 0) {
+      mostrar('aviso', 'Cadastre ao menos um serviço antes de imprimir a tabela.');
+      return;
+    }
+    setGerandoTabelaPrecos('imprimir');
+    try {
+      await imprimirPdfTabelaPrecos(servicos, {
+        dadosEmpresa: usuario?.dadosEmpresa,
+        empresaId: usuario?.empresaId,
+        usuarioEmail: usuario?.email,
+        tipoConta: usuario?.tipoConta,
+      });
+    } catch (e) {
+      console.error('Erro ao imprimir tabela de preços:', e);
+      mostrar('erro', 'Falha ao abrir impressão da tabela de preços.');
+    } finally {
+      setGerandoTabelaPrecos(null);
+    }
   };
 
   const categorias = usuario?.dadosEmpresa?.categoriasServico || [
@@ -1826,6 +1871,47 @@ function ConfiguracoesPadrao() {
 
         {servicosExpandido && (
           <div className="animate-slide-down space-y-4 pt-2 border-t border-brand-dark-5">
+            {servicos.length > 0 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-dark-4/80 border border-brand-dark-5 rounded-xl p-3">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-white uppercase tracking-wider">
+                    Tabela de Preços para Clientes
+                  </p>
+                  <p className="text-[11px] text-gray-400">
+                    Exibe nome dos serviços e valores para <strong className="text-gray-200">Não Filiados</strong> e <strong className="text-brand-blue-light">Filiados</strong> (sem taxas internas).
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleImprimirTabelaPrecos}
+                    disabled={gerandoTabelaPrecos !== null}
+                    className="btn-ghost btn-sm px-3 border border-brand-dark-5 hover:border-brand-blue/50 hover:text-brand-blue-light disabled:opacity-50"
+                  >
+                    {gerandoTabelaPrecos === 'imprimir' ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <Printer size={14} />
+                    )}
+                    Imprimir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBaixarPdfTabelaPrecos}
+                    disabled={gerandoTabelaPrecos !== null}
+                    className="btn-sm px-3 rounded-lg bg-brand-green/15 hover:bg-brand-green/25 text-brand-green border border-brand-green/30 font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  >
+                    {gerandoTabelaPrecos === 'pdf' ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <FileDown size={14} />
+                    )}
+                    Gerar PDF
+                  </button>
+                </div>
+              </div>
+            )}
+
             {servicos.length === 0 ? (
               <div className="text-center py-8 bg-brand-dark-4 border border-brand-dark-5 rounded-xl">
                 <p className="text-sm text-gray-500">Nenhum serviço cadastrado ainda.</p>
