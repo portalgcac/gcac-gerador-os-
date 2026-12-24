@@ -180,20 +180,20 @@ export function DetalheOrcamento({ orcamento }: DetalheOrcamentoProps) {
       <Notificacao {...notif} onFechar={fechar} />
 
       {/* ── Navbar Topo ── */}
-      <div className="flex items-center justify-between sticky top-0 z-30 bg-brand-dark pb-4 border-b border-brand-dark-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 sticky top-0 z-30 bg-brand-dark pb-4 border-b border-brand-dark-5">
         <button onClick={() => navigate('/orcamentos')} className="btn-ghost px-2 gap-1 text-sm">
           <ArrowLeft size={16} /> Voltar
         </button>
-        <div className="flex gap-2">
-          <button onClick={() => navigate(`/orcamentos/${orcamento.id}/editar`)} className="btn-primary py-1.5 px-3 text-sm">
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => navigate(`/orcamentos/${orcamento.id}/editar`)} className="btn-primary py-1.5 px-3 text-xs sm:text-sm">
             <Edit2 size={14} /> Editar Orçamento
           </button>
           {podeExcluir && (
             <button 
               onClick={() => setConfirmandoDelete(true)}
-              className="btn-danger-soft px-3 py-1.5 text-sm font-black uppercase tracking-wider"
+              className="btn-danger-soft px-3 py-1.5 text-xs sm:text-sm font-black uppercase tracking-wider"
             >
-              <Trash2 size={16} /> Excluir Orçamento
+              <Trash2 size={15} /> Excluir
             </button>
           )}
         </div>

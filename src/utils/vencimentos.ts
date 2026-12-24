@@ -52,7 +52,7 @@ export function calcularAlerta(tipo: string, dataVenc: string): { nivel: NivelAl
 
   const diasConfig = (configChave && typeof window !== 'undefined') ? localStorage.getItem(configChave) : null;
   let limiteAviso = diasConfig ? parseInt(diasConfig, 10) : padraoAviso;
-  if (limiteAviso < 1) limiteAviso = padraoAviso;
+  if (isNaN(limiteAviso) || limiteAviso < 1) limiteAviso = padraoAviso;
 
   if (dias < 0) return { nivel: 'VENCIDO', dias };
 

@@ -423,11 +423,16 @@ export async function excluirContratoColaborador(empresaId: string, id: string):
 
 // ── CRUD Registros de Ponto ──────────────────────────────────────────────
 
+function obterHojeLocalYMD(): string {
+  const agora = new Date();
+  return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+}
+
 export function limparRegistrosFuturosLocal(empresaId: string): void {
   const localRaw = localStorage.getItem(STORAGE_KEY_PONTOS(empresaId));
   if (!localRaw) return;
   try {
-    const hojeStr = new Date().toISOString().slice(0, 10);
+    const hojeStr = obterHojeLocalYMD();
     const locais = JSON.parse(localRaw) as RegistroPontoColaborador[];
     const validos = locais.filter(l => l.data <= hojeStr);
     if (validos.length !== locais.length) {
@@ -441,7 +446,7 @@ export async function listarRegistrosPonto(
   colaboradorId?: string
 ): Promise<RegistroPontoColaborador[]> {
   limparRegistrosFuturosLocal(empresaId);
-  const hojeStr = new Date().toISOString().slice(0, 10);
+  const hojeStr = obterHojeLocalYMD();
 
   const localRaw = localStorage.getItem(STORAGE_KEY_PONTOS(empresaId));
   let locais: RegistroPontoColaborador[] = [];
@@ -810,7 +815,7 @@ export function calcularApuracaoPeriodo(
   let minutosFaltantesForaFaltasInteiras = 0;
   let minutosExtrasPeriodo = 0;
 
-  const hojeStr = new Date().toISOString().slice(0, 10);
+  const hojeStr = obterHojeLocalYMD();
 
   while (dtCursor <= dtFim) {
     const yyyy = dtCursor.getFullYear();

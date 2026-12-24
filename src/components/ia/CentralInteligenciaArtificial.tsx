@@ -2082,9 +2082,9 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
               </button>
             </div>
           )}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-[720px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 lg:h-[720px]">
           {/* Coluna 1: Lista de Conversas (4 colunas) */}
-          <div className="lg:col-span-4 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
+          <div className="lg:col-span-4 card p-0 flex flex-col h-[380px] lg:h-full border border-brand-dark-5 overflow-hidden">
             {/* Header da lista de chats */}
             <div className="p-3.5 bg-brand-dark-4 border-b border-brand-dark-5 space-y-2.5">
               <div className="flex items-center justify-between">
@@ -2292,7 +2292,7 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
           </div>
 
           {/* Coluna 2: Chat & Copiloto Inteligente (8 colunas) */}
-          <div className="lg:col-span-8 card p-0 flex flex-col h-full border border-brand-dark-5 overflow-hidden">
+          <div className="lg:col-span-8 card p-0 flex flex-col h-[560px] lg:h-full border border-brand-dark-5 overflow-hidden">
             {chatSelecionado ? (
               <>
                 {/* Header do Chat Selecionado + Banners de Identificação */}

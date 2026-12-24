@@ -2,7 +2,6 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ListTodo, Plus, Clock, ChevronRight, CheckCircle, AlertCircle } from 'lucide-react';
 import { useLembretes } from '../../context/LembretesContext';
-import { formatarData } from '../../utils/formatters';
 
 export function WidgetLembretes() {
   const navigate = useNavigate();

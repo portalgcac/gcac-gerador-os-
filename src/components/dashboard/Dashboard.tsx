@@ -119,7 +119,11 @@ export function Dashboard() {
     .filter(o => o.status !== 'Pago' && o.status !== 'Gratuidade')
     .reduce((s, o) => s + Math.max(0, (o.valor || 0) - (o.desconto || 0) - (o.valorPago || 0)), 0);
 
-  const despesasMes = despesas.filter(d => isSameMonth(parseISO(d.data), dataAtual));
+  const despesasMes = despesas.filter(d => {
+    if (!d.data) return false;
+    const dt = parseISO(d.data);
+    return !isNaN(dt.getTime()) && isSameMonth(dt, dataAtual);
+  });
   const valorDespesas = despesasMes.reduce((s, d) => s + (d.valor || 0), 0);
   
   const ehAdmin = usuario?.role === 'admin';
@@ -322,8 +326,8 @@ export function Dashboard() {
           <div className="flex flex-col md:flex-row items-stretch gap-6 relative z-10">
             <div className="flex-1">
               <p className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-1">Margem Operacional (Lucro Bruto)</p>
-              <div className="flex items-baseline gap-2">
-                <p className="text-4xl font-black text-white">{formatarMoeda(margemServicos)}</p>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <p className="text-3xl sm:text-4xl font-black text-white">{formatarMoeda(margemServicos)}</p>
                 <span className="text-xs font-bold text-brand-green bg-brand-green/10 px-2 py-0.5 rounded-full">
                   {stats.receita > 0 ? ((margemServicos / stats.receita) * 100).toFixed(0) : 0}% de margem
                 </span>
@@ -333,7 +337,7 @@ export function Dashboard() {
 
             <div className="hidden md:block w-px bg-brand-dark-5" />
 
-            <div className="grid grid-cols-2 md:block gap-4 md:space-y-4 min-w-[220px]">
+            <div className="grid grid-cols-2 md:block gap-4 md:space-y-4 md:min-w-[220px]">
               <div>
                 <p className="text-[10px] font-bold text-brand-blue uppercase tracking-wider">Lucro Líquido Real</p>
                 <p className="text-lg font-bold text-white">{formatarMoeda(lucroLiquido)}</p>

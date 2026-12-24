@@ -2523,7 +2523,7 @@ function ConfiguracoesPadrao() {
               })()}
 
               {/* Lista de Itens */}
-              <div className="max-h-72 overflow-y-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
+              <div className="max-h-72 overflow-y-auto overflow-x-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
                 {(() => {
                   const itensFiltrados = opcoesArmas.filter(o => {
                     if (o.tipo !== tipoOpcaoAtiva) return false;
@@ -2714,7 +2714,7 @@ function ConfiguracoesPadrao() {
                     </button>
                   </div>
 
-                  <div className="max-h-60 overflow-y-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
+                  <div className="max-h-60 overflow-y-auto overflow-x-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
                     {locais.length === 0 ? (
                       <div className="p-8 text-center text-xs text-gray-500 font-bold uppercase">
                         Nenhum local cadastrado.
@@ -2805,7 +2805,7 @@ function ConfiguracoesPadrao() {
                     </button>
                   </div>
 
-                  <div className="max-h-60 overflow-y-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
+                  <div className="max-h-60 overflow-y-auto overflow-x-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
                     {profissionais.length === 0 ? (
                       <div className="p-8 text-center text-xs text-gray-500 font-bold uppercase">
                         Nenhum profissional cadastrado.

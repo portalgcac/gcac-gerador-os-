@@ -46,17 +46,20 @@ export function FechamentoComissoes({ dataInicio, dataFim }: FechamentoComissoes
           // vamos usar a data de atualização da O.S. (`atualizadoEm`) como referência,
           // que é quando a O.S. possivelmente foi finalizada ou o serviço foi marcado como concluído.
           
-          if (isWithinInterval(parseISO(o.atualizadoEm), { start: startOfDay(dataInicio), end: endOfDay(dataFim) })) {
-            comissoes.push({
-              id: `${o.id}-${s.id}`,
-              ordemId: o.id,
-              ordemNumero: o.numero,
-              clienteNome: o.nomeCliente,
-              servicoNome: s.nome,
-              dataConclusaoOS: o.atualizadoEm,
-              responsavelNome: s.responsavelNome,
-              valorRepasse: s.valorRepasse
-            });
+          if (o.atualizadoEm) {
+            const dtAtualiz = parseISO(o.atualizadoEm);
+            if (!isNaN(dtAtualiz.getTime()) && isWithinInterval(dtAtualiz, { start: startOfDay(dataInicio), end: endOfDay(dataFim) })) {
+              comissoes.push({
+                id: `${o.id}-${s.id}`,
+                ordemId: o.id,
+                ordemNumero: o.numero,
+                clienteNome: o.nomeCliente,
+                servicoNome: s.nome,
+                dataConclusaoOS: o.atualizadoEm,
+                responsavelNome: s.responsavelNome,
+                valorRepasse: s.valorRepasse
+              });
+            }
           }
         }
       });
@@ -123,23 +126,45 @@ export function FechamentoComissoes({ dataInicio, dataFim }: FechamentoComissoes
             const dados = dadosAgrupados.porColaborador[nome];
             return (
               <div key={nome} className="card p-0 overflow-hidden border-brand-dark-5">
-                <div className="p-4 border-b border-brand-dark-5 flex items-center justify-between bg-brand-dark-3/50">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-brand-blue/20 text-brand-blue-light flex items-center justify-center font-bold">
+                <div className="p-4 border-b border-brand-dark-5 flex flex-wrap items-center justify-between gap-3 bg-brand-dark-3/50">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-brand-blue/20 text-brand-blue-light flex items-center justify-center font-bold shrink-0">
                       <User size={16} />
                     </div>
-                    <div>
-                      <h3 className="text-sm font-bold text-white uppercase">{nome}</h3>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-white uppercase break-words">{nome}</h3>
                       <p className="text-xs text-gray-500">{dados.servicos.length} serviço(s) faturado(s)</p>
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
                     <p className="text-[10px] text-gray-500 font-bold uppercase mb-0.5">Total a Pagar</p>
                     <p className="text-lg font-black text-brand-green">{formatarMoeda(dados.total)}</p>
                   </div>
                 </div>
+
+                {/* Cards Mobile */}
+                <div className="md:hidden divide-y divide-brand-dark-5/30">
+                  {dados.servicos.map(s => (
+                    <div key={s.id} className="p-3.5 space-y-1.5 hover:bg-brand-dark-4 transition-colors">
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/ordens/${s.ordemId}`)}
+                          className="font-bold text-xs text-white hover:text-brand-blue hover:underline"
+                        >
+                          #{String(s.ordemNumero).padStart(4, '0')} • {formatarData(s.dataConclusaoOS)}
+                        </button>
+                        <span className="font-black text-sm text-brand-green whitespace-nowrap">
+                          {formatarMoeda(s.valorRepasse)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-200 font-medium break-words">{s.clienteNome}</p>
+                      <p className="text-xs font-semibold text-brand-blue-light break-words">{s.servicoNome}</p>
+                    </div>
+                  ))}
+                </div>
                 
-                <div className="overflow-x-auto">
+                <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left">
                     <thead className="bg-brand-dark-3 border-b border-brand-dark-5">
                       <tr>

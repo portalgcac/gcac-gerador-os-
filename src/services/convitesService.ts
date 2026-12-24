@@ -14,7 +14,6 @@
  */
 
 import { supabase } from '../db/supabase';
-import { solicitarVinculo } from './vinculosService';
 import { dispararPushImediato } from './pushNotificationService';
 
 // ── Tipos ────────────────────────────────────────────────────────────────────

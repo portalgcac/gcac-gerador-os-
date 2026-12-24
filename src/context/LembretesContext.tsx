@@ -50,7 +50,11 @@ export function LembretesProvider({ children }: { children: React.ReactNode }) {
   const [estaCarregando, setEstaCarregando] = useState(true);
 
   const carregarLembretes = useCallback(async () => {
-    if (!estaAutenticado || !usuario?.empresaId) return;
+    if (!estaAutenticado || !usuario?.empresaId) {
+      setLembretes([]);
+      setEstaCarregando(false);
+      return;
+    }
     
     setEstaCarregando(true);
     const { data, error } = await supabase
@@ -92,6 +96,13 @@ export function LembretesProvider({ children }: { children: React.ReactNode }) {
           // Verificamos se já notificamos hoje no localStorage para não spammar
           const key = `notif_lembrete_${lembrete.id}_${hojeStr}`;
           if (deveNotificar && !localStorage.getItem(key)) {
+            // Marca antes do disparo para evitar spam caso a Notification API falhe no Android/PWA
+            try {
+              localStorage.setItem(key, 'true');
+            } catch {
+              // ignore quota/private mode
+            }
+
             enviarNotificacao({
               titulo: `Lembrete: ${lembrete.titulo}`,
               mensagem: lembrete.descricao || 'Tarefa agendada para hoje.',
@@ -101,14 +112,16 @@ export function LembretesProvider({ children }: { children: React.ReactNode }) {
 
             // --- Disparo da Notificação Nativa (Card no Sistema) ---
             if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-              new Notification(`Lembrete: ${lembrete.titulo}`, {
-                body: lembrete.descricao || 'Tarefa para hoje.',
-                icon: '/LOGO PORTAL G CAC 2 SEM FRASE.png',
-                vibrate: [200, 100, 200]
-              } as any);
+              try {
+                new Notification(`Lembrete: ${lembrete.titulo}`, {
+                  body: lembrete.descricao || 'Tarefa para hoje.',
+                  icon: '/LOGO PORTAL G CAC 2 SEM FRASE.png',
+                  vibrate: [200, 100, 200]
+                } as any);
+              } catch {
+                // No Chrome Android / PWA, o construtor direto pode lançar Illegal constructor; silencia com segurança
+              }
             }
-            
-            localStorage.setItem(key, 'true');
           }
         }
       });

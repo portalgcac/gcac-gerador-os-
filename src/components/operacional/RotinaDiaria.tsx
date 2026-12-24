@@ -532,7 +532,7 @@ export function RotinaDiaria() {
                   </div>
 
                   {/* 2. Credenciais Rápidas */}
-                  <div className="flex flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
+                  <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
                     <div className="flex items-center gap-1.5 bg-brand-dark-4 px-2.5 py-1.5 rounded-lg border border-white/5 flex-1 min-w-0 w-full">
                       <User size={12} className="text-gray-500 shrink-0" />
                       <span className="text-[11px] font-mono text-gray-300 truncate flex-1">{o.cpf}</span>
@@ -754,7 +754,7 @@ export function RotinaDiaria() {
                   </div>
 
                   {/* 2. Credenciais Rápidas */}
-                  <div className="flex flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
+                  <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
                     <div className="flex items-center gap-1.5 bg-brand-dark-4 px-2.5 py-1.5 rounded-lg border border-white/5 flex-1 min-w-0 w-full">
                       <User size={12} className="text-gray-500 shrink-0" />
                       <span className="text-[11px] font-mono text-gray-300 truncate flex-1">{o.cpf}</span>
@@ -904,7 +904,7 @@ export function RotinaDiaria() {
                   </div>
 
                   {/* 2. Credenciais Rápidas */}
-                  <div className="flex flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
+                  <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-2 items-stretch lg:items-start xl:items-center w-full lg:w-[175px] xl:w-[300px] shrink-0">
                     <div className="flex items-center gap-1.5 bg-brand-dark-4 px-2.5 py-1.5 rounded-lg border border-white/5 flex-1 min-w-0 w-full">
                       <User size={12} className="text-gray-500 shrink-0" />
                       <span className="text-[11px] font-mono text-gray-300 truncate flex-1">{o.cpf}</span>

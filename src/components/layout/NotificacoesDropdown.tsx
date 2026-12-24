@@ -34,7 +34,7 @@ export function NotificacoesDropdown({ aberto, onClose }: NotificacoesDropdownPr
   return (
     <div 
       ref={dropdownRef}
-      className="absolute left-64 top-4 w-80 bg-brand-dark-2 border border-brand-dark-5 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-left-2 duration-200"
+      className="fixed inset-x-3 top-16 sm:inset-x-auto sm:absolute sm:left-64 sm:top-4 sm:w-80 max-w-md mx-auto sm:mx-0 bg-brand-dark-2 border border-brand-dark-5 rounded-2xl shadow-2xl z-50 animate-in fade-in slide-in-from-left-2 duration-200"
     >
       <div className="p-4 border-b border-brand-dark-5 flex justify-between items-center">
         <div>

@@ -47,7 +47,6 @@ import { RotinaDiaria } from './components/operacional/RotinaDiaria';
 import { LembretesProvider } from './context/LembretesContext';
 import { ListaLembretes } from './components/lembretes/ListaLembretes';
 import { PainelAtiradores } from './components/admin/PainelAtiradores';
-import { PainelClientesCAC } from './components/vinculos/PainelClientesCAC';
 import { ConviteAceitarPage } from './pages/ConviteAceitarPage';
 import { PreCadastroPage } from './pages/PreCadastroPage';
 import PortalAdminPage from './pages/PortalAdminPage';
@@ -72,9 +71,16 @@ function PaginaDetalheOrdem() {
   const { ordens } = useOrdens();
   const ordem = ordens.find(o => o.id === id);
   const navigate = useNavigate();
+  const [aguardando, setAguardando] = React.useState(true);
 
-  if (ordem === undefined) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
-  if (ordem === null || !ordem) {
+  React.useEffect(() => {
+    if (ordem) { setAguardando(false); return; }
+    const t = setTimeout(() => setAguardando(false), 1800);
+    return () => clearTimeout(t);
+  }, [ordem, id]);
+
+  if (!ordem && aguardando) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
+  if (!ordem) {
     return (
       <div className="text-center py-20">
         <p className="text-gray-400 mb-4">OS não encontrada</p>
@@ -106,8 +112,15 @@ function PaginaDetalheOrcamento() {
   const { orcamentos } = useOrcamentos();
   const orcamento = orcamentos.find(o => o.id === id);
   const navigate = useNavigate();
+  const [aguardando, setAguardando] = React.useState(true);
 
-  if (orcamento === undefined) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
+  React.useEffect(() => {
+    if (orcamento) { setAguardando(false); return; }
+    const t = setTimeout(() => setAguardando(false), 1800);
+    return () => clearTimeout(t);
+  }, [orcamento, id]);
+
+  if (!orcamento && aguardando) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
   if (!orcamento) {
     return (
       <div className="text-center py-20">
@@ -140,8 +153,15 @@ function PaginaDetalheRecibo() {
   const { recibos } = useRecibos();
   const recibo = recibos.find(r => r.id === id);
   const navigate = useNavigate();
+  const [aguardando, setAguardando] = React.useState(true);
 
-  if (recibo === undefined) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
+  React.useEffect(() => {
+    if (recibo) { setAguardando(false); return; }
+    const t = setTimeout(() => setAguardando(false), 1800);
+    return () => clearTimeout(t);
+  }, [recibo, id]);
+
+  if (!recibo && aguardando) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
   if (!recibo) {
     return (
       <div className="text-center py-20">
@@ -157,12 +177,12 @@ function PaginaDetalheRecibo() {
 
 function PaginaDetalheCliente() {
   const { id } = useParams<{ id: string }>();
-  const { clientes } = useClientes();
+  const { clientes, carregado } = useClientes();
   const navigate = useNavigate();
   
   const cliente = clientes.find(c => c.id === id);
 
-  if (cliente === undefined) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
+  if (!cliente && !carregado) return <div className="text-center py-20 text-gray-400">Carregando...</div>;
   if (!cliente) {
     return (
       <div className="text-center py-20">
@@ -460,9 +480,9 @@ export default function App() {
 
                               {/* Admin: Gestão de Atiradores CAC Individual */}
                               <Route path="admin/atiradores" element={
-                                <RotaProtegida modulo="painel">
+                                <RotaMasterAdmin>
                                   <PainelAtiradores />
-                                </RotaProtegida>
+                                </RotaMasterAdmin>
                               } />
 
                               {/* Super Admin: Painel de Controle Portal GCAC */}

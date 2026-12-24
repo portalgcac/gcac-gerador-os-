@@ -9,7 +9,6 @@ import { useClientes } from '../../context/ClientesContext';
 import { Cliente, ModeloDeclaracao } from '../../types';
 import { gerarPdfDeclaracaoBlob } from '../../services/geradorPdfDeclaracao';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
-import { formatarCPF } from '../../utils/formatters';
 
 function formatarDataBr(dataStr?: string): string {
   if (!dataStr) return '';

@@ -549,7 +549,12 @@ export function AbaDocumentacao({ cliente, armaIdInicial, cacEmpresaId, podeEdit
             {alertasItens.map(item => {
               const hoje = new Date();
               hoje.setHours(0, 0, 0, 0);
-              const vDate = new Date(item.data);
+              const partesData = String(item.data || '').split('T')[0].split('-');
+              const vDate =
+                partesData.length === 3
+                  ? new Date(Number(partesData[0]), Number(partesData[1]) - 1, Number(partesData[2]))
+                  : new Date(item.data);
+              vDate.setHours(0, 0, 0, 0);
               const vencido = vDate < hoje;
               return (
                 <p key={item.id} className="text-xs text-red-400/90 flex flex-wrap gap-x-1.5 items-center">

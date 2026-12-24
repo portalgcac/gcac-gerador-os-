@@ -461,19 +461,21 @@ export function ListaOrdens() {
             <div
               key={ordem.id}
               onClick={() => navigate(`/ordens/${ordem.id}`)}
-              className="card-hover !py-2.5 !px-4 flex items-center gap-4"
+              className="card-hover !py-3 !px-3.5 sm:!py-2.5 sm:!px-4 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4"
             >
               {/* Número */}
-              <div className="flex-shrink-0 w-14 text-center">
-                <p className="text-[10px] text-gray-500 uppercase font-semibold">OS</p>
-                <p className="text-sm font-bold text-white">#{String(ordem.numero).padStart(4, '0')}</p>
+              <div className="flex sm:block items-center justify-between gap-2 flex-shrink-0 sm:w-14 sm:text-center">
+                <div className="flex sm:block items-baseline gap-1.5">
+                  <p className="text-[10px] text-gray-500 uppercase font-semibold">OS</p>
+                  <p className="text-sm font-bold text-white">#{String(ordem.numero).padStart(4, '0')}</p>
+                </div>
                 {ordem.migrado && (
                   <span className="text-[8px] font-black text-brand-blue-light border border-brand-blue/30 px-1 rounded-sm mt-0.5 inline-block uppercase tracking-tighter shadow-[0_0_5px_rgba(45,141,224,0.1)]">Histórico</span>
                 )}
               </div>
 
               {/* Divider */}
-              <div className="w-px h-8 bg-brand-dark-5 flex-shrink-0" />
+              <div className="hidden sm:block w-px h-8 bg-brand-dark-5 flex-shrink-0" />
 
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -486,7 +488,7 @@ export function ListaOrdens() {
                     <span>{stOp.rotuloCurto}</span>
                   </span>
                 </div>
-                <p className="text-[10px] text-gray-500 mt-0.5 truncate">{ordem.servicos ? ordem.servicos.map((s: any) => s.nome).join(', ') : (ordem as any).servico}</p>
+                <p className="text-[11px] sm:text-[10px] text-gray-400 sm:text-gray-500 mt-0.5 line-clamp-2 sm:truncate">{ordem.servicos ? ordem.servicos.map((s: any) => s.nome).join(', ') : (ordem as any).servico}</p>
                 {ordem.criadoPorNome && (
                   <p className="text-[8px] text-brand-blue-light/70 font-bold uppercase mt-0.5 tracking-tighter">Emitido por: {ordem.criadoPorNome}</p>
                 )}

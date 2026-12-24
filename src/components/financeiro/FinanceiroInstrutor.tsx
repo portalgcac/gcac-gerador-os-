@@ -913,7 +913,7 @@ export function FinanceiroInstrutor() {
           onClick={() => setModalDespesaAberto(false)}
         >
           <div
-            className="bg-brand-dark-2 border border-red-500/30 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+            className="bg-brand-dark-2 border border-red-500/30 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-4 border-b border-brand-dark-5 bg-brand-dark-3 flex items-center justify-between">

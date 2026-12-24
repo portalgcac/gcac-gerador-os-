@@ -25,19 +25,19 @@ export function formatarDataHora(dataISO: string): string {
   }
 }
 
-export function formatarCPF(cpf: string): string {
-  const numeros = cpf.replace(/\D/g, '');
+export function formatarCPF(cpf?: string | null): string {
+  const numeros = (cpf || '').replace(/\D/g, '');
   return numeros.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }
 
-export function formatarCNPJ(cnpj: string): string {
-  const numeros = cnpj.replace(/\D/g, '');
+export function formatarCNPJ(cnpj?: string | null): string {
+  const numeros = (cnpj || '').replace(/\D/g, '');
   if (numeros.length <= 11) return formatarCPF(cnpj);
   return numeros.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
 }
 
-export function formatarTelefone(tel: string): string {
-  const numeros = tel.replace(/\D/g, '');
+export function formatarTelefone(tel?: string | null): string {
+  const numeros = (tel || '').replace(/\D/g, '');
   if (numeros.length === 11) {
     return numeros.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
   }
@@ -847,16 +847,24 @@ export function gerarItensComboServico(
 }
 
 export function extrairDataYMD(dataIso?: string): string {
-  if (!dataIso) return new Date().toISOString().split('T')[0];
+  if (!dataIso) {
+    const agora = new Date();
+    return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  }
+  // Evita recuo de 1 dia em fusos negativos (UTC-3) quando a entrada já é YYYY-MM-DD puro
+  const limpo = dataIso.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(limpo)) {
+    return limpo;
+  }
   try {
-    const d = new Date(dataIso);
+    const d = new Date(limpo);
     if (isNaN(d.getTime())) return '';
     const ano = d.getFullYear();
     const mes = String(d.getMonth() + 1).padStart(2, '0');
     const dia = String(d.getDate()).padStart(2, '0');
     return `${ano}-${mes}-${dia}`;
   } catch {
-    return (dataIso.split('T')[0] || '');
+    return (limpo.split('T')[0] || '');
   }
 }
 

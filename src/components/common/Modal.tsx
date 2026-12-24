@@ -22,12 +22,13 @@ export function Modal({ aberto, onFechar, titulo, children, tamanho = 'md' }: Mo
   }, [aberto]);
 
   useEffect(() => {
+    if (!aberto) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onFechar();
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onFechar]);
+  }, [aberto, onFechar]);
 
   if (!aberto) return null;
 

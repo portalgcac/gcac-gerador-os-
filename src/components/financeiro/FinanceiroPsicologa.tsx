@@ -862,7 +862,7 @@ export function FinanceiroPsicologa() {
           onClick={() => setModalDespesaAberto(false)}
         >
           <div
-            className="bg-brand-dark-2 border border-brand-dark-5 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden"
+            className="bg-brand-dark-2 border border-brand-dark-5 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-4 border-b border-brand-dark-5 flex justify-between items-center bg-brand-dark-3">

@@ -16,10 +16,19 @@ export function ModalUploadCelular({
   onUploadSuccess,
   titulo = 'Tirar Foto com o Celular'
 }: ModalUploadCelularProps) {
-  const [sessionId] = useState(() => uuidv4());
+  const [sessionId, setSessionId] = useState(() => uuidv4());
   const [status, setStatus] = useState<'gerando' | 'aguardando' | 'processando' | 'erro'>('gerando');
   const [erroMsg, setErroMsg] = useState('');
   const processadoRef = useRef(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      processadoRef.current = false;
+      setSessionId(uuidv4());
+      setStatus('gerando');
+      setErroMsg('');
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;

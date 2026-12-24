@@ -262,7 +262,72 @@ export function GestaoValesAdiantamentos({
             <p className="text-gray-400 text-xs font-medium">Nenhum vale ou adiantamento encontrado.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Cards Mobile (exibição completa do motivo/valor sem corte) */}
+          <div className="md:hidden divide-y divide-gray-800/60">
+            {valesFiltrados.map(vale => (
+              <div key={vale.id} className="p-3.5 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <span className="font-mono text-[11px] text-gray-400">
+                      {format(parseISO(vale.dataAdiantamento), 'dd/MM/yyyy')}
+                    </span>
+                    <p className="font-bold text-sm text-white break-words">{vale.colaboradorNome}</p>
+                    {vale.colaboradorCpf && (
+                      <p className="text-[10px] text-gray-500 font-mono">CPF: {vale.colaboradorCpf}</p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-black text-sm text-emerald-400">{formatarMoeda(vale.valor)}</p>
+                    <span className="inline-block mt-0.5 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-gray-900 text-gray-300 border border-gray-800">
+                      {vale.formaPagamento}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-xs text-gray-200 break-words whitespace-normal leading-relaxed bg-gray-900/50 rounded-lg p-2.5 border border-gray-800/80">
+                  {vale.motivo || 'Adiantamento salarial'}
+                </p>
+                <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
+                  <div>
+                    {vale.status === 'confirmado_eletronico' ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 inline-flex items-center gap-1">
+                        <ShieldCheck size={12} /> Assinado Digitalmente
+                      </span>
+                    ) : vale.status === 'assinado_manual' ? (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/10 text-blue-400 border border-blue-500/30 inline-flex items-center gap-1">
+                        <FileCheck2 size={12} /> Assinado em Papel
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/30 inline-flex items-center gap-1">
+                        <Clock size={12} /> Aguardando Confirmação
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {vale.status === 'pendente' && (
+                      <button
+                        type="button"
+                        onClick={() => setValeParaConfirmar(vale)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] inline-flex items-center gap-1"
+                      >
+                        <CheckCircle2 size={12} /> Confirmar
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleImprimir(vale)}
+                      className="p-1.5 text-gray-300 hover:text-white bg-gray-900 border border-gray-800 rounded-lg"
+                      title="Imprimir / Baixar Recibo em PDF"
+                    >
+                      <Printer size={14} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-gray-900/80 text-gray-400 uppercase text-[10px] tracking-wider border-b border-gray-800">
                 <tr>
@@ -290,7 +355,7 @@ export function GestaoValesAdiantamentos({
                           <span className="text-[10px] text-gray-500 font-mono">CPF: {vale.colaboradorCpf}</span>
                         )}
                       </td>
-                      <td className="p-3 text-gray-300 max-w-xs truncate" title={vale.motivo}>
+                      <td className="p-3 text-gray-300 max-w-xs break-words whitespace-normal" title={vale.motivo}>
                         {vale.motivo || 'Adiantamento salarial'}
                       </td>
                       <td className="p-3">
@@ -358,6 +423,7 @@ export function GestaoValesAdiantamentos({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

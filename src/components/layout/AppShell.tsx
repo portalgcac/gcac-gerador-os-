@@ -458,7 +458,7 @@ export function AppShell() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-yellow-400"></span>
             </span>
-            <p className="text-xs text-yellow-300 font-bold truncate">
+            <p className="text-xs text-yellow-300 font-bold leading-snug">
               ⚠️ Atenção: Sua assinatura do plano {usuario?.dadosEmpresa?.plano || 'GCAC'} vence em {diasAteVencer} {diasAteVencer === 1 ? 'dia' : 'dias'} ({dataVencimento ? new Date(dataVencimento + 'T00:00:00').toLocaleDateString('pt-BR') : ''}). Regularize para evitar a suspensão.
             </p>
           </div>
@@ -466,12 +466,12 @@ export function AppShell() {
 
         {/* Banner Vínculo Pendente */}
         {vinculoPendente && (
-          <div className="bg-brand-blue/20 border-b border-brand-blue/30 px-4 py-2.5 flex items-center justify-center gap-3">
+          <div className="bg-brand-blue/20 border-b border-brand-blue/30 px-4 py-2.5 flex items-center justify-center gap-3 flex-wrap">
             <span className="flex h-2 w-2 relative shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-blue-light opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-blue-light"></span>
             </span>
-            <p className="text-xs text-brand-blue-light font-bold truncate">
+            <p className="text-xs text-brand-blue-light font-bold leading-snug">
               🔗 {vinculoPendente.despachante_nome} solicitou vínculo ao seu acervo.
             </p>
             <button

@@ -926,18 +926,18 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     };
 
     const novoHistorico = [...(ordem.historicoPagamentos || []), novoPagamento];
-    const novoValorPago = novoHistorico.reduce((acc, p) => acc + p.valor, 0);
+    const novoValorPago = Number(novoHistorico.reduce((acc, p) => acc + (Number(p.valor) || 0), 0).toFixed(2));
     
     let novoStatus: StatusOS = ordem.status;
     let concluidoPorNome = ordem.concluidoPorNome;
 
-    const valorCobrado = ordem.valor - (ordem.desconto || 0);
-    if (novoValorPago >= valorCobrado) {
+    const valorCobrado = Number(Math.max(0, (Number(ordem.valor) || 0) - (Number(ordem.desconto) || 0)).toFixed(2));
+    if (valorCobrado > 0 && novoValorPago >= valorCobrado - 0.005) {
       novoStatus = 'Pago';
       concluidoPorNome = usuario?.nome || 'Sistema';
     } else if (novoValorPago > 0) {
       novoStatus = 'Parcialmente Pago';
-    } else {
+    } else if (ordem.status !== 'Gratuidade') {
       novoStatus = 'Aguardando Pagamento';
     }
 
@@ -961,11 +961,11 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
 
     const pagamentoRemovido = (ordem.historicoPagamentos || []).find(p => p.id === pagamentoId);
     const novoHistorico = (ordem.historicoPagamentos || []).filter(p => p.id !== pagamentoId);
-    const novoValorPago = novoHistorico.reduce((acc, p) => acc + p.valor, 0);
+    const novoValorPago = Number(novoHistorico.reduce((acc, p) => acc + (Number(p.valor) || 0), 0).toFixed(2));
     
-    let novoStatus: StatusOS = 'Aguardando Pagamento';
-    const valorCobrado = ordem.valor - (ordem.desconto || 0);
-    if (novoValorPago >= valorCobrado) {
+    let novoStatus: StatusOS = ordem.status === 'Gratuidade' ? 'Gratuidade' : 'Aguardando Pagamento';
+    const valorCobrado = Number(Math.max(0, (Number(ordem.valor) || 0) - (Number(ordem.desconto) || 0)).toFixed(2));
+    if (valorCobrado > 0 && novoValorPago >= valorCobrado - 0.005) {
       novoStatus = 'Pago';
     } else if (novoValorPago > 0) {
       novoStatus = 'Parcialmente Pago';

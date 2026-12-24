@@ -67,7 +67,14 @@ function FinanceiroDespachante() {
   const [dataFimCustom, setDataFimCustom] = useState(format(new Date(), 'yyyy-MM-dd'));
 
   const [novaDespesaModal, setNovaDespesaModal] = useState(false);
+  const [despesaDetalhe, setDespesaDetalhe] = useState<(typeof despesas)[number] | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+
+  const parseDataSegura = (raw?: string | null): Date | null => {
+    if (!raw) return null;
+    const d = parseISO(raw);
+    return isNaN(d.getTime()) ? null : d;
+  };
 
   // Form de nova despesa
   const [formDespesa, setFormDespesa] = useState({
@@ -126,9 +133,12 @@ function FinanceiroDespachante() {
       const ehMigracao = o.migrado === true || o.observacoes?.includes('[MIGRAÇÃO]');
       if (ehMigracao) return false;
 
-      const dataCriacao = o.criadoEm ? parseISO(o.criadoEm) : null;
+      const dataCriacao = parseDataSegura(o.criadoEm);
       const criadaNoPeriodo = dataCriacao ? isWithinInterval(dataCriacao, { start: dataInicio, end: dataFim }) : false;
-      const tevePagamentoNoPeriodo = o.historicoPagamentos?.some(p => p.data && isWithinInterval(parseISO(p.data), { start: dataInicio, end: dataFim }));
+      const tevePagamentoNoPeriodo = o.historicoPagamentos?.some(p => {
+        const dp = parseDataSegura(p.data);
+        return dp ? isWithinInterval(dp, { start: dataInicio, end: dataFim }) : false;
+      });
 
       return criadaNoPeriodo || tevePagamentoNoPeriodo;
     });
@@ -136,8 +146,8 @@ function FinanceiroDespachante() {
 
   const despesasMes = useMemo(() => {
     return despesas.filter(d => {
-      const dataDespesa = parseISO(d.data);
-      return isWithinInterval(dataDespesa, { start: dataInicio, end: dataFim });
+      const dataDespesa = parseDataSegura(d.data);
+      return dataDespesa ? isWithinInterval(dataDespesa, { start: dataInicio, end: dataFim }) : false;
     });
   }, [despesas, dataInicio, dataFim]);
 
@@ -153,8 +163,8 @@ function FinanceiroDespachante() {
 
       if (o.historicoPagamentos && o.historicoPagamentos.length > 0) {
         o.historicoPagamentos.forEach(p => {
-          if (!p.data) return;
-          const dataPagamento = parseISO(p.data);
+          const dataPagamento = parseDataSegura(p.data);
+          if (!dataPagamento) return;
           if (isWithinInterval(dataPagamento, { start: dataInicio, end: dataFim })) {
             const metodo = p.metodo || 'Pendente';
             const val = Number(p.valor) || 0;
@@ -163,8 +173,8 @@ function FinanceiroDespachante() {
           }
         });
       } else if ((o.valorPago || 0) > 0 && o.criadoEm) {
-        const dataOS = parseISO(o.criadoEm);
-        if (isWithinInterval(dataOS, { start: dataInicio, end: dataFim })) {
+        const dataOS = parseDataSegura(o.criadoEm);
+        if (dataOS && isWithinInterval(dataOS, { start: dataInicio, end: dataFim })) {
           const metodo = o.formaPagamento || 'Outro';
           const val = Number(o.valorPago) || 0;
           formasPgtoBreakdown[metodo] = (formasPgtoBreakdown[metodo] || 0) + val;
@@ -175,7 +185,10 @@ function FinanceiroDespachante() {
 
     // 2. Apuração de Taxas PF (GRU) das ordens pagas que movimentaram no período
     const ordensPagasPeriodo = ordensMes.filter(o => {
-      const temPagamentoNoPeriodo = o.historicoPagamentos?.some(p => p.data && isWithinInterval(parseISO(p.data), { start: dataInicio, end: dataFim }));
+      const temPagamentoNoPeriodo = o.historicoPagamentos?.some(p => {
+        const dp = parseDataSegura(p.data);
+        return dp ? isWithinInterval(dp, { start: dataInicio, end: dataFim }) : false;
+      });
       const criadaNoPeriodoPaga = (o.status === 'Pago' || o.status === 'Parcialmente Pago') && (o.valorPago || 0) > 0;
       return temPagamentoNoPeriodo || criadaNoPeriodoPaga;
     });
@@ -255,12 +268,13 @@ function FinanceiroDespachante() {
 
   const handleSalvarDespesa = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formDespesa.descricao || !formDespesa.valor) return;
+    const valorNum = parseFloat(String(formDespesa.valor).replace(',', '.'));
+    if (!formDespesa.descricao.trim() || !valorNum || isNaN(valorNum) || valorNum <= 0) return;
 
     try {
       await criarDespesa({
-        descricao: formDespesa.descricao,
-        valor: parseFloat(formDespesa.valor),
+        descricao: formDespesa.descricao.trim(),
+        valor: valorNum,
         categoria: formDespesa.categoria as any,
         data: formDespesa.data,
         numeroNf: formDespesa.numeroNf || undefined,
@@ -325,7 +339,7 @@ function FinanceiroDespachante() {
                   value={format(dataFiltro, 'yyyy-MM')}
                   onChange={(e) => {
                     if (e.target.value) {
-                      setDataFiltro(new Date(e.target.value + '-02'));
+                      setDataFiltro(new Date(e.target.value + '-15T12:00:00'));
                     }
                   }}
                 />
@@ -349,7 +363,7 @@ function FinanceiroDespachante() {
             )}
 
             {tipoFiltro === 'quinzenal' && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="flex items-center bg-brand-dark-3 border border-brand-dark-5 rounded-xl px-3 py-1.5 gap-2">
                   <Calendar size={14} className="text-gray-500" />
                   <input 
@@ -358,7 +372,7 @@ function FinanceiroDespachante() {
                     value={format(dataFiltro, 'yyyy-MM')}
                     onChange={(e) => {
                       if (e.target.value) {
-                        setDataFiltro(new Date(e.target.value + '-02'));
+                        setDataFiltro(new Date(e.target.value + '-15T12:00:00'));
                       }
                     }}
                   />
@@ -397,7 +411,7 @@ function FinanceiroDespachante() {
             )}
 
             {tipoFiltro === 'personalizado' && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="flex items-center bg-brand-dark-3 border border-brand-dark-5 rounded-xl px-2 py-1 gap-2">
                   <span className="text-[10px] text-gray-500 font-bold uppercase">De</span>
                   <input 
@@ -490,7 +504,7 @@ function FinanceiroDespachante() {
       </div>
 
       {/* Abas */}
-      <div className="flex flex-wrap gap-1 p-1 bg-brand-dark-3 border border-brand-dark-5 rounded-xl w-fit">
+      <div className="flex flex-wrap gap-1 p-1 bg-brand-dark-3 border border-brand-dark-5 rounded-xl w-full sm:w-fit">
         <button 
           onClick={() => setAbaAtiva('relatorio')}
           className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all ${
@@ -566,7 +580,77 @@ function FinanceiroDespachante() {
           )}
 
           <div className="card p-0 overflow-hidden border-brand-dark-5">
-          <div className="overflow-x-auto">
+            {/* Cards Mobile (evita corte horizontal no celular) */}
+            <div className="md:hidden divide-y divide-brand-dark-5/40">
+              {ordensMes.length === 0 ? (
+                <div className="py-12 px-4 text-center text-gray-500 text-sm">
+                  Nenhum movimento registrado neste período.
+                </div>
+              ) : (
+                ordensMes.map(o => {
+                  const dataOs = parseDataSegura(o.criadoEm);
+                  const liquidoOs = o.status === 'Pago' ? (o.valorPago || o.valor) - (o.taxaPFTotal || 0) : 0;
+                  return (
+                    <div key={o.id} className="p-3.5 space-y-2.5 hover:bg-brand-dark-4/60 transition-colors">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/ordens/${o.id}`)}
+                              className="font-black text-sm text-white hover:text-brand-blue underline-offset-2 hover:underline"
+                            >
+                              #{String(o.numero).padStart(4, '0')}
+                            </button>
+                            <span className="font-mono text-[11px] text-gray-400">
+                              {dataOs ? format(dataOs, 'dd/MM/yy') : '—'}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const cpfOs = (o.cpf || '').replace(/\D/g, '');
+                              const cliente = clientes.find(c => (c.cpf || '').replace(/\D/g, '') === cpfOs && cpfOs.length > 0);
+                              if (cliente) navigate(`/clientes/${cliente.id}`);
+                              else navigate(`/ordens/${o.id}`);
+                            }}
+                            className="text-left mt-0.5 block w-full"
+                          >
+                            <p className="text-sm font-semibold text-white break-words leading-snug">{o.nomeCliente}</p>
+                            {o.cpf && <p className="text-[10px] text-gray-500 font-mono">{o.cpf}</p>}
+                          </button>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+                          o.status === 'Pago' ? 'bg-brand-green/20 text-brand-green border border-brand-green/30' :
+                          'bg-yellow-500/20 text-yellow-500 border border-yellow-500/30'
+                        }`}>
+                          {o.status}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-2 border-t border-brand-dark-5/40 text-xs">
+                        <div>
+                          <span className="block text-[9px] font-bold text-gray-500 uppercase">Total</span>
+                          <span className="font-bold text-white">{formatarMoeda(o.valor)}</span>
+                        </div>
+                        <div>
+                          <span className="block text-[9px] font-bold text-gray-500 uppercase">Taxas GRU</span>
+                          <span className="font-bold text-red-400">-{formatarMoeda(o.taxaPFTotal || 0)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="block text-[9px] font-bold text-gray-500 uppercase">Líquido</span>
+                          <span className={`font-black ${o.status === 'Pago' ? 'text-brand-green' : 'text-gray-500'}`}>
+                            {formatarMoeda(liquidoOs)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Tabela Desktop */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr>
@@ -587,9 +671,11 @@ function FinanceiroDespachante() {
                     </td>
                   </tr>
                 ) : (
-                  ordensMes.map(o => (
+                  ordensMes.map(o => {
+                    const dataOs = parseDataSegura(o.criadoEm);
+                    return (
                     <tr key={o.id} className="hover:bg-brand-dark-4 transition-colors">
-                      <td className="table-cell font-mono text-[11px]">{format(parseISO(o.criadoEm), 'dd/MM/yy')}</td>
+                      <td className="table-cell font-mono text-[11px]">{dataOs ? format(dataOs, 'dd/MM/yy') : '—'}</td>
                       <td className="table-cell font-bold text-white">
                         <button 
                           onClick={() => navigate(`/ordens/${o.id}`)}
@@ -602,7 +688,8 @@ function FinanceiroDespachante() {
                       <td className="table-cell">
                         <button 
                           onClick={() => {
-                            const cliente = clientes.find(c => c.cpf === o.cpf);
+                            const cpfOs = (o.cpf || '').replace(/\D/g, '');
+                            const cliente = clientes.find(c => (c.cpf || '').replace(/\D/g, '') === cpfOs && cpfOs.length > 0);
                             if (cliente) {
                               navigate(`/clientes/${cliente.id}`);
                             } else {
@@ -634,23 +721,24 @@ function FinanceiroDespachante() {
                         </span>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
+            </div>
           </div>
-        </div>
         </div>
       )}
 
       {/* Conteúdo Aba Despesas */}
       {abaAtiva === 'despesas' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-3">
             <h2 className="text-lg font-bold text-white">Lançamentos de Saídas PJ</h2>
             <button 
               onClick={() => setNovaDespesaModal(true)}
-              className="btn-primary flex items-center gap-2 px-4 py-2"
+              className="btn-primary flex items-center gap-2 px-4 py-2 text-xs sm:text-sm"
             >
               <Plus size={18} />
               Lançar Despesa
@@ -658,6 +746,99 @@ function FinanceiroDespachante() {
           </div>
 
           <div className="card p-0 overflow-hidden border-brand-dark-5">
+            {/* Cards Mobile (exibição completa sem corte de texto no celular) */}
+            <div className="md:hidden divide-y divide-brand-dark-5/40">
+              {despesasMes.length === 0 ? (
+                <div className="py-12 px-4 text-center text-gray-500 text-sm">
+                  Nenhuma despesa para o período selecionado.
+                </div>
+              ) : (
+                despesasMes.map(d => {
+                  const dataD = parseDataSegura(d.data);
+                  return (
+                    <div
+                      key={d.id}
+                      onClick={() => setDespesaDetalhe(d)}
+                      className="p-3.5 space-y-2.5 hover:bg-brand-dark-4/70 active:bg-brand-dark-4 transition-colors cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-[11px] text-gray-400">
+                              {dataD ? format(dataD, 'dd/MM/yyyy') : '—'}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider ${
+                              d.categoria === 'Retirada (Pró-labore)' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
+                              d.categoria === 'Pagamento Colaboradores (NF)' ? 'bg-brand-green/20 text-brand-green border border-brand-green/30' :
+                              'bg-brand-dark-4 text-gray-300 border border-brand-dark-5'
+                            }`}>
+                              {d.categoria}
+                            </span>
+                          </div>
+                          <p className="text-sm text-white font-semibold break-words whitespace-normal leading-snug">
+                            {d.descricao}
+                          </p>
+                        </div>
+                        <span className="font-black text-sm text-red-400 whitespace-nowrap shrink-0">
+                          -{formatarMoeda(d.valor)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-brand-dark-5/40">
+                        <div>
+                          {d.notaFiscalUrl ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                visualizarDocumentoBase64(d.notaFiscalUrl!, `NF_${d.numeroNf || d.id}.pdf`);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-blue/15 text-brand-blue-light border border-brand-blue/30 text-[11px] font-bold"
+                            >
+                              <Eye size={12} />
+                              Ver NF {d.numeroNf ? `#${d.numeroNf}` : ''}
+                            </button>
+                          ) : d.numeroNf ? (
+                            <span className="text-xs font-mono text-gray-300">NF #{d.numeroNf}</span>
+                          ) : (
+                            <span className="text-[11px] text-gray-500">Toque para detalhes</span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDespesaDetalhe(d);
+                            }}
+                            className="p-1.5 text-gray-400 hover:text-brand-blue-light rounded-lg hover:bg-brand-blue/10"
+                            title="Ver detalhes completos"
+                          >
+                            <Eye size={15} />
+                          </button>
+                          {podeExcluir && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (confirm('Excluir esta despesa?')) deletarDespesa(d.id);
+                              }}
+                              className="p-1.5 text-gray-400 hover:text-red-500 rounded-lg hover:bg-red-500/10"
+                              title="Excluir despesa"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Tabela Desktop com scroll horizontal seguro */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left">
               <thead>
                 <tr>
@@ -677,10 +858,16 @@ function FinanceiroDespachante() {
                     </td>
                   </tr>
                 ) : (
-                  despesasMes.map(d => (
-                    <tr key={d.id} className="hover:bg-brand-dark-4 transition-colors">
-                      <td className="table-cell font-mono text-[11px]">{format(parseISO(d.data), 'dd/MM/yyyy')}</td>
-                      <td className="table-cell text-white font-medium">{d.descricao}</td>
+                  despesasMes.map(d => {
+                    const dataD = parseDataSegura(d.data);
+                    return (
+                    <tr
+                      key={d.id}
+                      onClick={() => setDespesaDetalhe(d)}
+                      className="hover:bg-brand-dark-4 transition-colors cursor-pointer"
+                    >
+                      <td className="table-cell font-mono text-[11px] whitespace-nowrap">{dataD ? format(dataD, 'dd/MM/yyyy') : '—'}</td>
+                      <td className="table-cell text-white font-medium break-words whitespace-normal max-w-md">{d.descricao}</td>
                       <td className="table-cell whitespace-nowrap">
                         <span className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${
                           d.categoria === 'Retirada (Pró-labore)' ? 'bg-purple-500/20 text-purple-400 border border-purple-500/30' :
@@ -690,11 +877,14 @@ function FinanceiroDespachante() {
                           {d.categoria}
                         </span>
                       </td>
-                      <td className="table-cell">
+                      <td className="table-cell whitespace-nowrap">
                         {d.notaFiscalUrl ? (
                           <button
                             type="button"
-                            onClick={() => visualizarDocumentoBase64(d.notaFiscalUrl!, `NF_${d.numeroNf || d.id}.pdf`)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              visualizarDocumentoBase64(d.notaFiscalUrl!, `NF_${d.numeroNf || d.id}.pdf`);
+                            }}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-brand-blue/15 text-brand-blue-light border border-brand-blue/30 text-[10px] font-bold hover:underline"
                           >
                             <Eye size={12} />
@@ -710,11 +900,27 @@ function FinanceiroDespachante() {
                         -{formatarMoeda(d.valor)}
                       </td>
                       <td className="table-cell">
-                        <div className="flex justify-center">
+                        <div className="flex justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDespesaDetalhe(d);
+                            }}
+                            className="p-1.5 text-gray-500 hover:text-brand-blue-light transition-colors rounded-lg hover:bg-brand-blue/10"
+                            title="Ver lançamento completo"
+                          >
+                            <Eye size={15} />
+                          </button>
                           {podeExcluir && (
                             <button 
-                              onClick={() => { if(confirm('Excluir esta despesa?')) deletarDespesa(d.id) }}
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if(confirm('Excluir esta despesa?')) deletarDespesa(d.id);
+                              }}
                               className="p-1.5 text-gray-500 hover:text-red-500 transition-colors rounded-lg hover:bg-red-500/10"
+                              title="Excluir despesa"
                             >
                               <Trash2 size={16} />
                             </button>
@@ -722,10 +928,12 @@ function FinanceiroDespachante() {
                         </div>
                       </td>
                     </tr>
-                  ))
+                  );
+                  })
                 )}
               </tbody>
             </table>
+            </div>
           </div>
         </div>
       )}
@@ -741,11 +949,99 @@ function FinanceiroDespachante() {
         <GestaoPontoPagamentos dataInicio={dataInicio} dataFim={dataFim} />
       )}
 
+      {/* Modal Detalhes da Despesa (leitura completa no celular e desktop) */}
+      {despesaDetalhe && (
+        <div className="fixed inset-0 z-[105] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setDespesaDetalhe(null)} />
+          <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto relative z-10 animate-scale-up space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Detalhes do Lançamento</p>
+                <h3 className="text-lg font-black text-red-400 mt-0.5">-{formatarMoeda(despesaDetalhe.valor)}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDespesaDetalhe(null)}
+                className="px-2.5 py-1 rounded-lg bg-brand-dark-4 text-gray-300 hover:text-white text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl p-3">
+                <p className="text-[10px] font-bold uppercase text-gray-500 mb-1">Descrição</p>
+                <p className="text-white font-medium break-words whitespace-pre-wrap leading-relaxed">
+                  {despesaDetalhe.descricao}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl p-3">
+                  <p className="text-[10px] font-bold uppercase text-gray-500 mb-1">Data</p>
+                  <p className="text-gray-200 font-mono text-xs">
+                    {parseDataSegura(despesaDetalhe.data) ? format(parseDataSegura(despesaDetalhe.data)!, 'dd/MM/yyyy') : '—'}
+                  </p>
+                </div>
+                <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl p-3">
+                  <p className="text-[10px] font-bold uppercase text-gray-500 mb-1">Categoria</p>
+                  <p className="text-gray-200 font-semibold text-xs break-words">{despesaDetalhe.categoria}</p>
+                </div>
+              </div>
+
+              {(despesaDetalhe.notaFiscalUrl || despesaDetalhe.numeroNf) && (
+                <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-xl p-3 flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase text-gray-500">Nota Fiscal / Comprovante</p>
+                    <p className="text-xs text-gray-200 font-mono mt-0.5">
+                      {despesaDetalhe.numeroNf ? `NF #${despesaDetalhe.numeroNf}` : 'Documento anexado'}
+                    </p>
+                  </div>
+                  {despesaDetalhe.notaFiscalUrl && (
+                    <button
+                      type="button"
+                      onClick={() => visualizarDocumentoBase64(despesaDetalhe.notaFiscalUrl!, `NF_${despesaDetalhe.numeroNf || despesaDetalhe.id}.pdf`)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30 text-xs font-bold"
+                    >
+                      <Eye size={13} /> Abrir Anexo
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              {podeExcluir && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (confirm('Excluir esta despesa?')) {
+                      await deletarDespesa(despesaDetalhe.id);
+                      setDespesaDetalhe(null);
+                    }
+                  }}
+                  className="btn-danger-soft text-xs font-bold px-3 py-2"
+                >
+                  <Trash2 size={14} /> Excluir
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDespesaDetalhe(null)}
+                className="btn-primary flex-1 justify-center text-xs font-bold"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal Nova Despesa */}
       {novaDespesaModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setNovaDespesaModal(false)} />
-          <div className="card w-full max-w-md relative z-10 animate-scale-up">
+          <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto relative z-10 animate-scale-up">
             <h2 className="text-xl font-bold text-white mb-6">Lançar Despesa PJ</h2>
             
             <form onSubmit={handleSalvarDespesa} className="space-y-4">

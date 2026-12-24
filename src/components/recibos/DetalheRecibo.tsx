@@ -294,7 +294,7 @@ export function DetalheRecibo({ recibo: reciboOriginal }: DetalheReciboProps) {
             <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 mb-4 flex items-center gap-2">
               <List size={14} /> Descrição dos Serviços e Produtos
             </h3>
-            <div className="overflow-hidden rounded-xl border border-brand-dark-5 print:border-gray-200">
+            <div className="overflow-x-auto print:overflow-visible rounded-xl border border-brand-dark-5 print:border-gray-200">
               <table className="w-full text-left">
                 <thead className="bg-brand-dark text-white text-[10px] font-bold uppercase tracking-wider print:bg-gray-200 print:text-gray-900">
                   <tr>

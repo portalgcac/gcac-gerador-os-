@@ -900,7 +900,7 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
         {podeExcluir && (
           <button 
             onClick={() => setConfirmandoDelete(true)} 
-            className="btn-danger-soft w-full justify-center text-sm font-black uppercase tracking-wider"
+            className="btn-danger-soft col-span-2 sm:col-span-4 w-full justify-center text-xs sm:text-sm font-black uppercase tracking-wider"
           >
             <Trash2 size={16} />
             Excluir Ordem de Serviço
@@ -1564,7 +1564,8 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
             </div>
 
             <div className="bg-brand-dark-3 rounded-xl border border-brand-dark-5 overflow-hidden">
-              <table className="w-full text-left text-xs">
+              <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[460px]">
                 <thead>
                   <tr className="bg-brand-dark-2 border-b border-brand-dark-5">
                     <th className="px-4 py-2 font-bold text-gray-500 uppercase">Data</th>
@@ -1687,11 +1688,12 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={3} className="px-4 py-8 text-center text-gray-500 italic">Nenhum pagamento registrado.</td>
+                      <td colSpan={4} className="px-4 py-8 text-center text-gray-500 italic">Nenhum pagamento registrado.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         )}

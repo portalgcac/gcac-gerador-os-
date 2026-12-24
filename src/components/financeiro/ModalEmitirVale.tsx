@@ -4,7 +4,6 @@ import { useAuth } from '../../context/AuthContext';
 import { criarVale } from '../../services/valesColaboradoresService';
 import { fileToBase64 } from '../../utils/fileUtils';
 import { format } from 'date-fns';
-import { formatarMoeda } from '../../utils/formatters';
 import { gerarReciboValePdf } from '../../utils/reciboValePdf';
 import { supabase } from '../../db/supabase';
 
