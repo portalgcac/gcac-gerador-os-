@@ -84,41 +84,41 @@ export function CardAgendamento({ agendamento, onEdit, onView, onReagendar, onAg
       </div>
 
       <div className="mb-2">
-        <h3 className="font-bold text-white text-sm truncate leading-tight">{agendamento.clienteNome}</h3>
+        <h3 className="font-bold text-white text-sm break-words leading-tight">{agendamento.clienteNome}</h3>
         <div className="flex items-center gap-3 text-[10px] text-gray-400 mt-1">
           <span className="flex items-center gap-1"><Calendar size={10} className="text-brand-blue" /> {formatarDataParaWhatsApp(agendamento.data).split(' ')[0]}</span>
           <span className="flex items-center gap-1"><Clock size={10} className="text-brand-blue" /> {agendamento.horario}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10px] border-t border-brand-dark-5/50 pt-2 mb-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-1 text-[10px] border-t border-brand-dark-5/50 pt-2 mb-2">
         {agendamento.local && (
           <div className="flex items-center gap-1.5 min-w-0">
             <MapPin size={10} className="text-brand-blue flex-shrink-0" />
-            <span className="text-gray-400 truncate">{agendamento.local}</span>
+            <span className="text-gray-400 break-words">{agendamento.local}</span>
           </div>
         )}
         {!isProfissionalAutonomo && (
           <div className="flex items-center gap-1.5 min-w-0">
             <User size={10} className="text-brand-blue flex-shrink-0" />
-            <span className="text-gray-400 truncate">{agendamento.profissional}</span>
+            <span className="text-gray-400 break-words">{agendamento.profissional}</span>
           </div>
         )}
         {!isPsicologa && agendamento.arma && (
           <div className="flex items-center gap-1.5 min-w-0">
             <Crosshair size={10} className={isInstrutor ? 'text-amber-400 flex-shrink-0' : 'text-brand-blue flex-shrink-0'} />
-            <span className="text-gray-300 truncate font-semibold">{agendamento.arma}</span>
+            <span className="text-gray-300 break-words font-semibold">{agendamento.arma}</span>
           </div>
         )}
         {isProfissionalAutonomo && agendamento.clienteContato?.trim() && (
           <div className="flex items-center gap-1.5 min-w-0">
             <Phone size={10} className={isInstrutor ? 'text-amber-400 flex-shrink-0' : 'text-purple-400 flex-shrink-0'} />
-            <span className="text-gray-300 truncate">{agendamento.clienteContato}</span>
+            <span className="text-gray-300 break-words">{agendamento.clienteContato}</span>
           </div>
         )}
-        <div className="flex items-center gap-1.5 min-w-0 col-span-2 sm:col-span-1">
+        <div className="flex items-center gap-1.5 min-w-0 sm:col-span-1">
           <Users size={10} className="text-brand-green flex-shrink-0" />
-          <span className="text-gray-300 truncate text-[9px] uppercase">
+          <span className="text-gray-300 break-words text-[9px] uppercase">
             {agendamento.despachante || 'PARTICULAR / DIRETO'}
           </span>
         </div>

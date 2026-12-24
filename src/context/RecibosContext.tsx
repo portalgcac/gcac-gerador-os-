@@ -54,7 +54,10 @@ export function RecibosProvider({ children }: { children: React.ReactNode }) {
   const [recibos, setRecibos] = useState<Recibo[]>([]);
 
   const carregarRecibos = useCallback(async () => {
-    if (!usuario?.empresaId) return;
+    if (!usuario?.empresaId) {
+      setRecibos([]);
+      return;
+    }
     const { data, error } = await supabase
       .from('recibos')
       .select('*')

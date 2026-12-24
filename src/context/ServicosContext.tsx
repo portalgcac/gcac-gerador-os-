@@ -37,6 +37,7 @@ export function ServicosProvider({ children }: { children: React.ReactNode }) {
 
   const carregarServicos = useCallback(async () => {
     if (!usuario?.empresaId) {
+      setServicos([]);
       setCarregando(false);
       return;
     }

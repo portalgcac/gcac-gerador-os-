@@ -81,6 +81,7 @@ function safeIsWithinInterval(date: Date, start: Date | null, end: Date | null):
   if (!date || isNaN(date.getTime())) return false;
   if (!start || isNaN(start.getTime())) return true;
   if (!end || isNaN(end.getTime())) return true;
+  if (start > end) return false;
   return isWithinInterval(date, { start, end });
 }
 

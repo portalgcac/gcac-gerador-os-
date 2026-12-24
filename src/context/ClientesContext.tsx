@@ -226,7 +226,11 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
   }, [clientes]);
 
   const carregarClientes = useCallback(async (tentativa = 1) => {
-    if (!usuario?.empresaId || !estaAutenticado) return;
+    if (!usuario?.empresaId || !estaAutenticado) {
+      setClientes([]);
+      setCarregado(false);
+      return;
+    }
     try {
       const { data, error } = await supabase
         .from('clientes')

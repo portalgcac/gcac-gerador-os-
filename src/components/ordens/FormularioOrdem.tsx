@@ -458,7 +458,10 @@ export function FormularioOrdem({ ordemExistente }: FormularioOrdemProps) {
     descontoTexto:     ordemExistente?.desconto ? String(ordemExistente.desconto).replace('.', ',') : '',
   });
 
-  const [dataPagamentoInput, setDataPagamentoInput] = useState(() => new Date().toISOString().split('T')[0]);
+  const [dataPagamentoInput, setDataPagamentoInput] = useState(() => {
+    const agora = new Date();
+    return `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+  });
 
   const [clienteSelecionadoId, setClienteSelecionadoId] = useState<string | null>(() => {
     const state = location.state as { clientePreDefinido?: Cliente } | null;

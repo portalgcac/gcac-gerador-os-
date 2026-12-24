@@ -778,8 +778,8 @@ export function FormularioRecibo() {
                       : 'bg-brand-dark-4 border-brand-dark-5'
                   }`}
                 >
-                  <div className="flex-1 grid grid-cols-5 gap-3 items-center">
-                    <div className="col-span-3 space-y-1">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-5 gap-2 sm:gap-3 items-center min-w-0">
+                    <div className="sm:col-span-3 space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         {s.ordemNumero && ordensSelecionadas.length > 1 && (
                           <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30 shrink-0">
@@ -788,7 +788,7 @@ export function FormularioRecibo() {
                         )}
                         <input
                           type="text"
-                          className={`bg-transparent border-none text-sm font-bold w-full focus:ring-0 uppercase p-0 flex-1 min-w-[140px] ${
+                          className={`bg-transparent border-none text-sm font-bold w-full focus:ring-0 uppercase p-0 flex-1 min-w-0 ${
                             s.ehDesconto ? 'text-amber-300' : 'text-white'
                           }`}
                           value={s.nome}
@@ -802,7 +802,7 @@ export function FormularioRecibo() {
                         </div>
                       )}
                     </div>
-                    <div className="col-span-2 text-right flex items-center justify-end gap-1">
+                    <div className="sm:col-span-2 text-left sm:text-right flex items-center justify-start sm:justify-end gap-1">
                       <span className={`text-[10px] font-bold ${s.ehDesconto ? 'text-amber-400' : 'text-brand-green-light'}`}>
                         R$
                       </span>

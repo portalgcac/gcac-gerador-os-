@@ -183,7 +183,11 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
   // ─── Métodos de Agendamentos ─────────────────────────────────────────────
 
   const carregarAgendamentos = useCallback(async () => {
-    if (!estaAutenticado || !usuario?.empresaId) return;
+    if (!estaAutenticado || !usuario?.empresaId) {
+      setAgendamentos([]);
+      setEstaCarregando(false);
+      return;
+    }
     
     setEstaCarregando(true);
     let query = supabase
@@ -207,7 +211,10 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
   // ─── Métodos de Locais ───────────────────────────────────────────────────
 
   const carregarLocais = useCallback(async () => {
-    if (!estaAutenticado || !usuario?.empresaId) return;
+    if (!estaAutenticado || !usuario?.empresaId) {
+      setLocais([]);
+      return;
+    }
     const { data, error } = await supabase
       .from('locais_laudos')
       .select('*')
@@ -221,7 +228,10 @@ export function AgendamentosProvider({ children }: { children: React.ReactNode }
   // ─── Métodos de Profissionais ────────────────────────────────────────────
 
   const carregarProfissionais = useCallback(async () => {
-    if (!estaAutenticado || !usuario?.empresaId) return;
+    if (!estaAutenticado || !usuario?.empresaId) {
+      setProfissionais([]);
+      return;
+    }
     const { data, error } = await supabase
       .from('profissionais_laudos')
       .select('*')

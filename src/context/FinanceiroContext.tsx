@@ -77,6 +77,7 @@ export function FinanceiroProvider({ children }: { children: React.ReactNode }) 
 
   const carregarDespesas = useCallback(async () => {
     if (!usuario?.empresaId) {
+      setDespesas([]);
       setCarregando(false);
       return;
     }

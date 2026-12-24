@@ -308,6 +308,10 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
       temAcessoTenant = temAcessoRecurso('dash_lembretes');
     } else if (modulo === 'declaracoes') {
       temAcessoTenant = temAcessoRecurso('modulo_clientes') || temAcessoRecurso('modulo_declaracoes');
+    } else if (modulo === 'cursos') {
+      temAcessoTenant = false; // Exclusivo para contas Instrutor IAT (tratadas acima) ou Master Admin
+    } else if (modulo === 'relatorios') {
+      temAcessoTenant = temAcessoRecurso('fin_fluxo_caixa') || temAcessoRecurso('fin_exportacao') || temAcessoRecurso('modulo_ordens');
     } else if (modulo === 'ia_whatsapp') {
       temAcessoTenant = temAcessoRecurso('modulo_ia_whatsapp');
     }

@@ -181,7 +181,10 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
   }, [usuario]);
 
   const carregarOrdens = useCallback(async (tentativa = 1) => {
-    if (!usuario?.empresaId || !estaAutenticado) return;
+    if (!usuario?.empresaId || !estaAutenticado) {
+      setOrdens([]);
+      return;
+    }
 
     // Se estiver explicitamente sem internet, utiliza os dados já cacheados
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -235,13 +238,16 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
     }
   }, [usuario?.empresaId, estaAutenticado]);
 
+  const prevOnlineRef = React.useRef(online);
   useEffect(() => {
     carregarOrdens();
   }, [carregarOrdens]);
 
-  // Recarregar ordens automaticamente quando o dispositivo reconectar à internet
+  // Recarregar ordens automaticamente somente quando o dispositivo reconectar (offline -> online)
   useEffect(() => {
-    if (online && estaAutenticado && usuario?.empresaId) {
+    const reconectou = !prevOnlineRef.current && online;
+    prevOnlineRef.current = online;
+    if (reconectou && estaAutenticado && usuario?.empresaId) {
       carregarOrdens();
     }
   }, [online, estaAutenticado, usuario?.empresaId, carregarOrdens]);

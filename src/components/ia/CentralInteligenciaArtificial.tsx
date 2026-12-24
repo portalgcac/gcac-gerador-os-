@@ -728,12 +728,16 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
 
   // Auto-Responder Engine em background quando o modo é automático ou fora de expediente
   // (Desativado automaticamente se o Webhook 24/7 na nuvem já estiver sincronizado, evitando respostas duplicadas)
+  const autoResponderEmExecucaoRef = useRef(false);
   useEffect(() => {
     const modo = configuracao?.modoOperacao;
     if (modo !== 'automatico' && modo !== 'fora_expediente') return;
     if (webhookStatus.ativo && webhookStatus.sincronizado) return;
 
     const interval = setInterval(async () => {
+      if (autoResponderEmExecucaoRef.current) return;
+      autoResponderEmExecucaoRef.current = true;
+      try {
       const apiUrl = configuracao?.whatsappApiUrl?.trim();
       const apiKey = configuracao?.whatsappApiKey?.trim();
       const instancia = configuracao?.whatsappInstancia?.trim();
@@ -754,7 +758,6 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         }
       }
 
-      try {
         const chats = await buscarConversasEvolution(apiUrl, apiKey, instancia);
         for (const chat of chats.slice(0, 10)) {
           if (chat.remoteJid.includes('@g.us')) continue; // ignora grupos
@@ -1024,6 +1027,8 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
         }
       } catch (err) {
         console.error('Erro no Auto-Responder:', err);
+      } finally {
+        autoResponderEmExecucaoRef.current = false;
       }
     }, 12000); // Checa a cada 12 segundos
 
@@ -1033,6 +1038,9 @@ export function CentralInteligenciaArtificial({ abaInicial }: CentralInteligenci
     configuracao?.whatsappApiKey,
     configuracao?.mensagemBoasVindas,
     configuracao?.mensagemBoasVindasNovoCliente,
+    webhookStatus.ativo,
+    webhookStatus.sincronizado,
+    modeloSelecionado,
     chaveGemini,
     clientes,
     ordens,

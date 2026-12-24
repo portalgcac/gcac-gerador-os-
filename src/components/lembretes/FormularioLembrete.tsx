@@ -16,7 +16,12 @@ export function FormularioLembrete({ aberto, onClose, lembreteEdicao }: Formular
   
   const [titulo, setTitulo] = useState(lembreteEdicao?.titulo || '');
   const [descricao, setDescricao] = useState(lembreteEdicao?.descricao || '');
-  const [data, setData] = useState(lembreteEdicao?.data || new Date(Date.now() + 86400000).toISOString().split('T')[0]); // Default: Amanhã
+  const [data, setData] = useState(() => {
+    if (lembreteEdicao?.data) return lembreteEdicao.data;
+    const amanha = new Date();
+    amanha.setDate(amanha.getDate() + 1);
+    return `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`;
+  }); // Default: Amanhã
   const [horario, setHorario] = useState(lembreteEdicao?.horario || '');
   const [prioridade, setPrioridade] = useState<'baixa' | 'media' | 'alta'>(lembreteEdicao?.prioridade || 'media');
   const [clienteId, setClienteId] = useState(lembreteEdicao?.clienteId || '');

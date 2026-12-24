@@ -34,3 +34,9 @@ dist-ssr
 .vercel
 .env*
 GEMINI.md
+
+# Planilhas sensíveis (LGPD) e scripts temporários locais
+DADOS PESSOAIS.xlsx
+serviços antigo sistema.xlsx
+/*.xlsx
+scratch/

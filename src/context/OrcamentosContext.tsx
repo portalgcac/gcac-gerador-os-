@@ -61,7 +61,10 @@ export function OrcamentosProvider({ children }: { children: React.ReactNode }) 
   const [orcamentos, setOrcamentos] = useState<Orcamento[]>([]);
 
   const carregarOrcamentos = useCallback(async () => {
-    if (!usuario?.empresaId) return;
+    if (!usuario?.empresaId) {
+      setOrcamentos([]);
+      return;
+    }
     const { data, error } = await supabase
       .from('orcamentos')
       .select('*')
