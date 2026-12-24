@@ -369,16 +369,33 @@ export function Relatorios() {
     return counts;
   }, [ordensFiltradas]);
 
+  const obterServicosFiltradosExec = (o: typeof ordens[number]) => {
+    const lista = o.servicos || [];
+    if (filtroExecOS.length === 0) return lista;
+    return lista.filter(s => filtroExecOS.includes(s.statusExecucao || 'Não Iniciado'));
+  };
+
   const execStatusCounts = useMemo(() => {
-    const counts = { 'Não Iniciado': 0, 'Iniciado — Montando Processo': 0, 'Aguardando Documentos': 0, 'Protocolado — Ag. PF': 0, Concluído: 0, 'Cancelado / Não Executado': 0 };
+    const counts = {
+      'Não Iniciado': 0,
+      'Iniciado — Montando Processo': 0,
+      'Aguardando Documentos': 0,
+      'Aguardando Etapa / Programado': 0,
+      'Protocolado — Ag. PF': 0,
+      Concluído: 0,
+      'Cancelado / Não Executado': 0
+    };
     ordensFiltradas.forEach(o => {
-      o.servicos?.forEach(s => {
+      const lista = filtroExecOS.length > 0
+        ? (o.servicos || []).filter(s => filtroExecOS.includes(s.statusExecucao || 'Não Iniciado'))
+        : (o.servicos || []);
+      lista.forEach(s => {
         const stat = s.statusExecucao || 'Não Iniciado';
         if (stat in counts) counts[stat as keyof typeof counts]++;
       });
     });
     return counts;
-  }, [ordensFiltradas]);
+  }, [ordensFiltradas, filtroExecOS]);
 
   // OS abertas na semana/mês/ano para estatísticas rápidas
   const ordensPorPeriodoSemanaMesAno = useMemo(() => {
@@ -871,6 +888,7 @@ export function Relatorios() {
         ['Serviços: Não Iniciado', execStatusCounts['Não Iniciado']],
         ['Serviços: Iniciado', execStatusCounts['Iniciado — Montando Processo']],
         ['Serviços: Aguardando Documentos', execStatusCounts['Aguardando Documentos']],
+        ['Serviços: Aguardando Etapa / Programado', execStatusCounts['Aguardando Etapa / Programado']],
         ['Serviços: Protocolado', execStatusCounts['Protocolado — Ag. PF']],
         ['Serviços: Concluído', execStatusCounts.Concluído],
         ['Serviços: Cancelado / Não Executado', execStatusCounts['Cancelado / Não Executado']],
@@ -889,7 +907,14 @@ export function Relatorios() {
         'Valor Pago': o.valorPago,
         'Status Financeiro': o.status,
         'Canal Atendimento': o.canalAtendimento || '',
-        'Serviços': o.servicos?.map(s => `${padronizarNomeServico(s.nome, servicosCatalog)} (${s.statusExecucao || 'N/I'})`).join(' | ') || ''
+        'Serviços': obterServicosFiltradosExec(o)
+          .map(s => {
+            const base = `${padronizarNomeServico(s.nome, servicosCatalog)} (${s.statusExecucao || 'N/I'})`;
+            return s.statusExecucao === 'Aguardando Etapa / Programado' && s.motivoEspera
+              ? `${base} [Motivo: ${s.motivoEspera}]`
+              : base;
+          })
+          .join(' | ') || ''
       }));
       const wsDet = XLSX.utils.json_to_sheet(detalheOS);
       XLSX.utils.book_append_sheet(wb, wsDet, 'Listagem OS');
@@ -2154,8 +2179,19 @@ export function Relatorios() {
                               {o.status}
                             </span>
                           </td>
-                          <td className="px-4 py-2.5 text-[10px] text-gray-400 max-w-[200px] truncate print:max-w-none print:whitespace-normal print:break-words print:text-black" title={o.servicos?.map(s => padronizarNomeServico(s.nome, servicosCatalog)).join(', ')}>
-                            {o.servicos?.map(s => padronizarNomeServico(s.nome, servicosCatalog)).join(', ')}
+                          <td
+                            className="px-4 py-2.5 text-[10px] text-gray-400 max-w-[200px] truncate print:max-w-none print:whitespace-normal print:break-words print:text-black"
+                            title={obterServicosFiltradosExec(o)
+                              .map(s =>
+                                s.statusExecucao === 'Aguardando Etapa / Programado' && s.motivoEspera
+                                  ? `${padronizarNomeServico(s.nome, servicosCatalog)} (${s.motivoEspera})`
+                                  : padronizarNomeServico(s.nome, servicosCatalog)
+                              )
+                              .join(', ')}
+                          >
+                            {obterServicosFiltradosExec(o)
+                              .map(s => padronizarNomeServico(s.nome, servicosCatalog))
+                              .join(', ')}
                           </td>
                         </tr>
                       ))

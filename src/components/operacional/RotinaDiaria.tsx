@@ -69,11 +69,14 @@ export function RotinaDiaria() {
     ordemId: string;
     numeroOS: number;
     nomeCliente: string;
+    cpfCliente?: string;
     servicoId: string;
     servicoNome: string;
     dataAtual?: string;
+    motivoAtual?: string;
   } | null>(null);
   const [dataEsperaInput, setDataEsperaInput] = useState<string>('');
+  const [motivoEsperaInput, setMotivoEsperaInput] = useState<string>('');
 
   // 1. Fila para Protocolar (Itens não protocolados ou com agendamento já vencido/atingido)
   const filaProtocolar = useMemo(() => {
@@ -252,10 +255,12 @@ export function RotinaDiaria() {
     try {
       await atualizarDadosServico(modalEspera.ordemId, modalEspera.servicoId, {
         statusExecucao: 'Aguardando Etapa / Programado',
-        dataProgramada: dataEsperaInput || undefined
+        dataProgramada: dataEsperaInput || undefined,
+        motivoEspera: motivoEsperaInput.trim() || undefined,
       });
       setModalEspera(null);
       setDataEsperaInput('');
+      setMotivoEsperaInput('');
       mostrar(
         'sucesso',
         dataEsperaInput
@@ -642,11 +647,14 @@ export function RotinaDiaria() {
                                   ordemId: o.id,
                                   numeroOS: o.numero,
                                   nomeCliente: o.nomeCliente,
+                                  cpfCliente: o.cpf,
                                   servicoId: s.id,
                                   servicoNome: s.nome,
-                                  dataAtual: s.dataProgramada
+                                  dataAtual: s.dataProgramada,
+                                  motivoAtual: s.motivoEspera
                                 });
                                 setDataEsperaInput(s.dataProgramada || '');
+                                setMotivoEsperaInput(s.motivoEspera || '');
                               }}
                               className="px-2 py-1 rounded text-[9px] font-bold bg-indigo-500/15 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 flex items-center gap-1 transition-all whitespace-nowrap"
                               title="Adiar para 1-2 meses ou aguardar etapa anterior da PF"
@@ -938,10 +946,15 @@ export function RotinaDiaria() {
                               </span>
                             ) : (
                               <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/25 font-bold whitespace-nowrap">
-                                🔗 Aguardando liberação da etapa anterior ({s.etapaOrigemNome || 'PF'})
+                                🔗 Aguardando etapa ({s.etapaOrigemNome || 'PF'})
                               </span>
                             )}
                           </div>
+                          {s.motivoEspera && s.motivoEspera.trim() && (
+                            <span className="text-[11px] text-indigo-200 bg-indigo-500/15 border border-indigo-500/25 rounded px-2 py-1 mt-1.5 leading-snug break-words">
+                              <strong className="text-indigo-300 font-bold">⏸️ Motivo:</strong> {s.motivoEspera}
+                            </span>
+                          )}
                           {s.armaModelo && (
                             <span className="text-[10px] text-amber-400 font-semibold mt-1 break-words">
                               ⚔️ {s.armaModelo}
@@ -962,15 +975,18 @@ export function RotinaDiaria() {
                                 ordemId: o.id,
                                 numeroOS: o.numero,
                                 nomeCliente: o.nomeCliente,
+                                cpfCliente: o.cpf,
                                 servicoId: s.id,
                                 servicoNome: s.nome,
-                                dataAtual: s.dataProgramada
+                                dataAtual: s.dataProgramada,
+                                motivoAtual: s.motivoEspera
                               });
                               setDataEsperaInput(s.dataProgramada || '');
+                              setMotivoEsperaInput(s.motivoEspera || '');
                             }}
                             className="px-2 py-1 rounded text-[10px] font-bold bg-brand-dark-4 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 transition-all whitespace-nowrap"
                           >
-                            📅 Data
+                            📅 Data / Motivo
                           </button>
                           <button
                             type="button"
@@ -1118,6 +1134,52 @@ export function RotinaDiaria() {
                 value={dataEsperaInput}
                 onChange={e => setDataEsperaInput(e.target.value)}
               />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="label">Motivo / Etapa aguardada (opcional)</label>
+              <textarea
+                rows={2}
+                className="input text-xs"
+                placeholder="Ex: Aguardando sair Renovação de CRAF (OS #0647) para emitir as guias"
+                value={motivoEsperaInput}
+                onChange={e => setMotivoEsperaInput(e.target.value)}
+              />
+              {(() => {
+                const cpfAlvo = (modalEspera.cpfCliente || '').replace(/\D/g, '');
+                const nomeAlvo = removerAcentos((modalEspera.nomeCliente || '').trim().toUpperCase().replace(/\s+/g, ' '));
+                const outras = ordens
+                  .filter(o => {
+                    if (o.id === modalEspera.ordemId) return false;
+                    const oCpf = (o.cpf || '').replace(/\D/g, '');
+                    const oNome = removerAcentos((o.nomeCliente || '').trim().toUpperCase().replace(/\s+/g, ' '));
+                    const mesmo = (cpfAlvo.length >= 11 && oCpf === cpfAlvo) || (nomeAlvo.length > 0 && oNome === nomeAlvo);
+                    if (!mesmo) return false;
+                    return (o.servicos || []).some(
+                      s => s.statusExecucao !== 'Concluído' && s.statusExecucao !== 'Cancelado / Não Executado'
+                    );
+                  })
+                  .slice(0, 3);
+                if (outras.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {outras.map(outra => {
+                      const nomes = Array.from(new Set((outra.servicos || []).map(s => s.nome).filter(Boolean))).slice(0, 2);
+                      const sugestao = `Aguardando ${nomes.join(' + ') || 'etapa'} (${formatarNumeroOS(outra.numero)})`;
+                      return (
+                        <button
+                          key={outra.id}
+                          type="button"
+                          onClick={() => setMotivoEsperaInput(sugestao)}
+                          className="px-2 py-0.5 rounded bg-brand-dark-3 hover:bg-indigo-500/20 text-[10px] text-indigo-300 border border-indigo-500/25 transition-colors"
+                        >
+                          🔗 {sugestao}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="flex gap-2 pt-2">

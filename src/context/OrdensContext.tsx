@@ -676,7 +676,9 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
             ...(arquivoUrl !== undefined ? { arquivoUrl } : {}),
             ...(armaId !== undefined ? { armaId } : {}),
             ...(armaModelo !== undefined ? { armaModelo } : {}),
-            ...(novoStatus !== 'Aguardando Etapa / Programado' && s.dataProgramada ? { dataProgramada: undefined } : {})
+            ...(novoStatus !== 'Aguardando Etapa / Programado' && (s.dataProgramada || s.motivoEspera)
+              ? { dataProgramada: undefined, motivoEspera: undefined }
+              : {})
           } 
         : s
     );
@@ -808,6 +810,15 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
         dadosParciais.dataProgramada
           ? `Serviço "${rotuloServico}" programado para ${dadosParciais.dataProgramada}`
           : `Agendamento futuro removido do serviço "${rotuloServico}"`
+      );
+    }
+    if (dadosParciais.motivoEspera !== undefined && (dadosParciais.motivoEspera || '') !== (servicoOriginal.motivoEspera || '')) {
+      novoHistorico = adicionarEvento(
+        novoHistorico,
+        'sistema',
+        dadosParciais.motivoEspera
+          ? `Motivo da espera de "${rotuloServico}": ${dadosParciais.motivoEspera}`
+          : `Motivo da espera removido de "${rotuloServico}"`
       );
     }
 

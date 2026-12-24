@@ -181,6 +181,7 @@ export interface OrdemDeServico {
     gtDestino?: string;
     dataProgramada?: string; // YYYY-MM-DD (data para despertar da espera e entrar na fila de protocolo)
     etapaOrigemNome?: string; // Nome da etapa/combo que gerou este item
+    motivoEspera?: string; // Observação/motivo do porquê está aguardando etapa/programado
     acervoDestino?: 'Caça' | 'Tiro Desportivo' | 'Coleção'; // Novo acervo em Transferência entre Acervos
   }[];
   valor: number;

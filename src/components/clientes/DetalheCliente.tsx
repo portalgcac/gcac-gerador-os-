@@ -1231,7 +1231,10 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                       path: `/ordens/${o.id}`,
                       servicos: o.servicos ? o.servicos.map(s => ({
                         nome: s.nome,
-                        statusExecucao: s.statusExecucao
+                        statusExecucao: s.statusExecucao,
+                        motivoEspera: s.motivoEspera,
+                        dataProgramada: s.dataProgramada,
+                        etapaOrigemNome: s.etapaOrigemNome
                       })) : [],
                       execucao: o.servicos ? obterResumoExecucao(o.servicos) : null
                     }))} 
@@ -1671,6 +1674,9 @@ function HistoryList({ items, emptyMsg }: { items: any[], emptyMsg: string }) {
                         case 'Aguardando Documentos':
                           badgeClass = 'bg-yellow-500/10 text-yellow-300 border-yellow-500/20';
                           break;
+                        case 'Aguardando Etapa / Programado':
+                          badgeClass = 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
+                          break;
                         case 'Protocolado — Ag. PF':
                           badgeClass = 'bg-purple-500/10 text-purple-300 border-purple-500/20';
                           break;
@@ -1684,7 +1690,11 @@ function HistoryList({ items, emptyMsg }: { items: any[], emptyMsg: string }) {
                       <span 
                         key={idx} 
                         className={`px-1.5 py-0.5 rounded text-[9px] border font-semibold uppercase tracking-wider flex items-center flex-wrap gap-1 whitespace-normal break-words max-w-full ${badgeClass}`}
-                        title={statusExec}
+                        title={
+                          isObj && servico.motivoEspera
+                            ? `${statusExec || ''} — ${servico.motivoEspera}`
+                            : statusExec
+                        }
                       >
                         {icon && <span>{icon}</span>}
                         <span>{nome}</span>
@@ -1694,6 +1704,49 @@ function HistoryList({ items, emptyMsg }: { items: any[], emptyMsg: string }) {
                   })}
                 </div>
               )}
+
+              {item.servicos && item.servicos.length > 0 && (() => {
+                const infosEspera = Array.from(
+                  new Set(
+                    item.servicos
+                      .filter(
+                        (s: any) =>
+                          typeof s === 'object' &&
+                          s !== null &&
+                          s.statusExecucao === 'Aguardando Etapa / Programado' &&
+                          (s.motivoEspera || s.dataProgramada || s.etapaOrigemNome)
+                      )
+                      .map((s: any) => {
+                        const partes: string[] = [];
+                        if (s.motivoEspera && s.motivoEspera.trim()) {
+                          partes.push(s.motivoEspera.trim());
+                        } else if (s.etapaOrigemNome) {
+                          partes.push(`Aguardando conclusão de ${s.etapaOrigemNome}`);
+                        }
+                        if (s.dataProgramada) {
+                          partes.push(`Programado p/ ${String(s.dataProgramada).split('-').reverse().join('/')}`);
+                        }
+                        return partes.join(' • ');
+                      })
+                      .filter(Boolean)
+                  )
+                ) as string[];
+
+                if (infosEspera.length === 0) return null;
+
+                return (
+                  <div className="mt-1.5 space-y-1">
+                    {infosEspera.map((texto, i) => (
+                      <div
+                        key={i}
+                        className="text-[10px] text-indigo-200 bg-indigo-500/10 border border-indigo-500/25 rounded-md px-2 py-1 leading-snug break-words"
+                      >
+                        <span className="font-bold text-indigo-300">⏸️ Motivo da espera:</span> {texto}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           </div>
           <div className="flex items-center gap-4 shrink-0 ml-4 self-center">

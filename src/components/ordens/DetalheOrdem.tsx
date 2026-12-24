@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Edit, Trash2, FileDown, Printer, Cloud, CloudOff, CheckCircle,
@@ -49,7 +49,7 @@ interface DetalheOrdemProps {
 export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
   const navigate = useNavigate();
   const { 
-    deletarOrdem, atualizarStatusServico, atualizarDadosServico, atualizarOrdem, 
+    ordens, deletarOrdem, atualizarStatusServico, atualizarDadosServico, atualizarOrdem, 
     atualizarGruServico, registrarPagamento, removerPagamento,
     sincronizarComPerfil, sincronizarOrdem
   } = useOrdens();
@@ -71,6 +71,28 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
   const [dropdownFormaAberto, setDropdownFormaAberto] = useState(false);
   const [modalWhatsAppAberto, setModalWhatsAppAberto] = useState(false);
   const [mensagemWhatsApp, setMensagemWhatsApp] = useState('');
+  const [motivosEsperaEdit, setMotivosEsperaEdit] = useState<Record<string, string>>({});
+  const [salvandoMotivoId, setSalvandoMotivoId] = useState<string | null>(null);
+
+  // Outras O.S. ativas do mesmo cliente (para atalho 1-clique no motivo da etapa em espera)
+  const outrasOrdensAtivasCliente = useMemo(() => {
+    const cpfLimpo = (ordem.cpf || '').replace(/\D/g, '');
+    const nomeNorm = removerAcentos((ordem.nomeCliente || '').trim().toUpperCase().replace(/\s+/g, ' '));
+    return ordens
+      .filter(o => {
+        if (o.id === ordem.id) return false;
+        const oCpf = (o.cpf || '').replace(/\D/g, '');
+        const oNome = removerAcentos((o.nomeCliente || '').trim().toUpperCase().replace(/\s+/g, ' '));
+        const mesmoCliente = (cpfLimpo.length >= 11 && oCpf === cpfLimpo) || (nomeNorm.length > 0 && oNome === nomeNorm);
+        if (!mesmoCliente) return false;
+        const temAtivo = (o.servicos || []).some(
+          s => s.statusExecucao !== 'Concluído' && s.statusExecucao !== 'Cancelado / Não Executado'
+        );
+        return temAtivo;
+      })
+      .sort((a, b) => b.numero - a.numero)
+      .slice(0, 4);
+  }, [ordens, ordem.id, ordem.cpf, ordem.nomeCliente]);
   const [editandoDesconto, setEditandoDesconto] = useState(false);
   const [valorDescontoInput, setValorDescontoInput] = useState(String(ordem.desconto || 0));
   const [modalProtocoloAberto, setModalProtocoloAberto] = useState(false);
@@ -509,6 +531,47 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
     dt.setDate(dt.getDate() + dias);
     const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     await handleDefinirDataProgramada(servicoId, iso);
+  };
+
+  const handleSalvarMotivoEspera = async (servicoId: string, valorTexto?: string, aplicarEmTodos = false) => {
+    const servAtual = (ordem.servicos || []).find(s => s.id === servicoId);
+    const textoBruto = valorTexto !== undefined ? valorTexto : (motivosEsperaEdit[servicoId] ?? servAtual?.motivoEspera ?? '');
+    const limpo = textoBruto.trim();
+
+    if (!aplicarEmTodos && limpo === (servAtual?.motivoEspera || '').trim()) {
+      setMotivosEsperaEdit(prev => {
+        const next = { ...prev };
+        delete next[servicoId];
+        return next;
+      });
+      return;
+    }
+
+    setSalvandoMotivoId(servicoId);
+    try {
+      if (aplicarEmTodos) {
+        const novosServicos = (ordem.servicos || []).map(s =>
+          s.statusExecucao === 'Aguardando Etapa / Programado'
+            ? { ...s, motivoEspera: limpo || undefined }
+            : s
+        );
+        await atualizarOrdem(ordem.id, { servicos: novosServicos });
+        setMotivosEsperaEdit({});
+        mostrar('sucesso', 'Observação da espera aplicada a todos os itens em espera desta O.S.!');
+      } else {
+        await atualizarDadosServico(ordem.id, servicoId, { motivoEspera: limpo || undefined });
+        setMotivosEsperaEdit(prev => {
+          const next = { ...prev };
+          delete next[servicoId];
+          return next;
+        });
+        mostrar('sucesso', limpo ? 'Observação da etapa em espera salva!' : 'Observação da espera removida.');
+      }
+    } catch {
+      mostrar('erro', 'Erro ao salvar observação da etapa em espera.');
+    } finally {
+      setSalvandoMotivoId(null);
+    }
   };
 
   const confirmarProtocolo = async () => {
@@ -1034,47 +1097,126 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
                 </div>
 
                 {/* Painel rápido quando em Aguardando Etapa / Programado */}
-                {serv.statusExecucao === 'Aguardando Etapa / Programado' && (
-                  <div className="mb-3 p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-200">
-                      <CalendarClock size={14} className="text-indigo-400 shrink-0" />
-                      <span className="text-[11px] font-bold">
-                        {serv.dataProgramada
-                          ? `Programado p/ ${serv.dataProgramada.split('-').reverse().join('/')}`
-                          : 'Aguardando conclusão da etapa anterior na PF'}
-                      </span>
-                      <input
-                        type="date"
-                        className="bg-brand-dark-3 border border-indigo-500/30 rounded px-2 py-0.5 text-[11px] text-white outline-none"
-                        value={serv.dataProgramada || ''}
-                        onChange={e => handleDefinirDataProgramada(serv.id, e.target.value || undefined)}
-                        title="Alterar data programada"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleProgramarDias(serv.id, 30)}
-                        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-brand-dark-3 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/20"
-                      >
-                        +30d
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleProgramarDias(serv.id, 60)}
-                        className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-brand-dark-3 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/20"
-                      >
-                        +60d
-                      </button>
+                {serv.statusExecucao === 'Aguardando Etapa / Programado' && (() => {
+                  const valorMotivoAtual =
+                    motivosEsperaEdit[serv.id] !== undefined
+                      ? motivosEsperaEdit[serv.id]
+                      : (serv.motivoEspera || '');
+                  const qtdEmEsperaNaOS = (ordem.servicos || []).filter(
+                    s => s.statusExecucao === 'Aguardando Etapa / Programado'
+                  ).length;
+
+                  return (
+                    <div className="mb-3 p-2.5 rounded-lg bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-200">
+                          <CalendarClock size={14} className="text-indigo-400 shrink-0" />
+                          <span className="text-[11px] font-bold">
+                            {serv.dataProgramada
+                              ? `Programado p/ ${serv.dataProgramada.split('-').reverse().join('/')}`
+                              : 'Aguardando conclusão da etapa anterior na PF'}
+                          </span>
+                          <input
+                            type="date"
+                            className="bg-brand-dark-3 border border-indigo-500/30 rounded px-2 py-0.5 text-[11px] text-white outline-none"
+                            value={serv.dataProgramada || ''}
+                            onChange={e => handleDefinirDataProgramada(serv.id, e.target.value || undefined)}
+                            title="Alterar data programada"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleProgramarDias(serv.id, 30)}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-brand-dark-3 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/20"
+                          >
+                            +30d
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleProgramarDias(serv.id, 60)}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-brand-dark-3 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/20"
+                          >
+                            +60d
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleMudarStatus(serv.id, 'Não Iniciado')}
+                          className="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all"
+                        >
+                          <Zap size={11} />
+                          Liberar p/ Fila Agora
+                        </button>
+                      </div>
+
+                      {/* Campo de observação / motivo da espera */}
+                      <div className="pt-2 border-t border-indigo-500/20 space-y-1.5">
+                        <div className="flex flex-col sm:flex-row gap-1.5">
+                          <input
+                            type="text"
+                            className="flex-1 bg-brand-dark-3 border border-indigo-500/30 focus:border-indigo-400 rounded-md px-2.5 py-1.5 text-xs text-white placeholder:text-gray-500 outline-none"
+                            placeholder="Motivo / Etapa aguardada (ex: Aguardando sair Renovação de CRAF — OS #0647)"
+                            value={valorMotivoAtual}
+                            onChange={e =>
+                              setMotivosEsperaEdit(prev => ({ ...prev, [serv.id]: e.target.value }))
+                            }
+                            onBlur={() => handleSalvarMotivoEspera(serv.id)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleSalvarMotivoEspera(serv.id);
+                              }
+                            }}
+                          />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={salvandoMotivoId === serv.id}
+                              onClick={() => handleSalvarMotivoEspera(serv.id)}
+                              className="px-2.5 py-1.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-500/30 text-[10px] font-bold uppercase tracking-wider transition-all disabled:opacity-50"
+                            >
+                              {salvandoMotivoId === serv.id ? 'Salvando...' : 'Salvar Motivo'}
+                            </button>
+                            {qtdEmEsperaNaOS > 1 && valorMotivoAtual.trim() && (
+                              <button
+                                type="button"
+                                disabled={salvandoMotivoId === serv.id}
+                                onClick={() => handleSalvarMotivoEspera(serv.id, valorMotivoAtual, true)}
+                                className="px-2 py-1.5 rounded-md bg-brand-dark-3 hover:bg-indigo-500/20 text-indigo-300 border border-indigo-500/25 text-[10px] font-bold transition-all disabled:opacity-50"
+                                title="Copiar esta mesma observação para todos os serviços em espera desta O.S."
+                              >
+                                Aplicar em todos ({qtdEmEsperaNaOS})
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Atalhos rápidos com outras O.S. abertas do cliente */}
+                        {outrasOrdensAtivasCliente.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] text-indigo-300/80 font-semibold">Atalho rápido:</span>
+                            {outrasOrdensAtivasCliente.map(outra => {
+                              const nomesUnicos = Array.from(
+                                new Set((outra.servicos || []).map(s => s.nome).filter(Boolean))
+                              ).slice(0, 2);
+                              const textoSugestao = `Aguardando ${nomesUnicos.join(' + ') || 'etapa'} (${formatarNumeroOS(outra.numero)})`;
+                              return (
+                                <button
+                                  key={outra.id}
+                                  type="button"
+                                  onClick={() => handleSalvarMotivoEspera(serv.id, textoSugestao)}
+                                  className="px-2 py-0.5 rounded bg-brand-dark-3/90 hover:bg-indigo-500/25 text-[10px] text-indigo-200 border border-indigo-500/25 transition-colors"
+                                  title="Clique para preencher e salvar automaticamente"
+                                >
+                                  🔗 {textoSugestao}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleMudarStatus(serv.id, 'Não Iniciado')}
-                      className="px-2.5 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 transition-all"
-                    >
-                      <Zap size={11} />
-                      Liberar p/ Fila Agora
-                    </button>
-                  </div>
-                )}
+                  );
+                })()}
 
                 <div className="flex flex-col gap-1.5 pl-4 border-l-2 border-brand-dark-5">
                   {serv.protocolo && (
