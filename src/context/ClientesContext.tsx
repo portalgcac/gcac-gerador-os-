@@ -91,6 +91,7 @@ interface ClientesContextType {
   // Gestão de Créditos
   buscarCreditos: (clienteId: string) => Promise<CreditoCliente[]>;
   adicionarCredito: (credito: Omit<CreditoCliente, 'id' | 'criadoEm'>) => Promise<void>;
+  atualizarCredito: (id: string, dados: Partial<Pick<CreditoCliente, 'tipo' | 'valor' | 'descricao'>>) => Promise<void>;
   deletarCredito: (id: string) => Promise<void>;
 
   // Gestão de Modelos de Declaração
@@ -1420,6 +1421,21 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
   }, [usuario]);
 
+  const atualizarCredito = useCallback(async (
+    id: string,
+    dados: Partial<Pick<CreditoCliente, 'tipo' | 'valor' | 'descricao'>>
+  ) => {
+    const payload: Record<string, any> = {};
+    if (dados.tipo !== undefined) payload.tipo = dados.tipo;
+    if (dados.valor !== undefined) payload.valor = dados.valor;
+    if (dados.descricao !== undefined) payload.descricao = dados.descricao;
+    const { error } = await supabase
+      .from('creditos_cliente')
+      .update(payload)
+      .eq('id', id);
+    if (error) throw error;
+  }, []);
+
   const deletarCredito = useCallback(async (id: string) => {
     const { error } = await supabase.from('creditos_cliente').delete().eq('id', id);
     if (error) throw error;
@@ -1803,6 +1819,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       deletarManejo,
       buscarCreditos,
       adicionarCredito,
+      atualizarCredito,
       deletarCredito,
       buscarModelosDeclaracao,
       salvarModeloDeclaracao,
