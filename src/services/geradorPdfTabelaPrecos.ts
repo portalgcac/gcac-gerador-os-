@@ -5,6 +5,7 @@ import { isLaudoExame, obterRotuloCategoria } from '../utils/categoriaHelper';
 
 const VERDE = '#6DBE45';
 const AZUL = '#1B6FBF';
+const AMBAR = '#B45309';
 const ESCURO = '#0D0D0D';
 const SLATE_HEAD = '#1F2937';
 const TEXTO_ESCURO = '#111827';
@@ -166,10 +167,11 @@ export async function gerarPdfTabelaPrecosBlob(
 
   // Posições das colunas da tabela
   const xNum = margem + 3;
-  const xServico = margem + 12;
-  const xNaoFiliadoRight = largura - margem - 36;
-  const xFiliadoRight = largura - margem - 3.5;
-  const larguraColServico = xNaoFiliadoRight - 30 - xServico;
+  const xServico = margem + 11.5;
+  const xTaxaPFRight = largura - margem - 3;
+  const xFiliadoRight = xTaxaPFRight - 28;
+  const xNaoFiliadoRight = xFiliadoRight - 29;
+  const larguraColServico = xNaoFiliadoRight - 26 - xServico;
 
   const desenharCabecalhoPrincipal = (): number => {
     // Barra superior escura
@@ -248,8 +250,8 @@ export async function gerarPdfTabelaPrecosBlob(
     // Barra informativa logo abaixo do cabeçalho
     let yAtual = 39;
     const textoInfo = clubeParceiro
-      ? `Valores de referência para clientes Não Filiados e Filiados (${clubeParceiro}). Valores expressos em Reais (R$).`
-      : 'Valores de referência para clientes Não Filiados e Filiados. Valores expressos em Reais (R$).';
+      ? `Valores de referência para clientes Não Filiados e Filiados (${clubeParceiro}), com indicação da Taxa PF de cada serviço. Valores expressos em Reais (R$).`
+      : 'Valores de referência para clientes Não Filiados e Filiados, com indicação da Taxa PF de cada serviço. Valores expressos em Reais (R$).';
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
@@ -295,7 +297,7 @@ export async function gerarPdfTabelaPrecosBlob(
 
     doc.setTextColor('#FFFFFF');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8);
+    doc.setFontSize(7.8);
     doc.text('#', xNum, yPos + 5.6);
     doc.text('SERVIÇO', xServico, yPos + 5.6);
     doc.text('NÃO FILIADO', xNaoFiliadoRight, yPos + 5.6, { align: 'right' });
@@ -303,6 +305,10 @@ export async function gerarPdfTabelaPrecosBlob(
     // Destaque sutil na coluna Filiado
     doc.setTextColor('#93C5FD');
     doc.text('FILIADO', xFiliadoRight, yPos + 5.6, { align: 'right' });
+
+    // Destaque sutil na coluna Taxa PF
+    doc.setTextColor('#FCD34D');
+    doc.text('TAXA PF', xTaxaPFRight, yPos + 5.6, { align: 'right' });
 
     return yPos + 8.5;
   };
@@ -383,7 +389,7 @@ export async function gerarPdfTabelaPrecosBlob(
         doc.setFontSize(8.5);
         doc.text(linhasNome, xServico, yTextoBase);
 
-        // Valor Não Filiado (Preço Padrão)
+        // Valor Não Filiado (Preço Padrão), Filiado e Taxa PF
         const valorNaoFiliado = Number(servico.valorPadrao) || 0;
         const valorFiliadoEfetivo =
           servico.valorFiliado !== undefined &&
@@ -391,17 +397,24 @@ export async function gerarPdfTabelaPrecosBlob(
           Number(servico.valorFiliado) > 0
             ? Number(servico.valorFiliado)
             : valorNaoFiliado;
+        const valorTaxaPF = Number(servico.taxaPF) || 0;
 
         doc.setTextColor(TEXTO_ESCURO);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.8);
+        doc.setFontSize(8.5);
         doc.text(formatarMoeda(valorNaoFiliado), xNaoFiliadoRight, yTextoBase, { align: 'right' });
 
         // Valor Filiado (destaque azul)
         doc.setTextColor(AZUL);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.8);
+        doc.setFontSize(8.5);
         doc.text(formatarMoeda(valorFiliadoEfetivo), xFiliadoRight, yTextoBase, { align: 'right' });
+
+        // Valor Taxa PF (destaque âmbar quando > 0, discreto quando 0)
+        doc.setTextColor(valorTaxaPF > 0 ? AMBAR : CINZA_CLARO);
+        doc.setFont('helvetica', valorTaxaPF > 0 ? 'bold' : 'normal');
+        doc.setFontSize(8.5);
+        doc.text(formatarMoeda(valorTaxaPF), xTaxaPFRight, yTextoBase, { align: 'right' });
 
         y += alturaLinha;
       }
