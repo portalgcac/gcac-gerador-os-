@@ -5,7 +5,13 @@ import { Cliente, Arma, GuiaTrafego, AutorizacaoManejo, CreditoCliente, ModeloDe
 import { supabase } from '../db/supabase';
 import { uploadBase64File } from '../utils/fileUtils';
 import { normalizarCalibre, normalizarModelo, normalizarFabricante, fabricantesEquivalentes, removerAcentos } from '../utils/formatters';
-import { CATALOGO_BASE_ARMAS, normalizarTipoArma, obterCalibresCompativeis, obterDadosPorModelo } from '../data/catalogoArmas';
+import {
+  CATALOGO_BASE_ARMAS,
+  inferirTipoArmaPorModelo,
+  normalizarTipoArma,
+  obterCalibresCompativeis,
+  obterDadosPorModelo,
+} from '../data/catalogoArmas';
 
 import { useAuth } from './AuthContext';
 
@@ -23,7 +29,7 @@ export const FABRICANTES_BASE = [
 ];
 export const MODELOS_BASE = [
   // Taurus
-  'G2C', 'G3', 'G3C', 'G3 TORO', 'GX4', 'TH9', 'TH380', 'TH40', 'TS9',
+  'G2C', 'G3', 'G3C', 'G3 TORO', 'GX4', 'TH9', 'TH380', 'TH40', 'TS9', 'TX22', 'TX38TPC',
   'PT 92', 'PT 100', 'PT 838', 'PT 1911', 'RT 85', 'RT 88', 'RT 856', 'RT 608', 'RT 817', 'T4', 'CTT40',
   // Glock
   'G17', 'G19', 'G19X', 'G20', 'G21', 'G22', 'G25', 'G43', 'G43X', 'G44', 'G45',
@@ -69,8 +75,9 @@ interface ClientesContextType {
   opcoesArmas: OpcaoArma[];
   carregandoOpcoes: boolean;
   inicializarOpcoesArmasPadrao: () => Promise<void>;
-  criarOpcaoArma: (tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string) => Promise<void>;
-  atualizarOpcaoArma: (id: string, novoNome: string) => Promise<void>;
+  criarOpcaoArma: (tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string, tipoArma?: string) => Promise<void>;
+  atualizarOpcaoArma: (id: string, novoNome: string, tipoArma?: string) => Promise<void>;
+  classificarModelosAutomaticamente: () => Promise<{ identificados: number; totalSemTipo: number }>;
   deletarOpcaoArma: (id: string) => Promise<void>;
   
   // Gestão de Armas
@@ -99,6 +106,30 @@ interface ClientesContextType {
   salvarModeloDeclaracao: (modelo: Partial<ModeloDeclaracao>) => Promise<void>;
   deletarModeloDeclaracao: (id: string) => Promise<void>;
 }
+
+const lerMapaTiposModelo = (empresaId?: string): Record<string, string> => {
+  if (!empresaId) return {};
+  try {
+    const raw = localStorage.getItem(`gcac_opcoes_armas_tipos_${empresaId}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+};
+
+const salvarMapaTiposModelo = (empresaId: string, mapa: Record<string, string>) => {
+  try {
+    localStorage.setItem(`gcac_opcoes_armas_tipos_${empresaId}`, JSON.stringify(mapa));
+  } catch {
+    // fallback silencioso
+  }
+};
+
+const ehErroColunaTipoArma = (error: any): boolean => {
+  if (!error) return false;
+  const msg = String(error.message || error.details || '').toLowerCase();
+  return error.code === '42703' || error.code === 'PGRST204' || msg.includes('tipo_arma');
+};
 
 const ClientesContext = createContext<ClientesContextType | null>(null);
 
@@ -340,10 +371,12 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     const tipoNorm = normalizarTipoArma(tipo);
     const fabNorm = normalizarFabricante(fabricante);
 
+    // 1. Modelos do catálogo (base oficial + armas já cadastradas nos clientes) filtrados por tipo e fabricante
     catalogoArmas.forEach(item => {
       const matchTipo = !tipoNorm || normalizarTipoArma(item.tipo) === tipoNorm;
-      const matchFab = !fabNorm || 
-        normalizarFabricante(item.fabricante) === fabNorm || 
+      const matchFab =
+        !fabNorm ||
+        normalizarFabricante(item.fabricante) === fabNorm ||
         fabricantesEquivalentes(item.fabricante, fabNorm);
 
       if (matchTipo && matchFab && item.modelo) {
@@ -351,14 +384,74 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    if (modelos.size === 0 && !fabNorm && !tipoNorm) {
-      modelosTotais.forEach(m => modelos.add(m));
-    } else {
+    // 2. Modelos cadastrados em Configurações (opcoes_armas) respeitando ESTRITAMENTE o Tipo de Arma selecionado
+    const modelosOpcoes = opcoesArmas.filter(o => o.tipo === 'modelo');
+    modelosOpcoes.forEach(op => {
+      const modNorm = normalizarModelo(op.nome);
+      if (!modNorm) return;
+
+      const tipoModelo = op.tipoArma
+        ? normalizarTipoArma(op.tipoArma)
+        : inferirTipoArmaPorModelo(modNorm, catalogoArmas);
+
+      // Se um tipo de arma foi selecionado, NUNCA inclui modelos de outro tipo (nem sem tipo)
+      if (tipoNorm && tipoModelo !== tipoNorm) return;
+
+      if (fabNorm) {
+        // Verifica se este modelo já está vinculado a fabricante(s) conhecidos no catálogo para este tipo
+        const entradasCatalogo = catalogoArmas.filter(item => {
+          const mesmoModelo =
+            normalizarModelo(item.modelo).toUpperCase() === modNorm.toUpperCase() ||
+            normalizarModelo(item.modelo).replace(/[^A-Z0-9]/gi, '').toUpperCase() ===
+              modNorm.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+          const mesmoTipo = !tipoNorm || normalizarTipoArma(item.tipo) === tipoNorm;
+          return mesmoModelo && mesmoTipo && !!item.fabricante;
+        });
+
+        if (entradasCatalogo.length > 0) {
+          const pertenceAoFabricante = entradasCatalogo.some(
+            item =>
+              normalizarFabricante(item.fabricante) === fabNorm ||
+              fabricantesEquivalentes(item.fabricante, fabNorm)
+          );
+          if (!pertenceAoFabricante) return;
+        }
+        // Se não tem fabricante conhecido no catálogo (modelo novo cadastrado só com Nome + Tipo),
+        // aparece normalmente para o tipo selecionado!
+      }
+
+      modelos.add(modNorm);
+    });
+
+    // 3. Fallback caso o fabricante selecionado ainda não possua modelos vinculados no catálogo:
+    // mostra todos os modelos cadastrados estritamente para o mesmo Tipo de Arma (nunca de outros tipos)
+    if (modelos.size === 0 && tipoNorm) {
+      modelosOpcoes.forEach(op => {
+        const modNorm = normalizarModelo(op.nome);
+        const tipoModelo = op.tipoArma
+          ? normalizarTipoArma(op.tipoArma)
+          : inferirTipoArmaPorModelo(modNorm, catalogoArmas);
+        if (modNorm && tipoModelo === tipoNorm) {
+          modelos.add(modNorm);
+        }
+      });
+
+      if (modelos.size === 0) {
+        catalogoArmas.forEach(item => {
+          if (normalizarTipoArma(item.tipo) === tipoNorm && item.modelo) {
+            modelos.add(normalizarModelo(item.modelo));
+          }
+        });
+      }
+    }
+
+    // 4. Se nenhum tipo nem fabricante foi selecionado, exibe todos os modelos conhecidos
+    if (!tipoNorm && !fabNorm && modelos.size === 0) {
       modelosTotais.forEach(m => modelos.add(m));
     }
 
     return Array.from(modelos).filter(Boolean).sort();
-  }, [catalogoArmas, modelosTotais]);
+  }, [catalogoArmas, opcoesArmas, modelosTotais]);
 
   const obterCalibreSugerido = useCallback((tipo?: string, fabricante?: string, modelo?: string): string | undefined => {
     if (!modelo) return undefined;
@@ -413,12 +506,27 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
     // Se a empresa estiver conectada, registra também nas opções da empresa
     if (usuario?.empresaId) {
+      const mapaLocal = lerMapaTiposModelo(usuario.empresaId);
+      if (tipNorm && !mapaLocal[modNorm.toUpperCase()]) {
+        mapaLocal[modNorm.toUpperCase()] = tipNorm;
+        salvarMapaTiposModelo(usuario.empresaId, mapaLocal);
+      }
+
       try {
-        const { error: insModErr } = await supabase.from('opcoes_armas').insert([{
+        let { error: insModErr } = await supabase.from('opcoes_armas').insert([{
           empresa_id: usuario.empresaId,
           tipo: 'modelo',
-          nome: modNorm
+          nome: modNorm,
+          tipo_arma: tipNorm || null
         }]);
+        if (insModErr && ehErroColunaTipoArma(insModErr)) {
+          const retry = await supabase.from('opcoes_armas').insert([{
+            empresa_id: usuario.empresaId,
+            tipo: 'modelo',
+            nome: modNorm
+          }]);
+          insModErr = retry.error;
+        }
         if (insModErr && insModErr.code !== '23505') console.warn('Erro aprendendo modelo:', insModErr.message);
 
         const { error: insFabErr } = await supabase.from('opcoes_armas').insert([{
@@ -454,20 +562,72 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
       if (error) throw error;
       if (data) {
-        setOpcoesArmas(data.map(row => ({
-          id: row.id,
-          empresaId: row.empresa_id,
-          tipo: row.tipo,
-          nome: row.nome,
-          criadoEm: row.criado_em
-        })));
+        const mapaLocal = lerMapaTiposModelo(usuario.empresaId);
+        let mapaLocalAlterado = false;
+        const pendentesBackfill: { id: string; tipoArma: string }[] = [];
+
+        const opcoesMapeadas: OpcaoArma[] = data.map(row => {
+          if (row.tipo !== 'modelo') {
+            return {
+              id: row.id,
+              empresaId: row.empresa_id,
+              tipo: row.tipo,
+              nome: row.nome,
+              criadoEm: row.criado_em,
+            };
+          }
+
+          const chaveMod = normalizarModelo(row.nome).toUpperCase();
+          const tipoDoBanco = row.tipo_arma ? normalizarTipoArma(row.tipo_arma) : '';
+          const tipoDoLocal = mapaLocal[chaveMod] ? normalizarTipoArma(mapaLocal[chaveMod]) : '';
+          const tipoInferido = inferirTipoArmaPorModelo(row.nome, catalogoArmas);
+          const tipoFinal = tipoDoBanco || tipoDoLocal || tipoInferido || '';
+
+          if (tipoFinal && mapaLocal[chaveMod] !== tipoFinal) {
+            mapaLocal[chaveMod] = tipoFinal;
+            mapaLocalAlterado = true;
+          }
+          if (!tipoDoBanco && tipoFinal) {
+            pendentesBackfill.push({ id: row.id, tipoArma: tipoFinal });
+          }
+
+          return {
+            id: row.id,
+            empresaId: row.empresa_id,
+            tipo: row.tipo,
+            nome: row.nome,
+            tipoArma: tipoFinal || undefined,
+            criadoEm: row.criado_em,
+          };
+        });
+
+        if (mapaLocalAlterado) {
+          salvarMapaTiposModelo(usuario.empresaId, mapaLocal);
+        }
+
+        setOpcoesArmas(opcoesMapeadas);
+
+        // Backfill silencioso no Supabase caso a coluna tipo_arma já exista na tabela
+        if (pendentesBackfill.length > 0) {
+          (async () => {
+            for (const item of pendentesBackfill) {
+              const { error: updErr } = await supabase
+                .from('opcoes_armas')
+                .update({ tipo_arma: item.tipoArma })
+                .eq('id', item.id);
+              if (updErr) {
+                if (ehErroColunaTipoArma(updErr)) break; // Coluna ainda não migrada no Supabase; usa mapa local + catálogo
+              }
+            }
+          })();
+        }
       }
     } catch (err) {
       console.error('Erro ao carregar opções de armas:', err);
     } finally {
       setCarregandoOpcoes(false);
     }
-  }, [usuario]);
+  }, [usuario, catalogoArmas]);
 
   const inicializarOpcoesArmasPadrao = useCallback(async () => {
     if (!usuario?.empresaId || !estaAutenticado) return;
@@ -492,16 +652,22 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
         const calibres = new Set<string>(CALIBRES_BASE.map(normalizarCalibre));
         const fabricantes = new Set<string>(FABRICANTES_BASE.map(normalizarFabricante));
 
+        const mapaTipoPorArmaExistente = new Map<string, string>();
         const { data: armasExistentes } = await supabase
           .from('armas')
-          .select('modelo, calibre, fabricante')
+          .select('tipo, modelo, calibre, fabricante')
           .eq('empresa_id', usuario.empresaId);
 
         if (armasExistentes) {
           armasExistentes.forEach(a => {
             if (a.modelo) {
               const m = normalizarModelo(a.modelo);
-              if (m) modelos.add(m);
+              if (m) {
+                modelos.add(m);
+                if (a.tipo) {
+                  mapaTipoPorArmaExistente.set(m.toUpperCase(), normalizarTipoArma(a.tipo));
+                }
+              }
             }
             if (a.calibre) {
               const c = normalizarCalibre(a.calibre);
@@ -515,7 +681,13 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
         }
 
         modelos.forEach(m => {
-          if (m) rowsToInsert.push({ empresa_id: usuario.empresaId, tipo: 'modelo', nome: m });
+          if (m) {
+            const tipoInf =
+              mapaTipoPorArmaExistente.get(m.toUpperCase()) ||
+              inferirTipoArmaPorModelo(m) ||
+              null;
+            rowsToInsert.push({ empresa_id: usuario.empresaId, tipo: 'modelo', nome: m, tipo_arma: tipoInf });
+          }
         });
         calibres.forEach(c => {
           if (c) rowsToInsert.push({ empresa_id: usuario.empresaId, tipo: 'calibre', nome: c });
@@ -566,9 +738,15 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (rowsToInsert.length > 0) {
-        const { error: insertErr } = await supabase
+        let { error: insertErr } = await supabase
           .from('opcoes_armas')
           .insert(rowsToInsert);
+
+        if (insertErr && ehErroColunaTipoArma(insertErr)) {
+          const semColuna = rowsToInsert.map(({ tipo_arma: _ignorado, ...resto }) => resto);
+          const retry = await supabase.from('opcoes_armas').insert(semColuna);
+          insertErr = retry.error;
+        }
 
         if (insertErr) throw insertErr;
       }
@@ -581,7 +759,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     }
   }, [usuario, carregarOpcoesArmas, clientes]);
 
-  const criarOpcaoArma = async (tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string) => {
+  const criarOpcaoArma = async (tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string, tipoArma?: string) => {
     if (!usuario?.empresaId) throw new Error('Usuário não autenticado');
     const nomeFormatado = tipo === 'calibre' 
       ? normalizarCalibre(nome) 
@@ -592,23 +770,42 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
           : nome.trim().toUpperCase();
     if (!nomeFormatado) throw new Error('Nome inválido');
 
+    const tipoArmaNorm =
+      tipo === 'modelo'
+        ? normalizarTipoArma(tipoArma) || inferirTipoArmaPorModelo(nomeFormatado, catalogoArmas) || ''
+        : '';
+
     // Evitar duplicidade local antes de tentar salvar
     const duplicado = opcoesArmas.some(o => o.tipo === tipo && o.nome.toUpperCase() === nomeFormatado.toUpperCase());
     if (duplicado) throw new Error('Este item já está cadastrado.');
 
-    const { error } = await supabase
-      .from('opcoes_armas')
-      .insert([{
-        empresa_id: usuario.empresaId,
-        tipo,
-        nome: nomeFormatado
-      }]);
+    if (tipo === 'modelo' && tipoArmaNorm) {
+      const mapaLocal = lerMapaTiposModelo(usuario.empresaId);
+      mapaLocal[nomeFormatado.toUpperCase()] = tipoArmaNorm;
+      salvarMapaTiposModelo(usuario.empresaId, mapaLocal);
+    }
+
+    const payload: Record<string, any> = {
+      empresa_id: usuario.empresaId,
+      tipo,
+      nome: nomeFormatado
+    };
+    if (tipo === 'modelo' && tipoArmaNorm) {
+      payload.tipo_arma = tipoArmaNorm;
+    }
+
+    let { error } = await supabase.from('opcoes_armas').insert([payload]);
+    if (error && ehErroColunaTipoArma(error)) {
+      delete payload.tipo_arma;
+      const retry = await supabase.from('opcoes_armas').insert([payload]);
+      error = retry.error;
+    }
 
     if (error) throw error;
     await carregarOpcoesArmas();
   };
 
-  const atualizarOpcaoArma = async (id: string, novoNome: string) => {
+  const atualizarOpcaoArma = async (id: string, novoNome: string, tipoArma?: string) => {
     if (!usuario?.empresaId) throw new Error('Usuário não autenticado');
 
     const item = opcoesArmas.find(o => o.id === id);
@@ -626,13 +823,78 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     const duplicado = opcoesArmas.some(o => o.id !== id && o.tipo === item.tipo && o.nome.toUpperCase() === nomeFormatado.toUpperCase());
     if (duplicado) throw new Error('Outro item com este nome já está cadastrado.');
 
-    const { error } = await supabase
+    const tipoArmaNorm =
+      item.tipo === 'modelo'
+        ? normalizarTipoArma(tipoArma !== undefined ? tipoArma : item.tipoArma) || ''
+        : '';
+
+    if (item.tipo === 'modelo') {
+      const mapaLocal = lerMapaTiposModelo(usuario.empresaId);
+      const chaveAntiga = normalizarModelo(item.nome).toUpperCase();
+      if (chaveAntiga !== nomeFormatado.toUpperCase()) {
+        delete mapaLocal[chaveAntiga];
+      }
+      if (tipoArmaNorm) {
+        mapaLocal[nomeFormatado.toUpperCase()] = tipoArmaNorm;
+      } else {
+        delete mapaLocal[nomeFormatado.toUpperCase()];
+      }
+      salvarMapaTiposModelo(usuario.empresaId, mapaLocal);
+    }
+
+    const payload: Record<string, any> = { nome: nomeFormatado };
+    if (item.tipo === 'modelo') {
+      payload.tipo_arma = tipoArmaNorm || null;
+    }
+
+    let { error } = await supabase
       .from('opcoes_armas')
-      .update({ nome: nomeFormatado })
+      .update(payload)
       .eq('id', id);
+
+    if (error && ehErroColunaTipoArma(error)) {
+      const retry = await supabase
+        .from('opcoes_armas')
+        .update({ nome: nomeFormatado })
+        .eq('id', id);
+      error = retry.error;
+    }
 
     if (error) throw error;
     await carregarOpcoesArmas();
+  };
+
+  const classificarModelosAutomaticamente = async (): Promise<{ identificados: number; totalSemTipo: number }> => {
+    if (!usuario?.empresaId) return { identificados: 0, totalSemTipo: 0 };
+    const modelos = opcoesArmas.filter(o => o.tipo === 'modelo');
+    const semTipo = modelos.filter(m => !m.tipoArma);
+    const mapaLocal = lerMapaTiposModelo(usuario.empresaId);
+
+    let identificados = 0;
+    let colunaIndisponivel = false;
+
+    for (const m of semTipo) {
+      const inferido = inferirTipoArmaPorModelo(m.nome, catalogoArmas);
+      if (!inferido) continue;
+      identificados += 1;
+      mapaLocal[normalizarModelo(m.nome).toUpperCase()] = inferido;
+
+      if (!colunaIndisponivel) {
+        const { error } = await supabase
+          .from('opcoes_armas')
+          .update({ tipo_arma: inferido })
+          .eq('id', m.id);
+        if (error && ehErroColunaTipoArma(error)) {
+          colunaIndisponivel = true;
+        }
+      }
+    }
+
+    if (identificados > 0) {
+      salvarMapaTiposModelo(usuario.empresaId, mapaLocal);
+      await carregarOpcoesArmas();
+    }
+    return { identificados, totalSemTipo: semTipo.length };
   };
 
   const deletarOpcaoArma = async (id: string) => {
@@ -1807,6 +2069,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       inicializarOpcoesArmasPadrao,
       criarOpcaoArma,
       atualizarOpcaoArma,
+      classificarModelosAutomaticamente,
       deletarOpcaoArma,
       buscarArmas,
       salvarArma,

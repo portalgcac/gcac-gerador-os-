@@ -588,6 +588,7 @@ export interface OpcaoArma {
   empresaId: string;
   tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube';
   nome: string;
+  tipoArma?: string;
   criadoEm?: string;
 }
 

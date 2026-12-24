@@ -36,6 +36,7 @@ import {
   calcularValorFiliadoPorPercentual,
   formatarPercentualDesconto,
 } from '../../utils/precificacaoHelper';
+import { TIPOS_ARMA_PADRAO, inferirTipoArmaPorModelo } from '../../data/catalogoArmas';
 import { exportarAcervoPdf, exportarAcervoExcel } from '../../services/geradorExportacaoAcervo';
 import { incrementarExportacao } from '../../services/adminCacService';
 import { buscarVinculosCAC, revogarVinculo } from '../../services/vinculosService';
@@ -68,7 +69,7 @@ function ConfiguracoesPadrao() {
   const { servicos, atualizarServico, atualizarServicosEmLote, deletarServico } = useServicos();
   const { 
     clientes, buscarArmas, buscarGts, buscarManejos,
-    opcoesArmas, carregandoOpcoes, criarOpcaoArma, atualizarOpcaoArma, deletarOpcaoArma 
+    opcoesArmas, carregandoOpcoes, criarOpcaoArma, atualizarOpcaoArma, classificarModelosAutomaticamente, deletarOpcaoArma
   } = useClientes();
   const { 
     locais, criarLocal, atualizarLocal, deletarLocal,
@@ -117,8 +118,12 @@ function ConfiguracoesPadrao() {
   
   // Controle de modal de opções de armas
   const [modalOpcaoAberta, setModalOpcaoAberta] = useState(false);
-  const [opcaoEditando, setOpcaoEditando] = useState<{ id?: string, tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string } | null>(null);
+  const [opcaoEditando, setOpcaoEditando] = useState<{ id?: string, tipo: 'modelo' | 'calibre' | 'fabricante' | 'clube', nome: string, tipoArma?: string } | null>(null);
   const [textoNovaOpcao, setTextoNovaOpcao] = useState('');
+  const [tipoArmaNovaOpcao, setTipoArmaNovaOpcao] = useState<string>('PISTOLA');
+  const [filtroTipoArmaModelo, setFiltroTipoArmaModelo] = useState<string>('TODOS');
+  const [salvandoTipoModeloId, setSalvandoTipoModeloId] = useState<string | null>(null);
+  const [classificandoModelos, setClassificandoModelos] = useState(false);
   
   const [migrando, setMigrando] = useState(false);
   const [progressoMigracao, setProgressoMigracao] = useState('');
@@ -2430,52 +2435,173 @@ function ConfiguracoesPadrao() {
                 ))}
               </div>
 
-              {/* Botão de Adicionar */}
-              <div className="flex justify-between items-center">
+              {/* Botão de Adicionar e Filtro por Tipo de Arma (quando na aba Modelos) */}
+              <div className="flex flex-wrap justify-between items-center gap-2">
                 <p className="text-xs text-gray-400">
-                  Lista de {tipoOpcaoAtiva === 'modelo' ? 'modelos' : tipoOpcaoAtiva === 'calibre' ? 'calibres' : tipoOpcaoAtiva === 'fabricante' ? 'fabricantes' : 'clubes de tiro'} cadastrados.
+                  {tipoOpcaoAtiva === 'modelo'
+                    ? 'Cada modelo vinculado ao seu Tipo de Arma aparece automaticamente filtrado ao cadastrar armas no perfil do cliente.'
+                    : `Lista de ${tipoOpcaoAtiva === 'calibre' ? 'calibres' : tipoOpcaoAtiva === 'fabricante' ? 'fabricantes' : 'clubes de tiro'} cadastrados.`}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpcaoEditando({ tipo: tipoOpcaoAtiva, nome: '' });
-                    setTextoNovaOpcao('');
-                    setModalOpcaoAberta(true);
-                  }}
-                  className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 font-bold"
-                >
-                  <Plus size={14} />
-                  Cadastrar Novo
-                </button>
+                <div className="flex items-center gap-2">
+                  {tipoOpcaoAtiva === 'modelo' &&
+                    opcoesArmas.some(o => o.tipo === 'modelo' && !o.tipoArma) && (
+                      <button
+                        type="button"
+                        disabled={classificandoModelos}
+                        onClick={async () => {
+                          setClassificandoModelos(true);
+                          try {
+                            const res = await classificarModelosAutomaticamente();
+                            if (res.identificados > 0) {
+                              mostrar('sucesso', `${res.identificados} modelo(s) classificado(s) automaticamente!`);
+                            } else {
+                              mostrar('aviso', 'Nenhum novo modelo pôde ser identificado automaticamente. Defina o tipo manualmente na coluna ao lado.');
+                            }
+                          } catch (err: any) {
+                            mostrar('erro', err?.message || 'Erro ao classificar modelos.');
+                          } finally {
+                            setClassificandoModelos(false);
+                          }
+                        }}
+                        className="btn-ghost py-1.5 px-3 text-xs border border-amber-500/30 text-amber-300 hover:bg-amber-500/10 flex items-center gap-1.5 font-bold"
+                      >
+                        {classificandoModelos && <Loader2 size={13} className="animate-spin" />}
+                        Identificar Tipos
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const tipoInicial =
+                        filtroTipoArmaModelo !== 'TODOS' && filtroTipoArmaModelo !== 'SEM_TIPO'
+                          ? filtroTipoArmaModelo
+                          : 'PISTOLA';
+                      setOpcaoEditando({ tipo: tipoOpcaoAtiva, nome: '', tipoArma: tipoInicial });
+                      setTextoNovaOpcao('');
+                      setTipoArmaNovaOpcao(tipoInicial);
+                      setModalOpcaoAberta(true);
+                    }}
+                    className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5 font-bold"
+                  >
+                    <Plus size={14} />
+                    Cadastrar Novo
+                  </button>
+                </div>
               </div>
 
-              {/* Lista de Itens */}
-              <div className="max-h-60 overflow-y-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
-                {opcoesArmas.filter(o => o.tipo === tipoOpcaoAtiva).length === 0 ? (
-                  <div className="p-8 text-center text-xs text-gray-500 font-bold uppercase">
-                    Nenhum item cadastrado.
+              {tipoOpcaoAtiva === 'modelo' && (() => {
+                const todosModelos = opcoesArmas.filter(o => o.tipo === 'modelo');
+                const qtdSemTipo = todosModelos.filter(o => !o.tipoArma).length;
+                const opcoesFiltro = [
+                  { id: 'TODOS', label: `Todos (${todosModelos.length})` },
+                  ...TIPOS_ARMA_PADRAO.map(t => ({
+                    id: t,
+                    label: `${t} (${todosModelos.filter(m => m.tipoArma === t).length})`,
+                  })),
+                  ...(qtdSemTipo > 0 ? [{ id: 'SEM_TIPO', label: `Sem Tipo (${qtdSemTipo})` }] : []),
+                ];
+                return (
+                  <div className="flex flex-wrap gap-1.5">
+                    {opcoesFiltro.map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFiltroTipoArmaModelo(f.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider border transition-colors ${
+                          filtroTipoArmaModelo === f.id
+                            ? f.id === 'SEM_TIPO'
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                              : 'bg-brand-blue/20 text-brand-blue-light border-brand-blue/40'
+                            : 'bg-brand-dark-4 text-gray-400 border-brand-dark-5 hover:text-white'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
                   </div>
-                ) : (
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-brand-dark-3 text-[10px] text-gray-500 font-bold uppercase tracking-wider border-b border-brand-dark-5">
-                        <th className="p-3">Nome</th>
-                        <th className="p-3 text-right">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-brand-dark-5">
-                      {opcoesArmas
-                        .filter(o => o.tipo === tipoOpcaoAtiva)
-                        .map(item => (
+                );
+              })()}
+
+              {/* Lista de Itens */}
+              <div className="max-h-72 overflow-y-auto border border-brand-dark-5 rounded-xl scrollbar-thin scrollbar-thumb-slate-800">
+                {(() => {
+                  const itensFiltrados = opcoesArmas.filter(o => {
+                    if (o.tipo !== tipoOpcaoAtiva) return false;
+                    if (tipoOpcaoAtiva !== 'modelo') return true;
+                    if (filtroTipoArmaModelo === 'TODOS') return true;
+                    if (filtroTipoArmaModelo === 'SEM_TIPO') return !o.tipoArma;
+                    return o.tipoArma === filtroTipoArmaModelo;
+                  });
+
+                  if (itensFiltrados.length === 0) {
+                    return (
+                      <div className="p-8 text-center text-xs text-gray-500 font-bold uppercase">
+                        Nenhum item cadastrado para este filtro.
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-brand-dark-3 text-[10px] text-gray-500 font-bold uppercase tracking-wider border-b border-brand-dark-5">
+                          <th className="p-3">Nome</th>
+                          {tipoOpcaoAtiva === 'modelo' && <th className="p-3">Tipo de Arma</th>}
+                          <th className="p-3 text-right">Ações</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-brand-dark-5">
+                        {itensFiltrados.map(item => (
                           <tr key={item.id} className="hover:bg-brand-dark-4 transition-colors">
                             <td className="p-3 text-xs text-white font-medium uppercase">{item.nome}</td>
+                            {tipoOpcaoAtiva === 'modelo' && (
+                              <td className="p-2.5">
+                                <select
+                                  value={item.tipoArma || ''}
+                                  disabled={salvandoTipoModeloId === item.id}
+                                  onChange={async e => {
+                                    const novoTipo = e.target.value;
+                                    setSalvandoTipoModeloId(item.id);
+                                    try {
+                                      await atualizarOpcaoArma(item.id, item.nome, novoTipo);
+                                      mostrar('sucesso', `${item.nome} atualizado para ${novoTipo || 'Sem tipo'}.`);
+                                    } catch (err: any) {
+                                      mostrar('erro', err?.message || 'Erro ao atualizar tipo do modelo.');
+                                    } finally {
+                                      setSalvandoTipoModeloId(null);
+                                    }
+                                  }}
+                                  className={`text-[11px] font-bold uppercase rounded-lg px-2.5 py-1 border bg-brand-dark-3 focus:outline-none cursor-pointer transition-colors ${
+                                    item.tipoArma === 'PISTOLA'
+                                      ? 'text-brand-blue-light border-brand-blue/30'
+                                      : item.tipoArma === 'REVÓLVER'
+                                      ? 'text-amber-300 border-amber-500/30'
+                                      : item.tipoArma === 'CARABINA / FUZIL'
+                                      ? 'text-brand-green border-brand-green/30'
+                                      : item.tipoArma === 'ESPINGARDA'
+                                      ? 'text-purple-300 border-purple-500/30'
+                                      : 'text-red-300 border-red-500/40'
+                                  }`}
+                                >
+                                  <option value="" className="bg-brand-dark-3 text-gray-300">
+                                    SEM TIPO DEFINIDO...
+                                  </option>
+                                  {TIPOS_ARMA_PADRAO.map(t => (
+                                    <option key={t} value={t} className="bg-brand-dark-3 text-white">
+                                      {t}
+                                    </option>
+                                  ))}
+                                </select>
+                              </td>
+                            )}
                             <td className="p-3 text-right">
                               <div className="flex gap-2 justify-end">
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setOpcaoEditando({ id: item.id, tipo: item.tipo, nome: item.nome });
+                                    setOpcaoEditando({ id: item.id, tipo: item.tipo, nome: item.nome, tipoArma: item.tipoArma });
                                     setTextoNovaOpcao(item.nome);
+                                    setTipoArmaNovaOpcao(item.tipoArma || 'PISTOLA');
                                     setModalOpcaoAberta(true);
                                   }}
                                   className="text-gray-400 hover:text-brand-blue-light transition-colors"
@@ -2503,9 +2629,10 @@ function ConfiguracoesPadrao() {
                             </td>
                           </tr>
                         ))}
-                    </tbody>
-                  </table>
-                )}
+                      </tbody>
+                    </table>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -2942,11 +3069,12 @@ function ConfiguracoesPadrao() {
                 e.preventDefault();
                 if (!textoNovaOpcao.trim()) return;
                 try {
+                  const tipoArmaSalvar = opcaoEditando.tipo === 'modelo' ? tipoArmaNovaOpcao : undefined;
                   if (opcaoEditando.id) {
-                    await atualizarOpcaoArma(opcaoEditando.id, textoNovaOpcao.trim());
+                    await atualizarOpcaoArma(opcaoEditando.id, textoNovaOpcao.trim(), tipoArmaSalvar);
                     mostrar('sucesso', 'Item atualizado com sucesso!');
                   } else {
-                    await criarOpcaoArma(opcaoEditando.tipo, textoNovaOpcao.trim());
+                    await criarOpcaoArma(opcaoEditando.tipo, textoNovaOpcao.trim(), tipoArmaSalvar);
                     mostrar('sucesso', 'Item cadastrado com sucesso!');
                   }
                   setModalOpcaoAberta(false);
@@ -2962,17 +3090,49 @@ function ConfiguracoesPadrao() {
                   type="text" 
                   className="input uppercase font-bold" 
                   placeholder={
-                    opcaoEditando.tipo === 'modelo' ? 'Ex: G2C, PUMA' 
+                    opcaoEditando.tipo === 'modelo' ? 'Ex: G2C, PUMA, RT 85, PUMP MILITARY' 
                     : opcaoEditando.tipo === 'calibre' ? 'Ex: 9MM, .38 SPL' 
                     : opcaoEditando.tipo === 'fabricante' ? 'Ex: TAURUS, CBC'
                     : 'Ex: CLUBE DE TIRO E CAÇA PRÓ TIRO'
                   }
                   value={textoNovaOpcao}
-                  onChange={e => setTextoNovaOpcao(e.target.value)}
+                  onChange={e => {
+                    const val = e.target.value;
+                    setTextoNovaOpcao(val);
+                    if (opcaoEditando.tipo === 'modelo' && !opcaoEditando.id) {
+                      const sugerido = inferirTipoArmaPorModelo(val);
+                      if (sugerido) setTipoArmaNovaOpcao(sugerido);
+                    }
+                  }}
                   required
                   autoFocus
                 />
               </div>
+
+              {opcaoEditando.tipo === 'modelo' && (
+                <div>
+                  <label className="label">Tipo de Arma</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {TIPOS_ARMA_PADRAO.map(t => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setTipoArmaNovaOpcao(t)}
+                        className={`px-3 py-2 rounded-lg text-xs font-bold uppercase border transition-all text-center ${
+                          tipoArmaNovaOpcao === t
+                            ? 'bg-brand-blue/20 text-white border-brand-blue shadow-sm shadow-brand-blue/20'
+                            : 'bg-brand-dark-3 text-gray-400 border-brand-dark-5 hover:text-white'
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-1.5">
+                    Este modelo aparecerá somente quando você selecionar <strong className="text-white">{tipoArmaNovaOpcao}</strong> no cadastro de armas do cliente.
+                  </p>
+                </div>
+              )}
 
               <div className="flex gap-3 pt-4">
                 <button 
