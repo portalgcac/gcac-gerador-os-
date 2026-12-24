@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { X, Save, Info, Layers, Plus, Trash2 } from 'lucide-react';
+import { X, Save, Info, Layers, Plus, Trash2, Percent } from 'lucide-react';
 import { ServicoConfig } from '../../types';
 import { useServicos } from '../../context/ServicosContext';
 import { useAuth } from '../../context/AuthContext';
 import { obterRotuloCategoria } from '../../utils/categoriaHelper';
-import { ehServicoAquisicaoArma } from '../../utils/formatters';
+import { ehServicoAquisicaoArma, formatarMoeda } from '../../utils/formatters';
+import { calcularDescontoPercentual, calcularValorFiliadoPorPercentual } from '../../utils/precificacaoHelper';
 
 interface ModalServicoProps {
   aberto: boolean;
@@ -19,6 +20,7 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
   
   const [nome, setNome] = useState('');
   const [valorPadrao, setValorPadrao] = useState('');
+  const [descontoFiliadoPct, setDescontoFiliadoPct] = useState('');
   const [valorFiliado, setValorFiliado] = useState('');
   const [taxaPF, setTaxaPF] = useState('');
   const [exigeGRU, setExigeGRU] = useState(false);
@@ -36,7 +38,16 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
     if (servicoParaEditar) {
       setNome(servicoParaEditar.nome);
       setValorPadrao(servicoParaEditar.valorPadrao.toString().replace('.', ','));
-      setValorFiliado(servicoParaEditar.valorFiliado?.toString().replace('.', ',') || '');
+      const pctAtual = calcularDescontoPercentual(servicoParaEditar.valorPadrao, servicoParaEditar.valorFiliado);
+      setDescontoFiliadoPct(pctAtual > 0 ? pctAtual.toString().replace('.', ',') : '0');
+      setValorFiliado(
+        (servicoParaEditar.valorFiliado && servicoParaEditar.valorFiliado > 0
+          ? servicoParaEditar.valorFiliado
+          : servicoParaEditar.valorPadrao
+        )
+          .toString()
+          .replace('.', ',')
+      );
       setTaxaPF(servicoParaEditar.taxaPF.toString().replace('.', ','));
       setExigeGRU(servicoParaEditar.exigeGRU ?? false);
       setVinculaArma(servicoParaEditar.vinculaArma ?? false);
@@ -45,6 +56,8 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
     } else {
       setNome('');
       setValorPadrao('');
+      const pctSalvo = localStorage.getItem('gcac_desconto_filiado_padrao') || '10';
+      setDescontoFiliadoPct(pctSalvo);
       setValorFiliado('');
       setTaxaPF('');
       setExigeGRU(false);
@@ -54,6 +67,45 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
     }
     setEtapaSelecionada('');
   }, [servicoParaEditar, aberto, categorias]);
+
+  const parseDecimal = (v: string) => parseFloat((v || '').replace(',', '.')) || 0;
+
+  const handleAlterarValorPadrao = (novoTexto: string) => {
+    const limpo = novoTexto.replace(/[^\d,]/g, '');
+    setValorPadrao(limpo);
+    const base = parseDecimal(limpo);
+    const pct = Math.max(0, Math.min(100, parseDecimal(descontoFiliadoPct)));
+    if (base > 0) {
+      const novoFil = calcularValorFiliadoPorPercentual(base, pct, 'exato');
+      setValorFiliado(novoFil.toFixed(2).replace('.', ','));
+    } else {
+      setValorFiliado('');
+    }
+  };
+
+  const handleAlterarDescontoPct = (novoTexto: string) => {
+    const limpo = novoTexto.replace(/[^\d,]/g, '');
+    setDescontoFiliadoPct(limpo);
+    const base = parseDecimal(valorPadrao);
+    const pct = Math.max(0, Math.min(100, parseDecimal(limpo)));
+    if (base > 0) {
+      const novoFil = calcularValorFiliadoPorPercentual(base, pct, 'exato');
+      setValorFiliado(novoFil.toFixed(2).replace('.', ','));
+    }
+  };
+
+  const handleAlterarValorFiliado = (novoTexto: string) => {
+    const limpo = novoTexto.replace(/[^\d,]/g, '');
+    setValorFiliado(limpo);
+    const base = parseDecimal(valorPadrao);
+    const fil = parseDecimal(limpo);
+    if (base > 0 && fil > 0) {
+      const pct = calcularDescontoPercentual(base, fil);
+      setDescontoFiliadoPct(pct.toString().replace('.', ','));
+    } else if (fil === 0) {
+      setDescontoFiliadoPct('0');
+    }
+  };
 
   if (!aberto) return null;
 
@@ -76,7 +128,9 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
     setSalvando(true);
     try {
       const v = parseFloat(valorPadrao.replace(',', '.')) || 0;
-      const vf = parseFloat(valorFiliado.replace(',', '.')) || 0;
+      const pct = Math.max(0, Math.min(100, parseFloat(descontoFiliadoPct.replace(',', '.')) || 0));
+      const vfInformado = parseFloat(valorFiliado.replace(',', '.')) || 0;
+      const vf = vfInformado > 0 ? vfInformado : calcularValorFiliadoPorPercentual(v, pct, 'exato');
       const t = parseFloat(taxaPF.replace(',', '.')) || 0;
 
       if (servicoParaEditar) {
@@ -154,26 +208,62 @@ export function ModalServico({ aberto, fechar, servicoParaEditar }: ModalServico
             </select>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="label">Valor de Venda (R$)</label>
-              <input 
-                type="text" 
-                className="input" 
+              <label className="label">Preço Base (R$)</label>
+              <input
+                type="text"
+                className="input"
                 placeholder="0,00"
                 value={valorPadrao}
-                onChange={e => setValorPadrao(e.target.value.replace(/[^\d,]/g, ''))}
+                onChange={e => handleAlterarValorPadrao(e.target.value)}
               />
             </div>
             <div>
-              <label className="label text-brand-blue-light">Valor Filiado (R$)</label>
-              <input 
-                type="text" 
-                className="input border-brand-blue/30 focus:border-brand-blue" 
+              <label className="label text-brand-green flex items-center gap-1">
+                <Percent size={12} /> Desc. Filiado (%)
+              </label>
+              <input
+                type="text"
+                className="input border-brand-green/30 focus:border-brand-green"
+                placeholder="10"
+                value={descontoFiliadoPct}
+                onChange={e => handleAlterarDescontoPct(e.target.value)}
+              />
+              <div className="flex gap-1 mt-1.5">
+                {['0', '10', '12', '15'].map(p => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => handleAlterarDescontoPct(p)}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold border transition-colors ${
+                      descontoFiliadoPct.replace(',', '.') === p
+                        ? 'bg-brand-green/20 text-brand-green border-brand-green/40'
+                        : 'bg-brand-dark-3 text-gray-400 border-brand-dark-5 hover:text-white'
+                    }`}
+                  >
+                    {p}%
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="label text-brand-blue-light">Preço Filiado (R$)</label>
+              <input
+                type="text"
+                className="input border-brand-blue/30 focus:border-brand-blue font-bold"
                 placeholder="0,00"
                 value={valorFiliado}
-                onChange={e => setValorFiliado(e.target.value.replace(/[^\d,]/g, ''))}
+                onChange={e => handleAlterarValorFiliado(e.target.value)}
               />
+              {parseDecimal(valorPadrao) > 0 && (
+                <p className="text-[10px] text-gray-400 mt-1">
+                  Lucro filiado:{' '}
+                  <strong className="text-brand-blue-light">
+                    {formatarMoeda((parseDecimal(valorFiliado) || parseDecimal(valorPadrao)) - parseDecimal(taxaPF))}
+                  </strong>
+                </p>
+              )}
             </div>
           </div>
 

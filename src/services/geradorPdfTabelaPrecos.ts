@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import { DadosEmpresa, ServicoConfig } from '../types';
 import { formatarMoeda } from '../utils/formatters';
 import { isLaudoExame, obterRotuloCategoria } from '../utils/categoriaHelper';
+import { calcularDescontoPercentual, formatarPercentualDesconto } from '../utils/precificacaoHelper';
 
 const VERDE = '#6DBE45';
 const AZUL = '#1B6FBF';
@@ -166,12 +167,13 @@ export async function gerarPdfTabelaPrecosBlob(
   const exibirSubtituloCategoria = grupos.length > 1;
 
   // Posições das colunas da tabela
-  const xNum = margem + 3;
-  const xServico = margem + 11.5;
-  const xTaxaPFRight = largura - margem - 3;
-  const xFiliadoRight = xTaxaPFRight - 28;
-  const xNaoFiliadoRight = xFiliadoRight - 29;
-  const larguraColServico = xNaoFiliadoRight - 26 - xServico;
+  const xNum = margem + 2.5;
+  const xServico = margem + 10.5;
+  const xTaxaPFRight = largura - margem - 2.5;
+  const xFiliadoRight = xTaxaPFRight - 26.5;
+  const xDescontoRight = xFiliadoRight - 27;
+  const xNaoFiliadoRight = xDescontoRight - 17.5;
+  const larguraColServico = xNaoFiliadoRight - 24 - xServico;
 
   const desenharCabecalhoPrincipal = (): number => {
     // Barra superior escura
@@ -250,8 +252,8 @@ export async function gerarPdfTabelaPrecosBlob(
     // Barra informativa logo abaixo do cabeçalho
     let yAtual = 39;
     const textoInfo = clubeParceiro
-      ? `Valores de referência para clientes Não Filiados e Filiados (${clubeParceiro}), com indicação da Taxa PF de cada serviço. Valores expressos em Reais (R$).`
-      : 'Valores de referência para clientes Não Filiados e Filiados, com indicação da Taxa PF de cada serviço. Valores expressos em Reais (R$).';
+      ? `Valores de referência com Preço Base, desconto percentual para Filiados (${clubeParceiro}) e Taxa PF correspondente. Valores em Reais (R$).`
+      : 'Valores de referência com Preço Base, desconto percentual para Filiados e Taxa PF correspondente. Valores em Reais (R$).';
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.8);
@@ -297,10 +299,14 @@ export async function gerarPdfTabelaPrecosBlob(
 
     doc.setTextColor('#FFFFFF');
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.5);
     doc.text('#', xNum, yPos + 5.6);
     doc.text('SERVIÇO', xServico, yPos + 5.6);
     doc.text('NÃO FILIADO', xNaoFiliadoRight, yPos + 5.6, { align: 'right' });
+
+    // Destaque sutil na coluna Desconto (%)
+    doc.setTextColor('#86EFAC');
+    doc.text('DESC.', xDescontoRight, yPos + 5.6, { align: 'right' });
 
     // Destaque sutil na coluna Filiado
     doc.setTextColor('#93C5FD');
@@ -389,7 +395,7 @@ export async function gerarPdfTabelaPrecosBlob(
         doc.setFontSize(8.5);
         doc.text(linhasNome, xServico, yTextoBase);
 
-        // Valor Não Filiado (Preço Padrão), Filiado e Taxa PF
+        // Valor Não Filiado (Preço Base), Desconto (%), Filiado e Taxa PF
         const valorNaoFiliado = Number(servico.valorPadrao) || 0;
         const valorFiliadoEfetivo =
           servico.valorFiliado !== undefined &&
@@ -397,23 +403,35 @@ export async function gerarPdfTabelaPrecosBlob(
           Number(servico.valorFiliado) > 0
             ? Number(servico.valorFiliado)
             : valorNaoFiliado;
+        const pctDesconto = calcularDescontoPercentual(valorNaoFiliado, valorFiliadoEfetivo);
         const valorTaxaPF = Number(servico.taxaPF) || 0;
 
         doc.setTextColor(TEXTO_ESCURO);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
+        doc.setFontSize(8.2);
         doc.text(formatarMoeda(valorNaoFiliado), xNaoFiliadoRight, yTextoBase, { align: 'right' });
+
+        // Percentual de desconto para filiado
+        doc.setTextColor(pctDesconto > 0 ? '#15803D' : CINZA_CLARO);
+        doc.setFont('helvetica', pctDesconto > 0 ? 'bold' : 'normal');
+        doc.setFontSize(8);
+        doc.text(
+          pctDesconto > 0 ? `-${formatarPercentualDesconto(pctDesconto)}` : '—',
+          xDescontoRight,
+          yTextoBase,
+          { align: 'right' }
+        );
 
         // Valor Filiado (destaque azul)
         doc.setTextColor(AZUL);
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.5);
+        doc.setFontSize(8.2);
         doc.text(formatarMoeda(valorFiliadoEfetivo), xFiliadoRight, yTextoBase, { align: 'right' });
 
         // Valor Taxa PF (destaque âmbar quando > 0, discreto quando 0)
         doc.setTextColor(valorTaxaPF > 0 ? AMBAR : CINZA_CLARO);
         doc.setFont('helvetica', valorTaxaPF > 0 ? 'bold' : 'normal');
-        doc.setFontSize(8.5);
+        doc.setFontSize(8.2);
         doc.text(formatarMoeda(valorTaxaPF), xTaxaPFRight, yTextoBase, { align: 'right' });
 
         y += alturaLinha;

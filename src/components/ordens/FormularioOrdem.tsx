@@ -604,30 +604,65 @@ export function FormularioOrdem({ ordemExistente }: FormularioOrdemProps) {
     setErros(e => { const novo = { ...e }; delete novo[campo]; return novo; });
   };
 
+  const recalcularServicosPorFiliacao = (listaServicos: any[], isFiliado: boolean) => {
+    const atualizados = listaServicos.map(item => {
+      const cat = servicos.find(
+        s => s.nome.trim().toUpperCase() === (item.nome || '').trim().toUpperCase()
+      );
+      if (!cat) return item;
+      const novoValorUnitario = isFiliado ? (cat.valorFiliado || cat.valorPadrao) : cat.valorPadrao;
+      return { ...item, valor: novoValorUnitario };
+    });
+    const novoTotal = atualizados
+      .filter((s: any) => !s.pagoDireto)
+      .reduce((acc: number, s: any) => acc + (Number(s.valor) || 0), 0);
+    return {
+      servicos: atualizados,
+      valor: novoTotal,
+      valorTexto: novoTotal.toFixed(2).replace('.', ','),
+    };
+  };
+
   const atualizarClube = (texto: string) => {
     const isParceiro = texto.trim().toUpperCase() === clubeParceiroNome.trim().toUpperCase();
-    setForm(f => ({
-      ...f,
-      clubeFiliadoText: texto,
-      filiadoProTiro: isParceiro,
-      clubeFiliado: isParceiro ? '' : texto
-    }));
+    setForm(f => {
+      const mudouFiliacao = Boolean(f.filiadoProTiro) !== isParceiro;
+      const recalculo =
+        !ordemExistente && mudouFiliacao && f.servicos.length > 0
+          ? recalcularServicosPorFiliacao(f.servicos, isParceiro)
+          : null;
+      return {
+        ...f,
+        clubeFiliadoText: texto,
+        filiadoProTiro: isParceiro,
+        clubeFiliado: isParceiro ? '' : texto,
+        ...(recalculo || {}),
+      };
+    });
     setErros(e => { const novo = { ...e }; delete novo.clubeFiliado; return novo; });
   };
 
   const selecionarCliente = (c: Cliente) => {
     setClienteSelecionadoId(c.id);
-    setForm(f => ({
-      ...f,
-      nomeCliente: c.nome,
-      cpf: c.cpf,
-      contato: c.contato,
-      senhaGov: c.senhaGov,
-      filiadoProTiro: c.filiadoProTiro,
-      clubeFiliado: c.clubeFiliado || '',
-      clubeFiliadoText: c.filiadoProTiro ? (clubeParceiroNome || 'CLUBE DE TIRO E CAÇA PRÓ TIRO') : (c.clubeFiliado || ''),
-      endereco: c.endereco
-    }));
+    setForm(f => {
+      const mudouFiliacao = Boolean(f.filiadoProTiro) !== Boolean(c.filiadoProTiro);
+      const recalculo =
+        !ordemExistente && mudouFiliacao && f.servicos.length > 0
+          ? recalcularServicosPorFiliacao(f.servicos, Boolean(c.filiadoProTiro))
+          : null;
+      return {
+        ...f,
+        nomeCliente: c.nome,
+        cpf: c.cpf,
+        contato: c.contato,
+        senhaGov: c.senhaGov,
+        filiadoProTiro: c.filiadoProTiro,
+        clubeFiliado: c.clubeFiliado || '',
+        clubeFiliadoText: c.filiadoProTiro ? (clubeParceiroNome || 'CLUBE DE TIRO E CAÇA PRÓ TIRO') : (c.clubeFiliado || ''),
+        endereco: c.endereco,
+        ...(recalculo || {}),
+      };
+    });
     setFocoNome(false);
   };
 

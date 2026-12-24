@@ -13,7 +13,7 @@ import {
   HelpCircle, FileText, CheckSquare, Square, DownloadCloud,
   ShieldAlert, Shield, Target, MapPin, Calendar, Download,
   Link2, Unlink, Landmark, Loader2, Bell, BellOff, Smartphone, CheckCircle2,
-  Upload, Database, Printer, FileDown
+  Upload, Database, Printer, FileDown, Percent
 } from 'lucide-react';
 import { supabase } from '../../db/supabase';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
@@ -29,6 +29,13 @@ import { ServicoConfig, CategoriaServico } from '../../types';
 import { CONTEUDO_MANUAL } from '../../services/manualService';
 import { baixarManualPdf } from '../../services/geradorPdfManual';
 import { baixarPdfTabelaPrecos, imprimirPdfTabelaPrecos } from '../../services/geradorPdfTabelaPrecos';
+import { isLaudoExame } from '../../utils/categoriaHelper';
+import {
+  ModoArredondamentoPreco,
+  calcularDescontoPercentual,
+  calcularValorFiliadoPorPercentual,
+  formatarPercentualDesconto,
+} from '../../utils/precificacaoHelper';
 import { exportarAcervoPdf, exportarAcervoExcel } from '../../services/geradorExportacaoAcervo';
 import { incrementarExportacao } from '../../services/adminCacService';
 import { buscarVinculosCAC, revogarVinculo } from '../../services/vinculosService';
@@ -58,7 +65,7 @@ function ConfiguracoesPadrao() {
   const { usuario, logout, refreshUsuario, temAcessoRecurso } = useAuth();
   const isCac = usuario?.tipoConta === 'cac_individual';
   const { ordens, sincronizarPendentes } = useOrdens();
-  const { servicos, deletarServico } = useServicos();
+  const { servicos, atualizarServico, atualizarServicosEmLote, deletarServico } = useServicos();
   const { 
     clientes, buscarArmas, buscarGts, buscarManejos,
     opcoesArmas, carregandoOpcoes, criarOpcaoArma, atualizarOpcaoArma, deletarOpcaoArma 
@@ -86,6 +93,14 @@ function ConfiguracoesPadrao() {
   const [modalAberto, setModalAberto] = useState(false);
   const [servicoEditando, setServicoEditando] = useState<ServicoConfig | null>(null);
   const [gerandoTabelaPrecos, setGerandoTabelaPrecos] = useState<'pdf' | 'imprimir' | null>(null);
+
+  // Controle de Desconto Percentual para Filiados (em lote e por serviço)
+  const [descontoLotePct, setDescontoLotePct] = useState<string>(() => localStorage.getItem('gcac_desconto_filiado_padrao') || '10');
+  const [pularLaudosNoLote, setPularLaudosNoLote] = useState(true);
+  const [arredondamentoLote, setArredondamentoLote] = useState<ModoArredondamentoPreco>('exato');
+  const [aplicandoDescontoLote, setAplicandoDescontoLote] = useState(false);
+  const [descontosInline, setDescontosInline] = useState<Record<string, string>>({});
+  const [salvandoDescontoId, setSalvandoDescontoId] = useState<string | null>(null);
 
   // Controle de Modal de Categorias
   const [modalCategoriaAberto, setModalCategoriaAberto] = useState(false);
@@ -740,6 +755,76 @@ function ConfiguracoesPadrao() {
   const abrirEditarServico = (s: ServicoConfig) => {
     setServicoEditando(s);
     setModalAberto(true);
+  };
+
+  const handleAplicarDescontoEmLote = async () => {
+    const pct = Math.max(0, Math.min(100, parseFloat(descontoLotePct.replace(',', '.')) || 0));
+    localStorage.setItem('gcac_desconto_filiado_padrao', descontoLotePct.replace('.', ','));
+
+    const categoriasEmpresa = usuario?.dadosEmpresa?.categoriasServico || [];
+    const alvos = servicos.filter(s => {
+      if ((Number(s.valorPadrao) || 0) <= 0) return false;
+      if (pularLaudosNoLote && isLaudoExame(s.categoria || '', categoriasEmpresa)) return false;
+      return true;
+    });
+
+    if (alvos.length === 0) {
+      mostrar('aviso', 'Nenhum serviço elegível para recalcular com este filtro.');
+      return;
+    }
+
+    const msgConfirm = `Aplicar ${formatarPercentualDesconto(pct)} de desconto para Filiados em ${alvos.length} serviço(s)?\n\nO Preço Filiado será recalculado automaticamente a partir do Preço Base${pularLaudosNoLote ? ' (mantendo Laudos sem alteração)' : ''}.`;
+    if (!window.confirm(msgConfirm)) return;
+
+    setAplicandoDescontoLote(true);
+    try {
+      const atualizacoes = alvos.map(s => ({
+        id: s.id,
+        valorFiliado: calcularValorFiliadoPorPercentual(s.valorPadrao, pct, arredondamentoLote),
+      }));
+      await atualizarServicosEmLote(atualizacoes);
+      setDescontosInline({});
+      mostrar('sucesso', `Desconto de ${formatarPercentualDesconto(pct)} aplicado em ${alvos.length} serviço(s)!`);
+    } catch (e) {
+      console.error('Erro ao aplicar desconto em lote:', e);
+      mostrar('erro', 'Falha ao atualizar preços de filiado em lote.');
+    } finally {
+      setAplicandoDescontoLote(false);
+    }
+  };
+
+  const handleSalvarDescontoInline = async (servico: ServicoConfig) => {
+    const raw = descontosInline[servico.id];
+    if (raw === undefined) return;
+
+    const pctNovo = Math.max(0, Math.min(100, parseFloat(raw.replace(',', '.')) || 0));
+    const pctAtual = calcularDescontoPercentual(servico.valorPadrao, servico.valorFiliado);
+    const novoValorFiliado = calcularValorFiliadoPorPercentual(servico.valorPadrao, pctNovo, arredondamentoLote);
+
+    if (Math.abs(pctNovo - pctAtual) < 0.05 && Math.abs(novoValorFiliado - (servico.valorFiliado || 0)) < 0.01) {
+      setDescontosInline(prev => {
+        const next = { ...prev };
+        delete next[servico.id];
+        return next;
+      });
+      return;
+    }
+
+    setSalvandoDescontoId(servico.id);
+    try {
+      await atualizarServico(servico.id, { valorFiliado: novoValorFiliado });
+      setDescontosInline(prev => {
+        const next = { ...prev };
+        delete next[servico.id];
+        return next;
+      });
+      mostrar('sucesso', `${servico.nome}: Filiado atualizado para ${formatarMoeda(novoValorFiliado)} (-${formatarPercentualDesconto(pctNovo)})`);
+    } catch (e) {
+      console.error('Erro ao atualizar desconto do serviço:', e);
+      mostrar('erro', 'Erro ao salvar porcentagem de desconto do serviço.');
+    } finally {
+      setSalvandoDescontoId(null);
+    }
   };
 
   const handleBaixarPdfTabelaPrecos = async () => {
@@ -1878,7 +1963,7 @@ function ConfiguracoesPadrao() {
                     Tabela de Preços dos Serviços
                   </p>
                   <p className="text-[11px] text-gray-400">
-                    Exibe nome dos serviços, valores para <strong className="text-gray-200">Não Filiados</strong>, <strong className="text-brand-blue-light">Filiados</strong> e <strong className="text-yellow-400">Taxa PF</strong>.
+                    Exibe nome dos serviços, <strong className="text-gray-200">Preço Base</strong>, <strong className="text-brand-green">Desc. (%)</strong>, <strong className="text-brand-blue-light">Filiados</strong> e <strong className="text-yellow-400">Taxa PF</strong>.
                   </p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -1912,6 +1997,81 @@ function ConfiguracoesPadrao() {
               </div>
             )}
 
+            {servicos.length > 0 && (
+              <div className="bg-brand-dark-4/80 border border-brand-green/25 rounded-xl p-3.5 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
+                      <Percent size={14} className="text-brand-green" />
+                      Desconto Percentual para Filiados (Aplicação em Lote)
+                    </p>
+                    <p className="text-[11px] text-gray-400 mt-0.5">
+                      Defina o percentual padrão (ex: 10% ou 12%) para calcular o <strong className="text-brand-blue-light">Preço Filiado</strong> sobre o Preço Base — ou edite a <strong className="text-brand-green">% individual</strong> direto em cada linha da tabela.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1 bg-brand-dark-3 border border-brand-dark-5 rounded-lg px-2 py-1">
+                      <input
+                        type="text"
+                        value={descontoLotePct}
+                        onChange={e => setDescontoLotePct(e.target.value.replace(/[^\d,]/g, ''))}
+                        className="w-12 bg-transparent text-white text-xs font-black text-right focus:outline-none"
+                        placeholder="10"
+                      />
+                      <span className="text-xs font-bold text-brand-green">%</span>
+                    </div>
+                    {['10', '12', '15'].map(p => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setDescontoLotePct(p)}
+                        className={`px-2 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                          descontoLotePct.replace(',', '.') === p
+                            ? 'bg-brand-green/20 text-brand-green border-brand-green/40'
+                            : 'bg-brand-dark-3 text-gray-400 border-brand-dark-5 hover:text-white'
+                        }`}
+                      >
+                        {p}%
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleAplicarDescontoEmLote}
+                      disabled={aplicandoDescontoLote}
+                      className="btn-sm px-3 rounded-lg bg-brand-green text-black hover:bg-brand-green-light font-bold flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {aplicandoDescontoLote ? <Loader2 size={13} className="animate-spin" /> : <Percent size={13} />}
+                      Aplicar na Tabela
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-brand-dark-5/80 text-[11px] text-gray-400">
+                  <label className="flex items-center gap-1.5 cursor-pointer hover:text-gray-200">
+                    <input
+                      type="checkbox"
+                      checked={pularLaudosNoLote}
+                      onChange={e => setPularLaudosNoLote(e.target.checked)}
+                      className="checkbox checkbox-xs checkbox-primary"
+                    />
+                    Não alterar Laudos / exames de terceiros
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span>Arredondamento:</span>
+                    <select
+                      value={arredondamentoLote}
+                      onChange={e => setArredondamentoLote(e.target.value as ModoArredondamentoPreco)}
+                      className="bg-brand-dark-3 border border-brand-dark-5 rounded px-2 py-0.5 text-[11px] text-gray-200 font-semibold focus:outline-none"
+                    >
+                      <option value="exato">Centavos exatos</option>
+                      <option value="inteiro">Inteiro (sem centavos)</option>
+                      <option value="multiplo5">Múltiplo de R$ 5,00</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {servicos.length === 0 ? (
               <div className="text-center py-8 bg-brand-dark-4 border border-brand-dark-5 rounded-xl">
                 <p className="text-sm text-gray-500">Nenhum serviço cadastrado ainda.</p>
@@ -1922,40 +2082,99 @@ function ConfiguracoesPadrao() {
                   <thead className="text-gray-500 text-xs uppercase bg-brand-dark-3/50">
                     <tr>
                       <th className="px-3 py-2 font-bold">Serviço</th>
-                      <th className="px-3 py-2 font-bold whitespace-nowrap">Preço Padrão</th>
-                      <th className="px-3 py-2 font-bold text-brand-blue-light">Filiado</th>
-                      <th className="px-3 py-2 font-bold text-yellow-500/80">Taxa PF</th>
-                      <th className="px-3 py-2 font-bold text-brand-blue-light/80">Lucro Real</th>
+                      <th className="px-3 py-2 font-bold whitespace-nowrap">Preço Base</th>
+                      <th className="px-3 py-2 font-bold text-brand-green whitespace-nowrap">Desc. Filiado (%)</th>
+                      <th className="px-3 py-2 font-bold text-brand-blue-light whitespace-nowrap">Preço Filiado</th>
+                      <th className="px-3 py-2 font-bold text-yellow-500/80 whitespace-nowrap">Taxa PF</th>
+                      <th className="px-3 py-2 font-bold text-brand-blue-light/80 whitespace-nowrap">Lucro Real</th>
                       <th className="px-3 py-2 font-bold text-right">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-brand-dark-5">
-                    {servicos.map(s => (
-                      <tr key={s.id} className="hover:bg-brand-dark-4 transition-colors">
-                        <td className="px-3 py-3 font-medium text-white min-w-[180px] leading-tight py-4">
-                          <div className="flex items-center gap-1.5">
-                            <span>{s.nome}</span>
-                            {s.vinculaArma && (
-                              <span className="text-[9px] bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1 py-0.5 rounded font-black uppercase tracking-wider" title="Exige vinculação de arma de fogo">
-                                ⚔️ Arma
+                    {servicos.map(s => {
+                      const pctAtual = calcularDescontoPercentual(s.valorPadrao, s.valorFiliado);
+                      const valorInputPct =
+                        descontosInline[s.id] !== undefined
+                          ? descontosInline[s.id]
+                          : pctAtual > 0
+                          ? pctAtual.toString().replace('.', ',')
+                          : '0';
+                      const pctPreview = Math.max(0, Math.min(100, parseFloat(valorInputPct.replace(',', '.')) || 0));
+                      const valorFiliadoExibido =
+                        descontosInline[s.id] !== undefined
+                          ? calcularValorFiliadoPorPercentual(s.valorPadrao, pctPreview, arredondamentoLote)
+                          : (s.valorFiliado && s.valorFiliado > 0 ? s.valorFiliado : s.valorPadrao);
+                      const lucroBase = s.valorPadrao - s.taxaPF;
+                      const lucroFiliado = valorFiliadoExibido - s.taxaPF;
+
+                      return (
+                        <tr key={s.id} className="hover:bg-brand-dark-4 transition-colors">
+                          <td className="px-3 py-3 font-medium text-white min-w-[180px] leading-tight py-4">
+                            <div className="flex items-center gap-1.5">
+                              <span>{s.nome}</span>
+                              {s.vinculaArma && (
+                                <span className="text-[9px] bg-amber-500/10 text-amber-500 border border-amber-500/20 px-1 py-0.5 rounded font-black uppercase tracking-wider" title="Exige vinculação de arma de fogo">
+                                  ⚔️ Arma
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 text-brand-green font-bold whitespace-nowrap">
+                            {formatarMoeda(s.valorPadrao)}
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1 bg-brand-dark-3 border border-brand-dark-5 focus-within:border-brand-green rounded-lg px-2 py-1">
+                              <input
+                                type="text"
+                                value={valorInputPct}
+                                onChange={e =>
+                                  setDescontosInline(prev => ({
+                                    ...prev,
+                                    [s.id]: e.target.value.replace(/[^\d,]/g, ''),
+                                  }))
+                                }
+                                onBlur={() => handleSalvarDescontoInline(s)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') {
+                                    e.currentTarget.blur();
+                                  }
+                                }}
+                                disabled={salvandoDescontoId === s.id}
+                                className="w-11 bg-transparent text-brand-green text-xs font-black text-right focus:outline-none"
+                                title="Digite o percentual de desconto para filiados e pressione Enter"
+                              />
+                              <span className="text-[11px] font-bold text-gray-400">
+                                {salvandoDescontoId === s.id ? <Loader2 size={11} className="animate-spin" /> : '%'}
                               </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 text-brand-blue-light font-bold whitespace-nowrap">
+                            {formatarMoeda(valorFiliadoExibido)}
+                          </td>
+                          <td className="px-3 py-3 text-yellow-400/80 whitespace-nowrap">
+                            {formatarMoeda(s.taxaPF)}
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <div className="text-brand-blue-light/90 font-semibold leading-tight">
+                              {formatarMoeda(lucroBase)}
+                            </div>
+                            {pctPreview > 0 && (
+                              <div className="text-[10px] text-gray-400">
+                                Fil.: <span className="text-gray-300 font-semibold">{formatarMoeda(lucroFiliado)}</span>
+                              </div>
                             )}
-                          </div>
-                        </td>
-                        <td className="px-3 py-3 text-brand-green font-bold">{formatarMoeda(s.valorPadrao)}</td>
-                        <td className="px-3 py-3 text-brand-blue-light font-bold">{formatarMoeda(s.valorFiliado || 0)}</td>
-                        <td className="px-3 py-3 text-yellow-400/80">{formatarMoeda(s.taxaPF)}</td>
-                        <td className="px-3 py-3 text-brand-blue-light/90 font-semibold">{formatarMoeda(s.valorPadrao - s.taxaPF)}</td>
-                        <td className="px-3 py-3 text-right">
-                          <button onClick={() => abrirEditarServico(s)} className="p-1.5 text-gray-400 hover:text-brand-blue-light">
-                            <Edit2 size={14} />
-                          </button>
-                          <button onClick={() => handleExcluirServico(s)} className="p-1.5 text-gray-400 hover:text-red-400">
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                          <td className="px-3 py-3 text-right whitespace-nowrap">
+                            <button onClick={() => abrirEditarServico(s)} className="p-1.5 text-gray-400 hover:text-brand-blue-light">
+                              <Edit2 size={14} />
+                            </button>
+                            <button onClick={() => handleExcluirServico(s)} className="p-1.5 text-gray-400 hover:text-red-400">
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

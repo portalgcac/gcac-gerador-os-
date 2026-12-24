@@ -8,6 +8,7 @@ interface ServicosContextType {
   carregando: boolean;
   criarServico: (dados: Omit<ServicoConfig, 'id' | 'criadoEm'>) => Promise<void>;
   atualizarServico: (id: string, dados: Partial<ServicoConfig>) => Promise<void>;
+  atualizarServicosEmLote: (atualizacoes: { id: string; valorFiliado: number }[]) => Promise<void>;
   deletarServico: (id: string) => Promise<void>;
 }
 
@@ -128,6 +129,20 @@ export function ServicosProvider({ children }: { children: React.ReactNode }) {
     await carregarServicos();
   };
 
+  const atualizarServicosEmLote = async (atualizacoes: { id: string; valorFiliado: number }[]) => {
+    if (atualizacoes.length === 0) return;
+    await Promise.all(
+      atualizacoes.map(async item => {
+        const { error } = await supabase
+          .from('servicos_config')
+          .update({ valor_filiado: item.valorFiliado })
+          .eq('id', item.id);
+        if (error) throw error;
+      })
+    );
+    await carregarServicos();
+  };
+
   const deletarServico = async (id: string) => {
     const { error } = await supabase
       .from('servicos_config')
@@ -139,7 +154,7 @@ export function ServicosProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <ServicosContext.Provider value={{ servicos, carregando, criarServico, atualizarServico, deletarServico }}>
+    <ServicosContext.Provider value={{ servicos, carregando, criarServico, atualizarServico, atualizarServicosEmLote, deletarServico }}>
       {children}
     </ServicosContext.Provider>
   );
