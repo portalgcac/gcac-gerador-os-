@@ -349,6 +349,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               valorAssinaturaPersonalizado: empData.valor_assinatura_personalizado ? Number(empData.valor_assinatura_personalizado) : undefined,
               isGratis: empData.is_gratis,
               limiteUsuariosStaff: empData.limite_usuarios_staff,
+              pushDiarioAtivo: empData.push_diario_ativo !== false,
+              pushDiarioHorario: empData.push_diario_horario || undefined,
               alertaCr: updates.alerta_cr !== undefined ? updates.alerta_cr : dbAlertaCr,
               alertaCraf: updates.alerta_craf !== undefined ? updates.alerta_craf : dbAlertaCraf,
               alertaGt: updates.alerta_gt !== undefined ? updates.alerta_gt : dbAlertaGt,
@@ -389,6 +391,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               valorAssinaturaPersonalizado: empData.valor_assinatura_personalizado ? Number(empData.valor_assinatura_personalizado) : undefined,
               isGratis: empData.is_gratis,
               limiteUsuariosStaff: empData.limite_usuarios_staff,
+              pushDiarioAtivo: empData.push_diario_ativo !== false,
+              pushDiarioHorario: empData.push_diario_horario || undefined,
               alertaCr: dbAlertaCr,
               alertaCraf: dbAlertaCraf,
               alertaGt: dbAlertaGt,
@@ -630,7 +634,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             valorImplementacao: empData.valor_implementacao ? Number(empData.valor_implementacao) : undefined,
             valorAssinaturaPersonalizado: empData.valor_assinatura_personalizado ? Number(empData.valor_assinatura_personalizado) : undefined,
             isGratis: empData.is_gratis,
-            limiteUsuariosStaff: empData.limite_usuarios_staff
+            limiteUsuariosStaff: empData.limite_usuarios_staff,
+            pushDiarioAtivo: empData.push_diario_ativo !== false,
+            pushDiarioHorario: empData.push_diario_horario || undefined
           };
         }
 

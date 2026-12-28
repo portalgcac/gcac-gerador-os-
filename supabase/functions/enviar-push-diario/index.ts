@@ -232,8 +232,8 @@ Deno.serve(async (req) => {
     let modo = 'vencimentos';
     try {
       const body = await req.json();
-      if (body?.modo === 'fechamento_psicologa') {
-        modo = 'fechamento_psicologa';
+      if (body?.modo === 'fechamento_psicologa' || body?.modo === 'agendado' || body?.modo === 'vencimentos') {
+        modo = body.modo;
       }
     } catch {
       // Requisição sem JSON body usa modo padrão 'vencimentos'
@@ -253,12 +253,24 @@ Deno.serve(async (req) => {
       });
     }
 
-    // Buscar todas as empresas para mapear tipos e nomes
-    const { data: todasEmpresas } = await supabase
+    // Buscar empresas com preferências de horário personalizado (fallback se colunas ainda não existirem)
+    let todasEmpresas: any[] = [];
+    let temColunasPushConfig = true;
+    const { data: empComConfig, error: empErr } = await supabase
       .from('empresas')
-      .select('id, nome, tipo_conta');
-    
-    const empresaMap = new Map((todasEmpresas || []).map(e => [e.id, e]));
+      .select('id, nome, tipo_conta, push_diario_ativo, push_diario_horario, push_diario_ultimo_envio');
+
+    if (empErr) {
+      temColunasPushConfig = false;
+      const { data: empBasico } = await supabase
+        .from('empresas')
+        .select('id, nome, tipo_conta');
+      todasEmpresas = empBasico || [];
+    } else {
+      todasEmpresas = empComConfig || [];
+    }
+
+    const empresaMap = new Map(todasEmpresas.map(e => [e.id, e]));
 
     // Agrupar subscriptions por empresa_id
     const porEmpresa = subscriptions.reduce((acc: Record<string, PushSubscription[]>, sub) => {
@@ -267,19 +279,50 @@ Deno.serve(async (req) => {
       return acc;
     }, {});
 
-    // ─── Modo 2: Lembrete de Fim do Dia para Psicólogas e Instrutores (IAT) ──
-    if (modo === 'fechamento_psicologa') {
-      // Data atual no fuso de Brasília (UTC-3)
-      const agoraUtc = new Date();
-      const agoraBrasilia = new Date(agoraUtc.getTime() - 3 * 60 * 60 * 1000);
-      const hojeBrasilia = agoraBrasilia.toISOString().split('T')[0];
+    // Data e hora atual em Brasília (UTC-3)
+    const agoraUtc = new Date();
+    const agoraBrasilia = new Date(agoraUtc.getTime() - 3 * 60 * 60 * 1000);
+    const hojeBrasilia = agoraBrasilia.toISOString().split('T')[0];
+    const minutosAgoraBrasilia = agoraBrasilia.getUTCHours() * 60 + agoraBrasilia.getUTCMinutes();
 
-      let totalEnviadosPsico = 0;
-      let totalPsicologasNotificadas = 0;
+    const horarioParaMinutos = (hhmm: string): number | null => {
+      const m = String(hhmm || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+      if (!m) return null;
+      const h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+      return h * 60 + min;
+    };
 
+    const deveDispararNoHorario = (empInfo: any, horarioPadrao: string): boolean => {
+      if (empInfo?.push_diario_ativo === false) return false;
+      if (modo !== 'agendado') return true;
+      if (empInfo?.push_diario_ultimo_envio === hojeBrasilia) return false;
+
+      const alvoStr = empInfo?.push_diario_horario || horarioPadrao;
+      const minutosAlvo = horarioParaMinutos(alvoStr) ?? horarioParaMinutos(horarioPadrao)!;
+      const diff = minutosAgoraBrasilia - minutosAlvo;
+      // Janela de 0 até 55 min após o horário escolhido (absorve atrasos de cron do GitHub Actions)
+      return diff >= -5 && diff <= 55;
+    };
+
+    const marcarUltimoEnvio = async (empresaId: string) => {
+      if (!temColunasPushConfig) return;
+      await supabase
+        .from('empresas')
+        .update({ push_diario_ultimo_envio: hojeBrasilia })
+        .eq('id', empresaId);
+    };
+
+    // ─── Modo Fechamento (ou Agendado): Psicólogas e Instrutores (IAT) ──
+    let totalEnviadosPsico = 0;
+    let totalPsicologasNotificadas = 0;
+
+    if (modo === 'fechamento_psicologa' || modo === 'agendado') {
       for (const [empresaId, subs] of Object.entries(porEmpresa)) {
         const empInfo = empresaMap.get(empresaId);
         if (empInfo?.tipo_conta !== 'psicologa' && empInfo?.tipo_conta !== 'instrutor') continue;
+        if (!deveDispararNoHorario(empInfo, '18:30')) continue;
 
         const tipoLaudo = empInfo.tipo_conta === 'instrutor' ? 'Tiro' : 'Psicológico';
 
@@ -312,23 +355,32 @@ Deno.serve(async (req) => {
             ? `Você tem ${lista.length} ${lista.length === 1 ? 'laudo de tiro aguardando baixa' : 'laudos de tiro aguardando baixa'} (${detalhe}). Toque para marcar Apto/Inapto, faltas e pagamentos.`
             : `Você tem ${lista.length} ${lista.length === 1 ? 'agendamento aguardando baixa' : 'agendamentos aguardando baixa'} (${detalhe}). Toque para marcar concluídos ou faltas.`;
 
-        totalPsicologasNotificadas++;
+        let enviouAlgum = false;
         for (const sub of subs) {
           const ok = await enviarPush(sub, titulo, corpo, '/agendamentos?fechamento=1');
-          if (ok) totalEnviadosPsico++;
+          if (ok) {
+            totalEnviadosPsico++;
+            enviouAlgum = true;
+          }
+        }
+        if (enviouAlgum) {
+          totalPsicologasNotificadas++;
+          await marcarUltimoEnvio(empresaId);
         }
       }
 
-      console.log(`✅ Fechamento psicóloga: ${totalEnviadosPsico} push enviados para ${totalPsicologasNotificadas} clínica(s).`);
-      return new Response(
-        JSON.stringify({
-          ok: true,
-          modo,
-          enviados: totalEnviadosPsico,
-          clinicasNotificadas: totalPsicologasNotificadas,
-        }),
-        { headers: { 'Content-Type': 'application/json' } }
-      );
+      if (modo === 'fechamento_psicologa') {
+        console.log(`✅ Fechamento psicóloga/instrutor: ${totalEnviadosPsico} push enviados para ${totalPsicologasNotificadas} conta(s).`);
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            modo,
+            enviados: totalEnviadosPsico,
+            clinicasNotificadas: totalPsicologasNotificadas,
+          }),
+          { headers: { 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     // Buscar vínculos ativos de despachantes com CACs
@@ -352,6 +404,7 @@ Deno.serve(async (req) => {
     for (const [empresaId, subs] of Object.entries(porEmpresa)) {
       const empInfo = empresaMap.get(empresaId);
       if (empInfo?.tipo_conta === 'psicologa' || empInfo?.tipo_conta === 'instrutor') continue;
+      if (!deveDispararNoHorario(empInfo, '09:00')) continue;
       const isCacIndividual = empInfo?.tipo_conta === 'cac_individual';
       const empresaNome = empInfo?.nome || '';
 
@@ -364,6 +417,7 @@ Deno.serve(async (req) => {
 
       const { titulo, corpo } = montarMensagem(alertas);
       totalEmpresasComAlerta++;
+      let enviouAlgumEmpresa = false;
 
       // 1. Enviar para as assinaturas do próprio usuário (CAC ou Despachante)
       for (const sub of subs) {
@@ -371,6 +425,7 @@ Deno.serve(async (req) => {
           const sucesso = await enviarPush(sub, titulo, corpo, '/');
           if (sucesso) {
             totalEnviados++;
+            enviouAlgumEmpresa = true;
             pushEnviadosEndpoints.add(sub.endpoint);
           }
         }
@@ -380,10 +435,11 @@ Deno.serve(async (req) => {
       if (isCacIndividual) {
         const despachantesVinculados = vinculosPorCac[empresaId] || [];
         for (const despachanteId of despachantesVinculados) {
+          const despInfo = empresaMap.get(despachanteId);
+          if (despInfo?.push_diario_ativo === false) continue;
           const subsDespachante = porEmpresa[despachanteId] || [];
           for (const sub of subsDespachante) {
             if (!pushEnviadosEndpoints.has(sub.endpoint)) {
-              // Envia o alerta do CAC para o celular/navegador do despachante
               const sucesso = await enviarPush(sub, titulo, corpo, '/');
               if (sucesso) {
                 totalEnviados++;
@@ -393,12 +449,25 @@ Deno.serve(async (req) => {
           }
         }
       }
+
+      if (enviouAlgumEmpresa) {
+        await marcarUltimoEnvio(empresaId);
+      }
     }
 
-    console.log(`✅ Push enviados: ${totalEnviados} para ${totalEmpresasComAlerta} conta(s) com alerta.`);
+    console.log(`✅ Push enviados (${modo}): vencimentos=${totalEnviados}, fechamento=${totalEnviadosPsico}.`);
 
     return new Response(
-      JSON.stringify({ ok: true, enviados: totalEnviados, empresasComAlerta: totalEmpresasComAlerta }),
+      JSON.stringify({
+        ok: true,
+        modo,
+        horarioBrasilia: `${String(agoraBrasilia.getUTCHours()).padStart(2, '0')}:${String(agoraBrasilia.getUTCMinutes()).padStart(2, '0')}`,
+        enviados: totalEnviados + totalEnviadosPsico,
+        vencimentosEnviados: totalEnviados,
+        empresasComAlerta: totalEmpresasComAlerta,
+        fechamentoEnviados: totalEnviadosPsico,
+        clinicasNotificadas: totalPsicologasNotificadas,
+      }),
       { headers: { 'Content-Type': 'application/json' } }
     );
   } catch (err: any) {

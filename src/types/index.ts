@@ -377,6 +377,8 @@ export interface DadosEmpresa {
   valorAssinaturaPersonalizado?: number;
   isGratis?: boolean;
   limiteUsuariosStaff?: number;
+  pushDiarioAtivo?: boolean;
+  pushDiarioHorario?: string;
   alertaCr?: number;
   alertaCraf?: number;
   alertaGt?: number;

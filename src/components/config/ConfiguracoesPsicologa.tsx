@@ -26,6 +26,7 @@ import { supabase } from '../../db/supabase';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { compressImage, fileToBase64 } from '../../utils/fileUtils';
 import { DespachanteParceiro } from '../../types';
+import { ControleHorarioPushDiario } from './ControleHorarioPushDiario';
 import {
   ativarNotificacoesPush,
   desativarNotificacoesPush,
@@ -620,12 +621,19 @@ export function ConfiguracoesPsicologa() {
         <div>
           <h2 className="text-base font-bold text-white flex items-center gap-2">
             <Bell size={18} className="text-purple-400" />
-            App no Celular & Lembrete de Fim do Dia (18h30)
+            App no Celular & Lembrete de Fim do Dia
           </h2>
           <p className="text-xs text-gray-400 mt-1">
-            Ative as notificações para receber um lembrete automático todo dia às <strong className="text-white">18h30</strong> caso algum agendamento do dia ainda não tenha recebido baixa (Concluído ou Não Compareceu).
+            Ative as notificações neste aparelho e escolha o horário preferido (ou desative) para o lembrete diário de baixa de agendamentos (Concluído ou Não Compareceu).
           </p>
         </div>
+
+        <ControleHorarioPushDiario
+          horarioPadrao="18:30"
+          accent="purple"
+          descricaoAtivo="Lembrete de Fechamento do Dia (se houver pendências)"
+          onNotificar={(tipo, msg) => mostrar(tipo, msg)}
+        />
 
         {ehIOS && !pwaInstalado && (
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 space-y-1">

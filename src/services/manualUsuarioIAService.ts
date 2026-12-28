@@ -147,7 +147,7 @@ export function mapearFuncoesLiberadasUsuario(dest: DestinatarioManual): {
         recursos: [
           'Cadastro de Despachantes Parceiros para facilitar seleção nos agendamentos e ranking financeiro',
           'Configuração do valor padrão do laudo, dados da clínica e upload da logomarca (usada na Pauta do Dia em PDF)',
-          'Ativação de notificações Push no celular (incluindo lembrete diário de Fechamento do Dia às 18h30)',
+          'Ativação de notificações Push no celular com horário personalizável ou opção de desativar o lembrete diário de Fechamento do Dia (padrão 18h30)',
         ],
       });
     }
@@ -473,7 +473,7 @@ export function montarManualFallbackLocal(dest: DestinatarioManual): ManualPerso
         ? [
             'Início do dia: abra "Agendamentos de Laudos" e imprima a Pauta do Dia em PDF para conferência presencial dos candidatos.',
             'Durante o expediente: cadastre novos candidatos usando a Leitura Automática de CNH/RG (PDF ou foto) para evitar erros de digitação de CPF.',
-            'Final do dia (18h30): realize o Fechamento do Dia marcando quem compareceu/pagou e quem faltou (com reagendamento se necessário).',
+            'Final do dia: realize o Fechamento do Dia marcando quem compareceu/pagou e quem faltou (você pode ajustar o horário do lembrete automático ou desativá-lo em Configurações).',
           ]
         : dest.tipoConta === 'instrutor'
           ? [

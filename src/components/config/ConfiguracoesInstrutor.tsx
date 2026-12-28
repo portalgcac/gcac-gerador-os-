@@ -31,6 +31,7 @@ import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { compressImage, fileToBase64 } from '../../utils/fileUtils';
 import { ClubeParceiro, DespachanteParceiro } from '../../types';
 import { lerDespachantesLocais, salvarDespachantesLocais } from './ConfiguracoesPsicologa';
+import { ControleHorarioPushDiario } from './ControleHorarioPushDiario';
 import {
   ativarNotificacoesPush,
   desativarNotificacoesPush,
@@ -1012,18 +1013,25 @@ export function ConfiguracoesInstrutor() {
         )}
       </div>
 
-      {/* Notificações Push 18h30 */}
+      {/* Notificações Push e Horário Personalizado */}
       <div className="card space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-white flex items-center gap-2">
-              <Bell size={18} className="text-amber-400" /> Lembrete Diário às 18h30 (Celular)
+              <Bell size={18} className="text-amber-400" /> Lembrete Diário no Celular
             </h2>
             <p className="text-xs text-gray-400 mt-1">
-              Receba uma notificação todo fim de tarde caso algum laudo do dia ainda esteja sem baixa (Apto / Inapto / Falta / Pagamento).
+              Receba uma notificação no horário que preferir (ou desative) caso algum laudo de tiro do dia ainda esteja sem baixa (Apto / Inapto / Falta / Pagamento).
             </p>
           </div>
         </div>
+
+        <ControleHorarioPushDiario
+          horarioPadrao="18:30"
+          accent="amber"
+          descricaoAtivo="Lembrete de Fechamento do Dia (se houver laudos pendentes)"
+          onNotificar={(tipo, msg) => mostrar(tipo, msg)}
+        />
 
         {ehIOS && !pwaInstalado && (
           <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
@@ -1052,7 +1060,7 @@ export function ConfiguracoesInstrutor() {
                   ? 'Atualizando...'
                   : pushAtivo
                   ? 'Desativar Notificações neste Aparelho'
-                  : 'Ativar Lembrete Diário (18h30)'}
+                  : 'Ativar Notificações neste Aparelho'}
               </button>
               {pushAtivo && (
                 <button

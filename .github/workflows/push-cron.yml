@@ -2,20 +2,21 @@ name: Enviar Push Notifications Diárias
 
 on:
   schedule:
-    # 12:00 UTC = 09:00 horário de Brasília (Vencimentos CR/CRAF/GT/Manejo)
-    - cron: '0 12 * * *'
-    # 21:30 UTC = 18:30 horário de Brasília (Fechamento do Dia — Psicólogas PF)
-    - cron: '30 21 * * *'
+    # A cada 30 minutos entre 07:00 e 22:30 (horário de Brasília, UTC-3)
+    # 10:00–23:30 UTC = 07:00–20:30 BRT | 00:00–01:30 UTC = 21:00–22:30 BRT
+    # Cada conta dispara somente no horário personalizado (padrão 09:00 Despachante/CAC, 18:30 Psicóloga/Instrutor)
+    - cron: '0,30 10-23,0-1 * * *'
 
   # Permite executar manualmente pelo painel do GitHub (para testes)
   workflow_dispatch:
     inputs:
       modo:
-        description: 'Modo do disparo (vencimentos ou fechamento_psicologa)'
+        description: 'Modo do disparo (agendado, vencimentos ou fechamento_psicologa)'
         required: false
-        default: 'vencimentos'
+        default: 'agendado'
         type: choice
         options:
+          - agendado
           - vencimentos
           - fechamento_psicologa
 
@@ -27,54 +28,31 @@ jobs:
     steps:
       - name: Chamar Supabase Edge Function
         run: |
-          echo "🔔 Disparando notificações push diárias..."
+          echo "🔔 Disparando verificação de notificações push diárias..."
 
-          # Resolvendo a URL do Supabase (com suporte a fallback VITE_ )
           URL="${{ secrets.SUPABASE_URL }}"
           if [ -z "$URL" ]; then
             URL="${{ secrets.VITE_SUPABASE_URL }}"
           fi
 
-          # Resolvendo a Anon Key do Supabase (com suporte a fallback VITE_ )
           KEY="${{ secrets.SUPABASE_ANON_KEY }}"
           if [ -z "$KEY" ]; then
             KEY="${{ secrets.VITE_SUPABASE_ANON_KEY }}"
           fi
 
-          # Validação das credenciais necessárias
           if [ -z "$URL" ] || [ -z "$KEY" ]; then
-            echo "❌ ERRO DE CONFIGURAÇÃO:"
-            echo "As credenciais do Supabase não foram encontradas nos Secrets do repositório no GitHub."
-            echo ""
-            echo "Por favor, adicione as chaves abaixo no seu repositório GitHub para que o disparo automático funcione:"
-            echo "1. Acesse: https://github.com/portalgcac/gcac-gerador-os-/settings/secrets/actions"
-            echo "2. Clique em 'New repository secret'"
-            echo "3. Crie a secret com os seguintes dados:"
-            echo "   - Nome: SUPABASE_URL"
-            echo "   - Valor: https://xknexpjapjanozsuowod.supabase.co"
-            echo "4. Crie outra secret com:"
-            echo "   - Nome: SUPABASE_ANON_KEY"
-            echo "   - Valor: (sua Anon Key do Supabase)"
-            echo ""
-            echo "Nota: Você também pode usar os nomes VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY."
+            echo "❌ ERRO DE CONFIGURAÇÃO: Secrets SUPABASE_URL e SUPABASE_ANON_KEY ausentes."
             exit 1
           fi
 
-          # Remover barra no final da URL se houver
           URL=$(echo "$URL" | sed 's/\/$//')
 
-          # Determina o modo de disparo (09:00 = vencimentos, 18:30 = fechamento_psicologa)
           MODO="${{ github.event.inputs.modo }}"
           if [ -z "$MODO" ]; then
-            if [ "${{ github.event.schedule }}" = "30 21 * * *" ]; then
-              MODO="fechamento_psicologa"
-            else
-              MODO="vencimentos"
-            fi
+            MODO="agendado"
           fi
           echo "📌 Modo de disparo selecionado: $MODO"
 
-          # Executar chamada HTTP para a Edge Function
           RESPONSE=$(curl -s -w "\n%{http_code}" -X POST \
             "$URL/functions/v1/enviar-push-diario" \
             -H "Authorization: Bearer $KEY" \
@@ -98,4 +76,4 @@ jobs:
             exit 1
           fi
 
-          echo "✅ Push notifications enviadas com sucesso!"
+          echo "✅ Verificação de push notifications concluída!"

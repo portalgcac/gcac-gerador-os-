@@ -89,7 +89,7 @@ const RECURSOS_PSICOLOGA = [
   { key: 'modulo_clientes', label: 'Candidatos / Clientes — Cadastro Rápido e Leitura de CNH/RG (IA)' },
   { key: 'fin_fluxo_caixa', label: 'Financeiro da Clínica — Caixa, A Receber, Faltas e Despesas' },
   { key: 'fin_exportacao', label: 'Financeiro — Exportação de Relatórios (Excel)' },
-  { key: 'config_notificacoes_push', label: 'Configurações — Notificações Push Diárias (18h30)' },
+  { key: 'config_notificacoes_push', label: 'Configurações — Notificações Push Diárias (horário personalizável)' },
 ];
 
 const RECURSOS_INSTRUTOR = [

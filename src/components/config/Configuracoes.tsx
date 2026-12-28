@@ -50,6 +50,7 @@ import {
   isIOS,
   isPWAInstalado
 } from '../../services/pushNotificationService';
+import { ControleHorarioPushDiario } from './ControleHorarioPushDiario';
 
 export function Configuracoes() {
   const { usuario } = useAuth();
@@ -1280,10 +1281,12 @@ function ConfiguracoesPadrao() {
             </div>
           )}
 
-          <p className="text-[10px] text-gray-600 leading-relaxed">
-            As notificações são enviadas todo dia às <strong className="text-gray-400">09:00h</strong> somente quando
-            há documentos com prazo a vencer naquele dia, de acordo com as suas configurações de alerta acima.
-          </p>
+          <ControleHorarioPushDiario
+            horarioPadrao="09:00"
+            accent="blue"
+            descricaoAtivo="Disparo de alertas de vencimentos (quando houver prazo no dia)"
+            onNotificar={(tipo, msg) => mostrar(tipo, msg)}
+          />
         </div>
 
         {/* ── Exportar & Backup do Acervo ── */}
@@ -2381,10 +2384,12 @@ function ConfiguracoesPadrao() {
           </div>
         )}
 
-        <p className="text-[10px] text-gray-600 leading-relaxed">
-          As notificações são enviadas todo dia às <strong className="text-gray-400">09:00h</strong> somente quando
-          há documentos com prazo a vencer naquele dia, de acordo com as suas configurações de alerta acima.
-        </p>
+        <ControleHorarioPushDiario
+          horarioPadrao="09:00"
+          accent="blue"
+          descricaoAtivo="Disparo de alertas de vencimentos (quando houver prazo no dia)"
+          onNotificar={(tipo, msg) => mostrar(tipo, msg)}
+        />
       </div>
       )}
 
