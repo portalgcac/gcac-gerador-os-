@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { UserPlus, Shield, Mail, User, Trash2, Edit2, CheckCircle, XCircle, ChevronDown, ChevronUp, Lock, Building, ArrowLeft, Settings2, BadgeDollarSign, Calendar, CreditCard, Crosshair, ShieldAlert, Bell, Sparkles, X, Link2, MessageSquare, Target, BarChart3, Scale, Calculator, DollarSign } from 'lucide-react';
+import { UserPlus, Shield, Mail, User, Trash2, Edit2, CheckCircle, XCircle, ChevronDown, ChevronUp, Lock, Building, ArrowLeft, Settings2, BadgeDollarSign, Calendar, CreditCard, Crosshair, ShieldAlert, Bell, Sparkles, X, Link2, MessageSquare, Target, BarChart3, Scale, Calculator, DollarSign, BookOpen } from 'lucide-react';
 import { supabase } from '../../db/supabase';
 import { PainelClientesCAC } from '../vinculos/PainelClientesCAC';
 import { Notificacao, useNotificacao } from '../common/Notificacao';
@@ -8,6 +8,8 @@ import { useAuth } from '../../context/AuthContext';
 import { DialogConfirmacao } from '../common/DialogConfirmacao';
 import { formatarData } from '../../utils/formatters';
 import { ModalEmitirVale } from '../financeiro/ModalEmitirVale';
+import { ModalGerarManualUsuario } from './ModalGerarManualUsuario';
+import { DestinatarioManual, TipoContaManual } from '../../services/manualUsuarioIAService';
 
 interface UsuarioAutorizado {
   id: string;
@@ -667,6 +669,31 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   // Modal State
   const [modalAberto, setModalAberto] = useState(false);
   const [editando, setEditando] = useState<UsuarioAutorizado | null>(null);
+  const [manualUsuarioAlvo, setManualUsuarioAlvo] = useState<DestinatarioManual | null>(null);
+
+  const abrirModalManualUsuario = (u: UsuarioAutorizado) => {
+    const empAlvo =
+      empresaGerenciada ||
+      empresas.find((e) => e.id === u.empresa_id) ||
+      null;
+    const tipoContaBruto = empAlvo?.tipo_conta || usuario?.tipoConta || 'empresa';
+    const tipoConta: TipoContaManual =
+      tipoContaBruto === 'psicologa' ||
+      tipoContaBruto === 'instrutor' ||
+      tipoContaBruto === 'cac_individual'
+        ? tipoContaBruto
+        : 'empresa';
+
+    setManualUsuarioAlvo({
+      nome: u.nome,
+      email: u.email,
+      role: u.role,
+      permissoes: u.permissoes || [],
+      empresaNome: empAlvo?.nome || usuario?.empresaNome || 'Portal G-CAC',
+      tipoConta,
+      recursosEmpresa: empAlvo?.recursos_liberados || [],
+    });
+  };
   const [buscaUsuario, setBuscaUsuario] = useState('');
   const [formData, setFormData] = useState({
     nome: '',
@@ -2641,14 +2668,24 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                                 </button>
                               </td>
                               <td className="p-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleAbrirModal(u)}
-                                  className="p-1.5 text-gray-400 hover:text-brand-blue-light hover:bg-brand-dark-3 rounded-xl transition-all"
-                                  title="Editar Acessos"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => abrirModalManualUsuario(u)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/25 rounded-lg transition-all"
+                                    title="Gerar Manual de Instruções personalizado em PDF (IA)"
+                                  >
+                                    <BookOpen size={12} /> Manual PDF
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleAbrirModal(u)}
+                                    className="p-1.5 text-gray-400 hover:text-brand-blue-light hover:bg-brand-dark-3 rounded-xl transition-all"
+                                    title="Editar Acessos"
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -4220,6 +4257,14 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         </button>
                       </td>
                       <td className="p-3 text-right space-x-1">
+                        <button
+                          type="button"
+                          onClick={() => abrirModalManualUsuario(u)}
+                          className="p-1.5 text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 rounded-xl transition-all"
+                          title="Gerar Manual de Instruções em PDF (IA)"
+                        >
+                          <BookOpen size={15} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setValeColaboradorAlvo({
@@ -5803,6 +5848,14 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
         colaboradorPreSelecionado={valeColaboradorAlvo || undefined}
         onSucesso={() => mostrar('sucesso', 'Vale emitido e notificação enviada com sucesso!')}
       />
+
+      {/* Modal Gerar Manual de Instruções Personalizado (IA + PDF) */}
+      {manualUsuarioAlvo && (
+        <ModalGerarManualUsuario
+          destinatario={manualUsuarioAlvo}
+          onFechar={() => setManualUsuarioAlvo(null)}
+        />
+      )}
     </div>
   );
 }
