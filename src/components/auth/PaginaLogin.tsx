@@ -10,7 +10,7 @@ const SLIDES = [
     image: '/usar no site/1.jpg',
     badge: 'LOGO OFICIAL',
     title: 'Portal G CAC',
-    description: 'A marca oficial do Portal G CAC, a plataforma de gestão inteligente e controle de documentos integrada para atiradores e despachantes.'
+    description: 'A marca oficial do Portal G-CAC, a plataforma inteligente para Psicólogos Credenciados PF, Instrutores de Tiro (IAT), Despachantes Bélicos e Atiradores CAC.'
   },
   {
     image: '/usar no site/2.jpg',
@@ -50,9 +50,9 @@ const SLIDES = [
   },
   {
     image: '/usar no site/8.jpg',
-    badge: 'VÍNCULO DESPACHANTE',
-    title: 'Integração com Escritório (Opcional)',
-    description: 'Vincule sua conta opcionalmente ao escritório Gcac Despachante Bélico, permitindo que eles acompanhem seus prazos e ajudem no controle de vencimentos.'
+    badge: 'CONEXÃO PARCEIRA',
+    title: 'Integração com Escritório Credenciado (Opcional)',
+    description: 'Vincule sua conta opcionalmente ao seu despachante credenciado no Portal G-CAC, permitindo acompanhamento de prazos e alertas de vencimento.'
   },
   {
     image: '/usar no site/9.jpg',
@@ -153,7 +153,7 @@ export function PaginaLogin() {
             </div>
             <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">PORTAL G CAC</h1>
             <p className="text-brand-green font-bold text-base sm:text-lg tracking-widest uppercase">Gestão & Documentos</p>
-            <p className="text-gray-500 text-xs sm:text-sm mt-1">Sistema Integrado para CAC</p>
+            <p className="text-gray-500 text-xs sm:text-sm mt-1">Psicólogos PF • Instrutores IAT • Despachantes • CAC</p>
           </div>
 
           {/* Card de login */}
@@ -240,7 +240,7 @@ export function PaginaLogin() {
 
               <div className="grid grid-cols-2 gap-2 pt-0.5">
                 <a
-                  href={`https://wa.me/5564999959865?text=${encodeURIComponent('Olá! Conheci o Portal G CAC e gostaria de solicitar uma demonstração comercial para meu escritório de despachante.')}`}
+                  href={`https://wa.me/5564999959865?text=${encodeURIComponent('Olá! Conheci o Portal G-CAC e gostaria de solicitar uma demonstração comercial para o meu perfil.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center gap-1.5 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/20 font-bold py-2.5 px-2 rounded-xl text-[10px] sm:text-xs uppercase transition-all text-center"
@@ -248,7 +248,7 @@ export function PaginaLogin() {
                   Comercial 1
                 </a>
                 <a
-                  href={`https://wa.me/5564999681003?text=${encodeURIComponent('Olá! Conheci o Portal G CAC e gostaria de solicitar uma demonstração comercial para meu escritório de despachante.')}`}
+                  href={`https://wa.me/5564999681003?text=${encodeURIComponent('Olá! Conheci o Portal G-CAC e gostaria de solicitar uma demonstração comercial para o meu perfil.')}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center gap-1.5 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/20 font-bold py-2.5 px-2 rounded-xl text-[10px] sm:text-xs uppercase transition-all text-center"
@@ -267,6 +267,8 @@ export function PaginaLogin() {
             Portal G CAC v1.0 — Uso pessoal
           </p>
           <div className="flex justify-center gap-4 text-xs text-gray-500 mt-2">
+            <Link to="/" className="hover:text-white transition-colors">Site Inicial</Link>
+            <span>•</span>
             <Link to="/termos" className="hover:text-white transition-colors">Termos de Uso</Link>
             <span>•</span>
             <Link to="/privacidade" className="hover:text-white transition-colors">Política de Privacidade</Link>

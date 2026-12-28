@@ -813,6 +813,15 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
     try {
       const lead = leadSelecionadoAtivacao;
       const isCac = lead.tipo_usuario === 'cac_individual';
+      const isPsicologa = lead.tipo_usuario === 'psicologa';
+      const isInstrutor = lead.tipo_usuario === 'instrutor';
+      const tipoContaNovaEmpresa = isCac
+        ? 'cac_individual'
+        : isPsicologa
+          ? 'psicologa'
+          : isInstrutor
+            ? 'instrutor'
+            : 'empresa';
       const nomeEmpresa = isCac 
         ? `CAC - ${lead.nome.toUpperCase()}`
         : lead.nome.toUpperCase();
@@ -860,17 +869,15 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
       }
 
       // 1. Criar a empresa/tenant no banco
-      const { data: novaEmp, error: errEmp } = await supabase
-        .from('empresas')
-        .insert([{
-          nome: nomeEmpresa,
-          tipo_conta: isCac ? 'cac_individual' : 'empresa',
-          plano: ativacaoPlano,
-          recursos_liberados: isCac 
-            ? [
-                'dash_atencao_diaria', 'dash_alertas_vencimento', 'dash_lembretes',
-                'modulo_clientes', 'acervo_anexos', 'acervo_gerenciador', 'config_manual'
-              ]
+      const recursosLiberadosPadrao = isCac
+        ? [
+            'dash_atencao_diaria', 'dash_alertas_vencimento', 'dash_lembretes',
+            'modulo_clientes', 'acervo_anexos', 'acervo_gerenciador', 'config_manual'
+          ]
+        : isPsicologa
+          ? RECURSOS_PSICOLOGA.map(r => r.key)
+          : isInstrutor
+            ? RECURSOS_INSTRUTOR.map(r => r.key)
             : [
                 'dash_atencao_diaria', 'dash_alertas_vencimento', 'dash_lembretes', 'dash_resumo_os',
                 'dash_margem_operacional', 'dash_resumo_operacional', 'dash_resumo_orcamentos',
@@ -878,10 +885,30 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 'modulo_ordens', 'modulo_orcamentos', 'modulo_recibos', 'modulo_agendamentos',
                 'modulo_clientes', 'modulo_clientes_cac', 'acervo_anexos', 'acervo_gerenciador',
                 'config_alertas_vencimento', 'config_notificacoes_push', 'config_servicos', 'config_manual'
-              ],
-          limite_usuarios_staff: isCac 
-            ? 1 
-            : (ativacaoPlano === '.22LR' ? 1 : (ativacaoPlano === '.357mag' ? 4 : 9999)),
+              ];
+
+      const limiteStaffPadrao = isCac
+        ? 1
+        : (isPsicologa || isInstrutor)
+          ? 3
+          : (ativacaoPlano === '.22LR' ? 1 : (ativacaoPlano === '.357mag' ? 4 : 9999));
+
+      const permissoesAdminPadrao = isCac
+        ? ['painel', 'agenda', 'clientes', 'config']
+        : isPsicologa
+          ? ['agendamentos', 'clientes', 'financeiro', 'config']
+          : isInstrutor
+            ? ['agendamentos', 'cursos', 'clientes', 'financeiro', 'config']
+            : ['painel', 'rotina', 'agenda', 'financeiro', 'orcamentos', 'ordens', 'recibos', 'agendamentos', 'clientes', 'config'];
+
+      const { data: novaEmp, error: errEmp } = await supabase
+        .from('empresas')
+        .insert([{
+          nome: nomeEmpresa,
+          tipo_conta: tipoContaNovaEmpresa,
+          plano: ativacaoPlano,
+          recursos_liberados: recursosLiberadosPadrao,
+          limite_usuarios_staff: limiteStaffPadrao,
           limite_cac_vinculados: isCac ? 1 : 20,
           plano_status: 'ativo',
           frequencia_pagamento: ativacaoFrequencia,
@@ -907,9 +934,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
           contato: lead.contato,
           role: 'admin',
           ativo: true,
-          permissoes: isCac
-            ? ['painel', 'agenda', 'clientes', 'config']
-            : ['painel', 'rotina', 'agenda', 'financeiro', 'orcamentos', 'ordens', 'recibos', 'agendamentos', 'clientes', 'config'],
+          permissoes: permissoesAdminPadrao,
           empresa_id: novaEmp.id
         }], { onConflict: 'email' });
 
@@ -1062,50 +1087,60 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
     }
   };
 
+  const obterPrecosPlanoAtivacao = (planoCodigo: string, freq: string) => {
+    const tabela: Record<string, { mensal: number; semestral: number; anual: number; setup: number }> = {
+      '.22LR': { mensal: 29.9, semestral: 161.4, anual: 304.9, setup: 0 },
+      'Psicólogo PF': { mensal: 59.9, semestral: 323.4, anual: 610.9, setup: 99 },
+      'Instrutor IAT': { mensal: 69.9, semestral: 377.4, anual: 712.9, setup: 99 },
+      '.357mag': { mensal: 79.9, semestral: 431.4, anual: 814.9, setup: 150 },
+      '.308win': { mensal: 129.9, semestral: 701.4, anual: 1324.9, setup: 250 },
+    };
+    const item = tabela[planoCodigo] || tabela['.22LR'];
+    const total = freq === 'semestral' ? item.semestral : freq === 'anual' ? item.anual : item.mensal;
+    const setup = freq === 'anual' ? 0 : item.setup;
+    return { mensal: item.mensal, total, setup };
+  };
+
   const abrirModalAtivacao = (lead: any) => {
     setLeadSelecionadoAtivacao(lead);
-    setAtivacaoPlano(lead.plano || '.22LR');
-    setAtivacaoFrequencia(lead.frequencia_pagamento || 'mensal');
+    const planoDefault =
+      lead.plano ||
+      (lead.tipo_usuario === 'psicologa'
+        ? 'Psicólogo PF'
+        : lead.tipo_usuario === 'instrutor'
+          ? 'Instrutor IAT'
+          : lead.tipo_usuario === 'cac_individual'
+            ? '.22LR'
+            : '.357mag');
+    const freqDefault = lead.frequencia_pagamento || 'mensal';
+    setAtivacaoPlano(planoDefault);
+    setAtivacaoFrequencia(freqDefault);
     setAtivacaoIsento(false);
-    
-    let precoPlano = 30.00;
-    if (lead.plano === '.357mag') precoPlano = 50.00;
-    else if (lead.plano === '.308win') precoPlano = 100.00;
-    
-    setAtivacaoValorAssinatura(precoPlano.toFixed(2));
-    setAtivacaoValorSetup('150.00');
-    setAtivacaoSetupPaga(false);
+
+    const valores = obterPrecosPlanoAtivacao(planoDefault, freqDefault);
+    setAtivacaoValorAssinatura(valores.mensal.toFixed(2));
+    setAtivacaoValorSetup(valores.setup.toFixed(2));
+    setAtivacaoSetupPaga(valores.setup === 0);
     setAtivacaoRegistrarPagamento(true);
-    
-    let mult = 1;
-    if (lead.frequencia_pagamento === 'semestral') mult = 6;
-    else if (lead.frequencia_pagamento === 'anual') mult = 12;
-    setAtivacaoValorPagamento((precoPlano * mult).toFixed(2));
-    
+    setAtivacaoValorPagamento(valores.total.toFixed(2));
+
     setAtivacaoMeioPagamento('PIX');
-    setAtivacaoObservacoesPagamento(`Pagamento inicial de ativação do plano ${lead.plano || '.22LR'}`);
-    
+    setAtivacaoObservacoesPagamento(`Pagamento inicial de ativação do plano ${planoDefault}`);
+
     const hojeStr = new Date().toISOString().split('T')[0];
     setAtivacaoDataPagamento(hojeStr);
-    setAtivacaoDataVencimento(calcularProxVencimento(hojeStr, lead.frequencia_pagamento || 'mensal'));
-    
+    setAtivacaoDataVencimento(calcularProxVencimento(hojeStr, freqDefault));
+
     setModalAtivacaoAberto(true);
   };
 
   useEffect(() => {
     if (!leadSelecionadoAtivacao) return;
 
-    let precoBase = 30.00;
-    if (ativacaoPlano === '.357mag') precoBase = 50.00;
-    else if (ativacaoPlano === '.308win') precoBase = 100.00;
-
-    setAtivacaoValorAssinatura(precoBase.toFixed(2));
-
-    let mult = 1;
-    if (ativacaoFrequencia === 'semestral') mult = 6;
-    else if (ativacaoFrequencia === 'anual') mult = 12;
-
-    setAtivacaoValorPagamento((precoBase * mult).toFixed(2));
+    const valores = obterPrecosPlanoAtivacao(ativacaoPlano, ativacaoFrequencia);
+    setAtivacaoValorAssinatura(valores.mensal.toFixed(2));
+    setAtivacaoValorSetup(valores.setup.toFixed(2));
+    setAtivacaoValorPagamento(valores.total.toFixed(2));
 
     const prox = calcularProxVencimento(ativacaoDataPagamento, ativacaoFrequencia);
     setAtivacaoDataVencimento(prox);
@@ -3162,9 +3197,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         className="input w-full text-[11px] py-1 bg-brand-dark-3 text-white border-brand-dark-5"
                       >
                         <option value="todos">Todos os Planos</option>
-                        <option value=".22LR">.22LR (Básico)</option>
-                        <option value=".357mag">.357mag (Intermediário)</option>
-                        <option value=".308win">.308win (Premium)</option>
+                        <option value=".22LR">.22LR (CAC Individual)</option>
+                        <option value="Psicólogo PF">Psicólogo Credenciado PF</option>
+                        <option value="Instrutor IAT">Instrutor de Tiro (IAT)</option>
+                        <option value=".357mag">.357mag (Despachante Essencial)</option>
+                        <option value=".308win">.308win (Despachante Pro)</option>
                       </select>
                     </div>
 
@@ -3572,16 +3609,22 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                     <tbody className="divide-y divide-brand-dark-5">
                       {obterLeadsExibidos().map(lead => {
                         const ehCac = lead.tipo_usuario === 'cac_individual';
+                        const ehPsicologa = lead.tipo_usuario === 'psicologa';
+                        const ehInstrutor = lead.tipo_usuario === 'instrutor';
                         return (
                           <tr key={lead.id} className="bg-brand-dark-4/40 hover:bg-brand-dark-4 transition-colors">
                             <td className="px-3 py-3">
                               <p className="font-bold text-white text-sm">{lead.nome}</p>
                               <span className={`inline-block mt-0.5 text-[8px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider ${
-                                ehCac 
-                                  ? 'bg-brand-green/20 text-brand-green border border-brand-green/30' 
-                                  : 'bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30'
+                                ehCac
+                                  ? 'bg-brand-green/20 text-brand-green border border-brand-green/30'
+                                  : ehPsicologa
+                                    ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                                    : ehInstrutor
+                                      ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                      : 'bg-brand-blue/20 text-brand-blue-light border border-brand-blue/30'
                               }`}>
-                                {ehCac ? 'CAC Individual' : 'Despachante'}
+                                {ehCac ? 'CAC Individual' : ehPsicologa ? 'Psicólogo PF' : ehInstrutor ? 'Instrutor IAT' : 'Despachante'}
                               </span>
                             </td>
                             <td className="px-3 py-3 text-xs">
@@ -4783,9 +4826,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                           onChange={e => setEditPlano(e.target.value)}
                           className="input py-1.5 text-xs bg-brand-dark-3 w-full border-brand-dark-5"
                         >
-                          <option value=".22LR">.22LR (R$ 30,00)</option>
-                          <option value=".357mag">.357mag (R$ 50,00)</option>
-                          <option value=".308win">.308win (R$ 100,00)</option>
+                          <option value=".22LR">.22LR — CAC (R$ 29,90)</option>
+                          <option value="Psicólogo PF">Psicólogo PF (R$ 59,90)</option>
+                          <option value="Instrutor IAT">Instrutor IAT (R$ 69,90)</option>
+                          <option value=".357mag">.357mag — Despachante (R$ 79,90)</option>
+                          <option value=".308win">.308win — Despachante Pro (R$ 129,90)</option>
                         </select>
                       </div>
 
@@ -5053,7 +5098,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
               <div className="bg-brand-dark-4 p-4 rounded-xl border border-brand-dark-5/60 space-y-2 text-xs">
                 <span className="text-[9px] text-gray-500 font-bold uppercase tracking-wider block border-b border-brand-dark-5 pb-1">Resumo da Solicitação</span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-gray-300">
-                  <div><span className="text-gray-500">Perfil:</span> <span className="font-bold text-white">{leadSelecionadoAtivacao.tipo_usuario === 'cac_individual' ? 'CAC Individual' : 'Despachante'}</span></div>
+                  <div><span className="text-gray-500">Perfil:</span> <span className="font-bold text-white">{leadSelecionadoAtivacao.tipo_usuario === 'cac_individual' ? 'CAC Individual' : leadSelecionadoAtivacao.tipo_usuario === 'psicologa' ? 'Psicólogo Credenciado PF' : leadSelecionadoAtivacao.tipo_usuario === 'instrutor' ? 'Instrutor de Tiro (IAT)' : 'Despachante'}</span></div>
                   <div><span className="text-gray-500">Data Solicitação:</span> <span className="font-bold text-white">{leadSelecionadoAtivacao.criado_em ? new Date(leadSelecionadoAtivacao.criado_em).toLocaleString('pt-BR') : '—'}</span></div>
                   <div><span className="text-gray-500">Email:</span> <span className="font-bold text-white">{leadSelecionadoAtivacao.email}</span></div>
                   <div><span className="text-gray-500">CPF:</span> <span className="font-bold text-white font-mono">{leadSelecionadoAtivacao.cpf ? formatarCpfExibicao(leadSelecionadoAtivacao.cpf) : '—'}</span></div>
@@ -5075,9 +5120,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                       onChange={e => setAtivacaoPlano(e.target.value)}
                       className="input py-1.5 text-xs bg-brand-dark-3 w-full border-brand-dark-5"
                     >
-                      <option value=".22LR">.22LR (R$ 30,00/mês)</option>
-                      <option value=".357mag">.357mag (R$ 50,00/mês)</option>
-                      <option value=".308win">.308win (R$ 100,00/mês)</option>
+                      <option value=".22LR">.22LR — CAC Individual (R$ 29,90/mês)</option>
+                      <option value="Psicólogo PF">Psicólogo Credenciado PF (R$ 59,90/mês)</option>
+                      <option value="Instrutor IAT">Instrutor de Tiro IAT (R$ 69,90/mês)</option>
+                      <option value=".357mag">.357mag — Despachante Essencial (R$ 79,90/mês)</option>
+                      <option value=".308win">.308win — Despachante Pro (R$ 129,90/mês)</option>
                     </select>
                   </div>
 
@@ -5350,9 +5397,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         }}
                         className="input w-full"
                       >
-                        <option value=".22LR" className="bg-brand-dark-2 text-white">.22LR (Starter)</option>
-                        <option value=".357mag" className="bg-brand-dark-2 text-white">.357mag (Profissional)</option>
-                        <option value=".308win" className="bg-brand-dark-2 text-white">.308win (Premium)</option>
+                        <option value=".22LR" className="bg-brand-dark-2 text-white">.22LR (CAC Individual — R$ 29,90)</option>
+                        <option value="Psicólogo PF" className="bg-brand-dark-2 text-white">Psicólogo PF (Clínica — R$ 59,90)</option>
+                        <option value="Instrutor IAT" className="bg-brand-dark-2 text-white">Instrutor IAT (Pro — R$ 69,90)</option>
+                        <option value=".357mag" className="bg-brand-dark-2 text-white">.357mag (Despachante Essencial — R$ 79,90)</option>
+                        <option value=".308win" className="bg-brand-dark-2 text-white">.308win (Despachante Pro — R$ 129,90)</option>
                       </select>
                     </div>
 

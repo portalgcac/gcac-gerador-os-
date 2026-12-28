@@ -19,7 +19,7 @@ const CATEGORIAS_SERVICOS = [
   },
   {
     id: 'armas_trafego',
-    titulo: 'Armas & Tráfego (Exército / SIGMA)',
+    titulo: 'Armas & Tráfego (Polícia Federal)',
     icone: Compass,
     cor: 'text-brand-green',
     bg: 'bg-brand-green/10',

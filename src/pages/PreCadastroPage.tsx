@@ -1,51 +1,88 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../db/supabase';
-import { 
-  User, 
-  Mail, 
-  Phone, 
-  FileText, 
-  CheckCircle2, 
-  Target, 
-  ShieldCheck, 
-  ArrowRight, 
-  ArrowLeft, 
+import {
+  User,
+  FileText,
+  CheckCircle2,
+  Target,
+  ShieldCheck,
+  ArrowRight,
+  ArrowLeft,
   HelpCircle,
   Check,
   Building2,
-  UserCheck
+  UserCheck,
+  Brain,
+  Crosshair,
+  Sparkles,
 } from 'lucide-react';
+import {
+  PLANOS_COMERCIAIS,
+  TipoPerfilLead,
+  FrequenciaPlano,
+  CodigoPlano,
+  formatarMoedaBR,
+  obterValorTotalPlano,
+  obterValorMensalEquivalente,
+  obterRotuloPerfil,
+  obterPlanoPadraoPorPerfil,
+} from '../constants/planosComerciais';
+
+const PERFIS_VALIDOS: TipoPerfilLead[] = ['psicologa', 'instrutor', 'despachante', 'cac_individual'];
+const FREQUENCIAS_VALIDAS: FrequenciaPlano[] = ['mensal', 'semestral', 'anual'];
 
 export function PreCadastroPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const perfilInicialParam = searchParams.get('perfil') as TipoPerfilLead | null;
+  const freqInicialParam = searchParams.get('freq') as FrequenciaPlano | null;
+  const planoInicialParam = searchParams.get('plano') as CodigoPlano | null;
+
+  const perfilInicial: TipoPerfilLead =
+    perfilInicialParam && PERFIS_VALIDOS.includes(perfilInicialParam) ? perfilInicialParam : 'psicologa';
+
+  const freqInicial: FrequenciaPlano =
+    freqInicialParam && FREQUENCIAS_VALIDAS.includes(freqInicialParam) ? freqInicialParam : 'anual';
+
+  const planoInicial: CodigoPlano =
+    planoInicialParam && PLANOS_COMERCIAIS[planoInicialParam]
+      ? planoInicialParam
+      : obterPlanoPadraoPorPerfil(perfilInicial);
+
   const [step, setStep] = useState(1);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
 
   // Formulário
-  const [tipoUsuario, setTipoUsuario] = useState<'despachante' | 'cac_individual'>('despachante');
+  const [tipoUsuario, setTipoUsuario] = useState<TipoPerfilLead>(perfilInicial);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [cpf, setCpf] = useState('');
   const [contato, setContato] = useState('');
-  const [plano, setPlano] = useState('.357mag');
-  const [frequenciaPagamento, setFrequenciaPagamento] = useState<'mensal' | 'semestral' | 'anual'>('mensal');
+  const [plano, setPlano] = useState<CodigoPlano>(planoInicial);
+  const [frequenciaPagamento, setFrequenciaPagamento] = useState<FrequenciaPlano>(freqInicial);
   const [pixCopiado, setPixCopiado] = useState(false);
   const [metodoPagamento, setMetodoPagamento] = useState<'pix' | 'cartao'>('pix');
 
-  const obterValorTotal = () => {
-    if (plano === '.22LR') {
-      return frequenciaPagamento === 'mensal' ? 'R$ 30,00' : frequenciaPagamento === 'semestral' ? 'R$ 162,00' : 'R$ 316,80';
+  useEffect(() => {
+    if (perfilInicialParam && PERFIS_VALIDOS.includes(perfilInicialParam)) {
+      setTipoUsuario(perfilInicialParam);
+      if (planoInicialParam && PLANOS_COMERCIAIS[planoInicialParam]) {
+        setPlano(planoInicialParam);
+      } else {
+        setPlano(obterPlanoPadraoPorPerfil(perfilInicialParam));
+      }
     }
-    if (plano === '.357mag') {
-      return frequenciaPagamento === 'mensal' ? 'R$ 50,00' : frequenciaPagamento === 'semestral' ? 'R$ 270,00' : 'R$ 528,00';
+    if (freqInicialParam && FREQUENCIAS_VALIDAS.includes(freqInicialParam)) {
+      setFrequenciaPagamento(freqInicialParam);
     }
-    if (plano === '.308win') {
-      return frequenciaPagamento === 'mensal' ? 'R$ 100,00' : frequenciaPagamento === 'semestral' ? 'R$ 540,00' : 'R$ 1.056,00';
-    }
-    return '';
-  };
+  }, [perfilInicialParam, planoInicialParam, freqInicialParam]);
+
+  const planoAtualDef = PLANOS_COMERCIAIS[plano];
+  const obterValorTotalFormatado = () => formatarMoedaBR(obterValorTotalPlano(plano, frequenciaPagamento));
+  const obterValorMensalEquivFormatado = () => formatarMoedaBR(obterValorMensalEquivalente(plano, frequenciaPagamento));
 
   // Máscaras de digitação
   const formatarCPF = (val: string) => {
@@ -56,7 +93,6 @@ export function PreCadastroPage() {
       if (limpo.length <= 9) return `${limpo.slice(0, 3)}.${limpo.slice(3, 6)}.${limpo.slice(6)}`;
       return `${limpo.slice(0, 3)}.${limpo.slice(3, 6)}.${limpo.slice(6, 9)}-${limpo.slice(9, 11)}`;
     } else {
-      // CNPJ Mask: 00.000.000/0000-00
       if (limpo.length <= 12) {
         return `${limpo.slice(0, 2)}.${limpo.slice(2, 5)}.${limpo.slice(5, 8)}/${limpo.slice(8)}`;
       }
@@ -81,14 +117,9 @@ export function PreCadastroPage() {
     setContato(formatarTelefone(e.target.value));
   };
 
-  // Ao mudar tipo de usuário, ajustamos o plano automático
-  const handleTipoUsuarioSelection = (tipo: 'despachante' | 'cac_individual') => {
+  const handleTipoUsuarioSelection = (tipo: TipoPerfilLead) => {
     setTipoUsuario(tipo);
-    if (tipo === 'cac_individual') {
-      setPlano('.22LR'); // CAC individual só pode usar .22LR
-    } else {
-      setPlano('.357mag'); // Default para despachante
-    }
+    setPlano(obterPlanoPadraoPorPerfil(tipo));
   };
 
   // Validações por etapa
@@ -144,7 +175,6 @@ export function PreCadastroPage() {
         setCarregando(true);
         setErro('');
         try {
-          // 1. Verificar e-mail em leads_pre_cadastro
           const { data: leadEmailExistente, error: errLeadEmail } = await supabase
             .from('leads_pre_cadastro')
             .select('status')
@@ -159,7 +189,6 @@ export function PreCadastroPage() {
             return;
           }
 
-          // 2. Verificar e-mail em usuarios_autorizados
           const { data: usuarioEmailExistente, error: errUserEmail } = await supabase
             .from('usuarios_autorizados')
             .select('id')
@@ -188,7 +217,6 @@ export function PreCadastroPage() {
         setCarregando(true);
         setErro('');
         try {
-          // 1. Verificar em leads_pre_cadastro
           const { data: leadExistente, error: errLead } = await supabase
             .from('leads_pre_cadastro')
             .select('status')
@@ -203,7 +231,6 @@ export function PreCadastroPage() {
             return;
           }
 
-          // 2. Verificar em usuarios_autorizados
           const { data: usuarioExistente, error: errUser } = await supabase
             .from('usuarios_autorizados')
             .select('id')
@@ -226,12 +253,12 @@ export function PreCadastroPage() {
       }
     }
 
-    setStep(prev => prev + 1);
+    setStep((prev) => prev + 1);
   };
 
   const voltar = () => {
     setErro('');
-    setStep(prev => prev - 1);
+    setStep((prev) => prev - 1);
   };
 
   const enviarCadastro = async () => {
@@ -242,7 +269,6 @@ export function PreCadastroPage() {
       const docLimpo = cpf.replace(/\D/g, '');
       const emailLimpo = email.toLowerCase().trim();
 
-      // 1. Verificar CPF e E-mail em leads_pre_cadastro
       const { data: leadExistente, error: errLead } = await supabase
         .from('leads_pre_cadastro')
         .select('status, cpf, email')
@@ -257,7 +283,6 @@ export function PreCadastroPage() {
         return;
       }
 
-      // 2. Verificar CPF e E-mail em usuarios_autorizados
       const { data: usuarioExistente, error: errUser } = await supabase
         .from('usuarios_autorizados')
         .select('id')
@@ -271,57 +296,50 @@ export function PreCadastroPage() {
         return;
       }
 
-      const { error } = await supabase
-        .from('leads_pre_cadastro')
-        .insert([
-          {
-            nome: nome.toUpperCase(),
-            cpf: docLimpo,
-            email: email.toLowerCase().trim(),
-            contato: contato.replace(/\D/g, ''),
-            plano,
-            tipo_usuario: tipoUsuario,
-            frequencia_pagamento: frequenciaPagamento,
-            status: 'pendente'
-          }
-        ]);
+      const { error } = await supabase.from('leads_pre_cadastro').insert([
+        {
+          nome: nome.toUpperCase(),
+          cpf: docLimpo,
+          email: emailLimpo,
+          contato: contato.replace(/\D/g, ''),
+          plano,
+          tipo_usuario: tipoUsuario,
+          frequencia_pagamento: frequenciaPagamento,
+          status: 'pendente',
+        },
+      ]);
 
       if (error) {
         throw error;
       }
 
-      // 1. Enviar notificação em tela no app para o Super Admin (empresa_id da Matriz)
       const nomeFormatado = nome.toUpperCase();
-      const planoFormatado = plano;
-      const tipoUsuarioFormatado = tipoUsuario === 'cac_individual' 
-        ? 'CAC Individual' 
-        : 'Despachante';
+      const tipoUsuarioFormatado = obterRotuloPerfil(tipoUsuario);
 
-      await supabase
-        .from('notificacoes_sistema')
-        .insert([{
+      await supabase.from('notificacoes_sistema').insert([
+        {
           titulo: '🎯 Novo Pré-Cadastro Recebido',
-          mensagem: `O cliente ${nomeFormatado} se pré-cadastrou no plano ${planoFormatado} (${frequenciaPagamento}) como ${tipoUsuarioFormatado}.`,
+          mensagem: `O cliente ${nomeFormatado} se pré-cadastrou no plano ${plano} (${frequenciaPagamento}) como ${tipoUsuarioFormatado}.`,
           tipo: 'info',
           link: '/portal-admin?tab=leads',
-          empresa_id: '00000000-0000-0000-0000-000000000001'
-        }]);
+          empresa_id: '00000000-0000-0000-0000-000000000001',
+        },
+      ]);
 
-      // 2. Disparar push notification imediata para o Super Admin
       try {
         await supabase.functions.invoke('enviar-push-imediato', {
           body: {
             empresa_id: '00000000-0000-0000-0000-000000000001',
             titulo: '🎯 Novo Pré-Cadastro',
-            mensagem: `${nomeFormatado} se cadastrou no ${planoFormatado} (${frequenciaPagamento}) como ${tipoUsuarioFormatado}.`,
-            link: '/portal-admin?tab=leads'
-          }
+            mensagem: `${nomeFormatado} se cadastrou no plano ${plano} (${frequenciaPagamento}) como ${tipoUsuarioFormatado}.`,
+            link: '/portal-admin?tab=leads',
+          },
         });
       } catch (pushErr) {
         console.warn('Erro ao disparar push imediato:', pushErr);
       }
 
-      setStep(6); // Tela de sucesso
+      setStep(6);
     } catch (err: any) {
       console.error('Erro ao salvar pré-cadastro:', err);
       setErro('Ocorreu um erro ao salvar seu cadastro. Por favor, tente novamente ou fale com o suporte.');
@@ -330,28 +348,37 @@ export function PreCadastroPage() {
     }
   };
 
+  const rotuloPerfil = obterRotuloPerfil(tipoUsuario);
+  const setupIsento = frequenciaPagamento === 'anual' || planoAtualDef.valorSetup === 0;
+
   return (
-    <div className="min-h-screen bg-brand-dark flex flex-col items-center justify-center p-6 relative overflow-hidden">
+    <div className="min-h-screen bg-brand-dark flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
       {/* Elementos visuais de fundo */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -left-40 w-80 h-80 rounded-full bg-brand-blue/10 blur-3xl animate-pulse-slow" />
-        <div className="absolute -bottom-40 -right-40 w-80 h-80 rounded-full bg-brand-green/10 blur-3xl animate-pulse-slow" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-brand-blue/5 blur-3xl" />
+        <div className="absolute top-1/4 -right-24 w-72 h-72 rounded-full bg-purple-600/10 blur-3xl" />
+        <div className="absolute -bottom-40 left-1/4 w-80 h-80 rounded-full bg-brand-green/10 blur-3xl animate-pulse-slow" />
       </div>
 
-      <div className="w-full max-w-2xl z-10">
+      <div className="w-full max-w-3xl z-10">
         {/* Cabeçalho */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-7">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-white transition-colors mb-3"
+          >
+            <ArrowLeft size={13} /> Voltar para o site inicial
+          </button>
           <h1 className="text-3xl font-black text-white tracking-tight flex items-center justify-center gap-2">
             <Target className="text-brand-green w-8 h-8" />
-            PORTAL G CAC
+            PORTAL G-CAC
           </h1>
           <p className="text-gray-400 text-sm mt-1">Pré-Cadastro e Seleção de Plano de Licenciamento</p>
         </div>
 
         {/* Card Principal */}
         <div className="card border border-brand-dark-5 bg-brand-dark-3/90 backdrop-blur-md shadow-2xl relative">
-          
           {/* Barra de Progresso (Passos 1 a 5) */}
           {step <= 5 && (
             <div className="mb-8">
@@ -366,11 +393,12 @@ export function PreCadastroPage() {
                 </span>
               </div>
               <div className="h-2 bg-brand-dark-4 rounded-full overflow-hidden flex gap-0.5">
-                <div className={`h-full transition-all duration-300 ${step >= 1 ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`} />
-                <div className={`h-full transition-all duration-300 ${step >= 2 ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`} />
-                <div className={`h-full transition-all duration-300 ${step >= 3 ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`} />
-                <div className={`h-full transition-all duration-300 ${step >= 4 ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`} />
-                <div className={`h-full transition-all duration-300 ${step >= 5 ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`} />
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <div
+                    key={s}
+                    className={`h-full transition-all duration-300 ${step >= s ? 'bg-brand-blue' : 'bg-brand-dark-5'} flex-1`}
+                  />
+                ))}
               </div>
             </div>
           )}
@@ -381,59 +409,169 @@ export function PreCadastroPage() {
             </div>
           )}
 
-          {/* ── ETAPA 1: Tipo de Perfil ────────────────────────────────────── */}
+          {/* ── ETAPA 1: Tipo de Perfil (4 Perfis com Destaque Psicólogo PF e IAT) ── */}
           {step === 1 && (
             <div className="space-y-6 animate-slide-up">
               <div className="text-center">
                 <h2 className="text-xl font-bold text-white">Selecione o seu perfil de acesso</h2>
-                <p className="text-gray-400 text-sm mt-1">Escolha a opção que melhor se enquadra na sua atividade.</p>
+                <p className="text-gray-400 text-sm mt-1">
+                  O sistema adapta automaticamente o painel, as ferramentas e o plano para a sua atividade.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                {/* Opção Despachante */}
-                <div 
-                  onClick={() => handleTipoUsuarioSelection('despachante')}
-                  className={`border rounded-xl p-6 cursor-pointer transition-all flex flex-col justify-between items-center text-center hover:border-brand-blue/60 ${
-                    tipoUsuario === 'despachante' 
-                      ? 'border-brand-blue bg-brand-blue/10 shadow-glow-blue' 
-                      : 'border-brand-dark-5 bg-brand-dark-4'
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                {/* Opção 1: Psicólogo Credenciado PF */}
+                <div
+                  onClick={() => handleTipoUsuarioSelection('psicologa')}
+                  className={`border rounded-2xl p-5 cursor-pointer transition-all flex flex-col justify-between relative ${
+                    tipoUsuario === 'psicologa'
+                      ? 'border-purple-500 bg-purple-500/15 shadow-lg shadow-purple-900/30'
+                      : 'border-brand-dark-5 bg-brand-dark-4 hover:border-purple-500/50'
                   }`}
                 >
-                  <Building2 className={`w-12 h-12 mb-3 ${tipoUsuario === 'despachante' ? 'text-brand-blue-light' : 'text-gray-500'}`} />
-                  <div>
-                    <h3 className="text-lg font-extrabold text-white">Despachante Bélico</h3>
-                    <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                      Gerencie múltiplos clientes, emita ordens de serviço, orçamentos, recibos e organize sua empresa.
-                    </p>
+                  <span className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40">
+                    Novo
+                  </span>
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`p-3 rounded-xl border shrink-0 ${
+                        tipoUsuario === 'psicologa'
+                          ? 'bg-purple-500/20 border-purple-400/40 text-purple-300'
+                          : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400'
+                      }`}
+                    >
+                      <Brain className="w-6 h-6" />
+                    </div>
+                    <div className="pr-10">
+                      <h3 className="text-base font-extrabold text-white">Psicólogo Credenciado PF</h3>
+                      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                        Agenda de laudos psicológicos PF, leitor de CNH/RG com IA, Pauta em PDF, financeiro da clínica e
+                        até 2 recepções.
+                      </p>
+                    </div>
                   </div>
-                  {tipoUsuario === 'despachante' && (
-                    <span className="mt-4 px-3 py-1 bg-brand-blue/20 text-brand-blue-light rounded-full text-xs font-bold">
-                      Selecionado
-                    </span>
-                  )}
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-brand-dark-5/60">
+                    <span className="text-xs font-black text-purple-300">R$ 59,90/mês</span>
+                    {tipoUsuario === 'psicologa' && (
+                      <span className="px-2.5 py-0.5 bg-purple-500/25 text-purple-200 rounded-full text-[10px] font-bold">
+                        Selecionado
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                {/* Opção CAC Individual */}
-                <div 
-                  onClick={() => handleTipoUsuarioSelection('cac_individual')}
-                  className={`border rounded-xl p-6 cursor-pointer transition-all flex flex-col justify-between items-center text-center hover:border-brand-green/60 ${
-                    tipoUsuario === 'cac_individual' 
-                      ? 'border-brand-green bg-brand-green/10 shadow-glow' 
-                      : 'border-brand-dark-5 bg-brand-dark-4'
+                {/* Opção 2: Instrutor de Tiro (IAT) */}
+                <div
+                  onClick={() => handleTipoUsuarioSelection('instrutor')}
+                  className={`border rounded-2xl p-5 cursor-pointer transition-all flex flex-col justify-between relative ${
+                    tipoUsuario === 'instrutor'
+                      ? 'border-amber-500 bg-amber-500/15 shadow-lg shadow-amber-900/30'
+                      : 'border-brand-dark-5 bg-brand-dark-4 hover:border-amber-500/50'
                   }`}
                 >
-                  <UserCheck className={`w-12 h-12 mb-3 ${tipoUsuario === 'cac_individual' ? 'text-brand-green-light' : 'text-gray-500'}`} />
-                  <div>
-                    <h3 className="text-sm font-extrabold text-white uppercase tracking-wider">CAÇADOR, ATIRADOR DESPORTIVO, COLECIONADOR (CAC INDIVIDUAL)</h3>
-                    <p className="text-xs text-gray-400 mt-2 leading-relaxed">
-                      Acesso individual para gerenciar seu próprio acervo de armas, guias (GTs) e alertas pessoais de vencimento.
-                    </p>
+                  <span className="absolute top-3 right-3 text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                    Novo
+                  </span>
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`p-3 rounded-xl border shrink-0 ${
+                        tipoUsuario === 'instrutor'
+                          ? 'bg-amber-500/20 border-amber-400/40 text-amber-300'
+                          : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400'
+                      }`}
+                    >
+                      <Crosshair className="w-6 h-6" />
+                    </div>
+                    <div className="pr-10">
+                      <h3 className="text-base font-extrabold text-white">Instrutor de Tiro (IAT)</h3>
+                      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                        Laudos de capacidade técnica PF, clubes/taxas de pista, módulo completo de Cursos &amp; Turmas e
+                        leitor de CNH/RG por IA.
+                      </p>
+                    </div>
                   </div>
-                  {tipoUsuario === 'cac_individual' && (
-                    <span className="mt-4 px-3 py-1 bg-brand-green/20 text-brand-green-light rounded-full text-xs font-bold">
-                      Selecionado
-                    </span>
-                  )}
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-brand-dark-5/60">
+                    <span className="text-xs font-black text-amber-300">R$ 69,90/mês</span>
+                    {tipoUsuario === 'instrutor' && (
+                      <span className="px-2.5 py-0.5 bg-amber-500/25 text-amber-200 rounded-full text-[10px] font-bold">
+                        Selecionado
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Opção 3: Despachante Bélico */}
+                <div
+                  onClick={() => handleTipoUsuarioSelection('despachante')}
+                  className={`border rounded-2xl p-5 cursor-pointer transition-all flex flex-col justify-between ${
+                    tipoUsuario === 'despachante'
+                      ? 'border-brand-blue bg-brand-blue/15 shadow-glow-blue'
+                      : 'border-brand-dark-5 bg-brand-dark-4 hover:border-brand-blue/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`p-3 rounded-xl border shrink-0 ${
+                        tipoUsuario === 'despachante'
+                          ? 'bg-brand-blue/20 border-brand-blue-light/40 text-brand-blue-light'
+                          : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400'
+                      }`}
+                    >
+                      <Building2 className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-extrabold text-white">Despachante Bélico</h3>
+                      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                        CRM completo, Ordens de Serviço, Orçamentos, Recibos, Radar de Vencimentos, Financeiro PJ e
+                        WhatsApp IA.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-brand-dark-5/60">
+                    <span className="text-xs font-black text-brand-blue-light">A partir de R$ 79,90/mês</span>
+                    {tipoUsuario === 'despachante' && (
+                      <span className="px-2.5 py-0.5 bg-brand-blue/25 text-brand-blue-light rounded-full text-[10px] font-bold">
+                        Selecionado
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Opção 4: CAC Individual */}
+                <div
+                  onClick={() => handleTipoUsuarioSelection('cac_individual')}
+                  className={`border rounded-2xl p-5 cursor-pointer transition-all flex flex-col justify-between ${
+                    tipoUsuario === 'cac_individual'
+                      ? 'border-brand-green bg-brand-green/15 shadow-glow'
+                      : 'border-brand-dark-5 bg-brand-dark-4 hover:border-brand-green/50'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`p-3 rounded-xl border shrink-0 ${
+                        tipoUsuario === 'cac_individual'
+                          ? 'bg-brand-green/20 border-brand-green/40 text-brand-green'
+                          : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400'
+                      }`}
+                    >
+                      <UserCheck className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-extrabold text-white">Atirador / CAC Individual</h3>
+                      <p className="text-xs text-gray-400 mt-1.5 leading-relaxed">
+                        Acesso pessoal offline-first para organizar seu próprio acervo de armas, CR, CRAF, GTs e alertas
+                        de vencimento.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-brand-dark-5/60">
+                    <span className="text-xs font-black text-brand-green">R$ 29,90/mês</span>
+                    {tipoUsuario === 'cac_individual' && (
+                      <span className="px-2.5 py-0.5 bg-brand-green/25 text-brand-green rounded-full text-[10px] font-bold">
+                        Selecionado
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -446,7 +584,10 @@ export function PreCadastroPage() {
                 <h2 className="text-xl font-bold text-white flex items-center gap-2 justify-center md:justify-start">
                   <User className="text-brand-blue" /> Quem é você?
                 </h2>
-                <p className="text-gray-400 text-sm mt-1">Queremos te conhecer melhor. Insira seu nome completo e melhor e-mail.</p>
+                <p className="text-gray-400 text-sm mt-1">
+                  Perfil selecionado: <strong className="text-white">{rotuloPerfil}</strong>. Informe seu nome completo e
+                  sua conta Gmail para login no portal.
+                </p>
               </div>
 
               <div className="space-y-4">
@@ -456,19 +597,19 @@ export function PreCadastroPage() {
                     type="text"
                     value={nome}
                     onChange={(e) => setNome(e.target.value)}
-                    placeholder="Ex: João da Silva"
+                    placeholder="Ex: Dra. Maria Silva ou João da Silva"
                     className="input py-3 text-base md:text-sm"
                     autoFocus
                   />
                 </div>
 
                 <div>
-                  <label className="label label-required text-lg md:text-sm">Seu melhor E-mail</label>
+                  <label className="label label-required text-lg md:text-sm">Seu E-mail Google (@gmail.com)</label>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Ex: joao@seuemail.com"
+                    placeholder="Ex: seuemail@gmail.com"
                     className="input py-3 text-base md:text-sm"
                   />
                 </div>
@@ -481,9 +622,11 @@ export function PreCadastroPage() {
             <div className="space-y-6 animate-slide-up">
               <div className="text-center md:text-left">
                 <h2 className="text-xl font-bold text-white flex items-center gap-2 justify-center md:justify-start">
-                  <FileText className="text-brand-blue" /> Documento & Contato
+                  <FileText className="text-brand-blue" /> Documento &amp; Contato
                 </h2>
-                <p className="text-gray-400 text-sm mt-1">Dados essenciais para seu cadastro e para podermos entrar em contato pelo WhatsApp.</p>
+                <p className="text-gray-400 text-sm mt-1">
+                  Dados essenciais para ativação da sua licença e envio do seu Manual Personalizado pelo WhatsApp.
+                </p>
               </div>
 
               <div className="space-y-4">
@@ -496,7 +639,11 @@ export function PreCadastroPage() {
                     value={cpf}
                     onChange={handleCpfChange}
                     maxLength={tipoUsuario === 'cac_individual' ? 14 : 18}
-                    placeholder={tipoUsuario === 'cac_individual' ? "000.000.000-00" : "000.000.000-00 ou 00.000.000/0000-00"}
+                    placeholder={
+                      tipoUsuario === 'cac_individual'
+                        ? '000.000.000-00'
+                        : '000.000.000-00 ou 00.000.000/0000-00'
+                    }
                     className="input py-3 text-base md:text-sm"
                     autoFocus
                   />
@@ -517,202 +664,198 @@ export function PreCadastroPage() {
             </div>
           )}
 
-          {/* ── ETAPA 4: Escolha do Plano ────────────────────────────────────── */}
+          {/* ── ETAPA 4: Escolha do Plano (Cenário A) ────────────────────────── */}
           {step === 4 && (
             <div className="space-y-6 animate-slide-up">
               <div className="text-center">
                 <h2 className="text-xl font-bold text-white">
-                  {tipoUsuario === 'cac_individual' 
-                    ? 'Seu plano como CAC Individual' 
-                    : 'Qual plano melhor atende seu escritório?'
-                  }
+                  {tipoUsuario === 'psicologa' && 'Seu Plano como Psicólogo Credenciado PF'}
+                  {tipoUsuario === 'instrutor' && 'Seu Plano como Instrutor de Tiro (IAT)'}
+                  {tipoUsuario === 'cac_individual' && 'Seu Plano como Atirador / CAC Individual'}
+                  {tipoUsuario === 'despachante' && 'Escolha o calibre ideal para seu escritório'}
                 </h2>
                 <p className="text-gray-400 text-sm mt-1">
-                  {tipoUsuario === 'cac_individual'
-                    ? 'Atiradores, Caçadores e Colecionadores (CAC Individual) se enquadram exclusivamente no plano .22LR.'
-                    : 'Selecione uma das opções abaixo baseada no calibre comercial de sua empresa.'
-                  }
+                  Escolha a frequência de pagamento. No plano Anual você garante{' '}
+                  <strong className="text-brand-green">15% de desconto + Setup Grátis</strong>.
                 </p>
               </div>
 
               {/* Seletor de Frequência de Pagamento */}
-              <div className="flex justify-center mb-6">
-                <div className="bg-brand-dark-4 border border-brand-dark-5 p-1 rounded-2xl flex gap-1">
-                  {(['mensal', 'semestral', 'anual'] as const).map(freq => (
+              <div className="flex justify-center">
+                <div className="bg-brand-dark-4 border border-brand-dark-5 p-1 rounded-2xl flex flex-wrap justify-center gap-1">
+                  {(['mensal', 'semestral', 'anual'] as const).map((freq) => (
                     <button
                       key={freq}
                       type="button"
                       onClick={() => setFrequenciaPagamento(freq)}
-                      className={`px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
+                      className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${
                         frequenciaPagamento === freq
-                          ? 'bg-brand-blue text-white shadow-lg font-bold'
+                          ? 'bg-brand-blue text-white shadow-lg'
                           : 'text-gray-400 hover:text-white'
                       }`}
                     >
                       {freq === 'mensal' && 'Mensal'}
-                      {freq === 'semestral' && 'Semestral (10% Desc.)'}
-                      {freq === 'anual' && 'Anual (12% Desc.)'}
+                      {freq === 'semestral' && 'Semestral (-10%)'}
+                      {freq === 'anual' && 'Anual (-15% • Setup Grátis)'}
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Informação visual / Alerta para CAC Individual */}
-              {tipoUsuario === 'cac_individual' && (
-                <div className="bg-brand-green/10 border border-brand-green/20 text-brand-green-light rounded-xl p-4 text-xs font-semibold leading-relaxed">
-                  📢 <strong>Importante:</strong> Como você se cadastrou como **Caçador, Atirador Desportivo, Colecionador (CAC Individual)**, seu plano é limitado apenas ao gerenciamento do seu acervo pessoal. Os outros planos comerciais de despachante estão bloqueados para este perfil.
+              {/* Exibição para Psicólogo PF, Instrutor IAT ou CAC (Plano Único do Perfil) */}
+              {(tipoUsuario === 'psicologa' || tipoUsuario === 'instrutor' || tipoUsuario === 'cac_individual') && (
+                <div
+                  className={`border rounded-2xl p-6 ${
+                    tipoUsuario === 'psicologa'
+                      ? 'border-purple-500/60 bg-purple-500/10'
+                      : tipoUsuario === 'instrutor'
+                      ? 'border-amber-500/60 bg-amber-500/10'
+                      : 'border-brand-green/60 bg-brand-green/10'
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-brand-dark-5/60">
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full mb-2 ${
+                          tipoUsuario === 'psicologa'
+                            ? 'bg-purple-500/25 text-purple-200'
+                            : tipoUsuario === 'instrutor'
+                            ? 'bg-amber-500/25 text-amber-200'
+                            : 'bg-brand-green/25 text-brand-green'
+                        }`}
+                      >
+                        <Sparkles size={11} />
+                        {planoAtualDef.subtitulo}
+                      </span>
+                      <h3 className="text-xl font-black text-white">{planoAtualDef.nomeExibicao}</h3>
+                      <p className="text-xs text-gray-300 mt-1">{planoAtualDef.descricaoCurta}</p>
+                    </div>
+
+                    <div className="sm:text-right shrink-0">
+                      <div className="flex items-baseline sm:justify-end gap-1">
+                        <span className="text-3xl font-black text-white">{obterValorMensalEquivFormatado()}</span>
+                        <span className="text-xs text-gray-400">/mês</span>
+                      </div>
+                      {frequenciaPagamento !== 'mensal' && (
+                        <span className="text-xs text-brand-green font-bold block mt-0.5">
+                          Total {obterValorTotalFormatado()}/{frequenciaPagamento === 'semestral' ? 'semestre' : 'ano'}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-5">
+                    {planoAtualDef.destaques.map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-xs text-gray-200 leading-snug">
+                        <Check
+                          size={14}
+                          className={`flex-shrink-0 mt-0.5 ${
+                            tipoUsuario === 'psicologa'
+                              ? 'text-purple-400'
+                              : tipoUsuario === 'instrutor'
+                              ? 'text-amber-400'
+                              : 'text-brand-green'
+                          }`}
+                        />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                
-                {/* Plano .22LR */}
-                <div 
-                  onClick={() => tipoUsuario === 'despachante' && setPlano('.22LR')}
-                  className={`border rounded-xl p-5 transition-all flex flex-col justify-between relative ${
-                    tipoUsuario === 'despachante' ? 'cursor-pointer hover:border-brand-blue/60' : 'cursor-default'
-                  } ${
-                    plano === '.22LR' 
-                      ? 'border-brand-green bg-brand-green/15 shadow-glow' 
-                      : 'border-brand-dark-5 bg-brand-dark-4 opacity-40'
-                  }`}
-                >
-                  <div className="flex justify-between items-start">
-                    <span className="bg-brand-green-dark text-black font-extrabold text-xs px-2.5 py-1 rounded-full uppercase tracking-wider">
-                      .22LR
-                    </span>
-                    {plano === '.22LR' && (
-                      <span className="w-5 h-5 bg-brand-green rounded-full flex items-center justify-center text-brand-dark">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  
-                  <div className="my-3 text-center">
-                    <img src="/.22LR.png" alt="Munição .22LR" className="w-12 h-12 object-contain mx-auto mb-2" />
-                    <h3 className="text-lg font-black text-white uppercase tracking-tight">Plano .22LR</h3>
-                    <p className="text-[11px] text-gray-400 mt-2 leading-normal">
-                      {tipoUsuario === 'cac_individual' 
-                        ? 'cac individual, ideal para um unico usuario' 
-                        : 'cac individual, ideal para um unico usuario'
-                      }
-                    </p>
-                  </div>
-                  
-                  <div className="border-t border-brand-dark-5/50 pt-3">
-                    <span className="text-2xl font-black text-white">
-                      R$ {frequenciaPagamento === 'mensal' ? '30' : frequenciaPagamento === 'semestral' ? '27' : '26,40'}
-                    </span>
-                    <span className="text-xs text-gray-500"> /mês</span>
-                    {frequenciaPagamento !== 'mensal' && (
-                      <span className="text-[10px] text-gray-500 block leading-tight font-bold">
-                        Cobrado {frequenciaPagamento === 'semestral' ? 'R$ 162/semestre' : 'R$ 316,80/ano'}
-                      </span>
-                    )}
-                  </div>
-                </div>
+              {/* Exibição para Despachante (.357mag e .308win) */}
+              {tipoUsuario === 'despachante' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                  {(['.357mag', '.308win'] as CodigoPlano[]).map((codigo) => {
+                    const def = PLANOS_COMERCIAIS[codigo];
+                    const selecionado = plano === codigo;
+                    return (
+                      <div
+                        key={codigo}
+                        onClick={() => setPlano(codigo)}
+                        className={`border rounded-2xl p-5 cursor-pointer transition-all flex flex-col justify-between relative ${
+                          selecionado
+                            ? 'border-brand-blue bg-brand-blue/15 shadow-glow-blue'
+                            : 'border-brand-dark-5 bg-brand-dark-4 hover:border-brand-blue/60'
+                        }`}
+                      >
+                        {codigo === '.357mag' && (
+                          <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-blue text-white font-black text-[10px] uppercase tracking-widest px-3 py-0.5 rounded-full shadow-lg">
+                            Mais Popular
+                          </span>
+                        )}
 
-                {/* Plano .357mag - Recomendado */}
-                <div 
-                  onClick={() => tipoUsuario === 'despachante' && setPlano('.357mag')}
-                  className={`border rounded-xl p-5 transition-all flex flex-col justify-between relative ${
-                    tipoUsuario === 'despachante' ? 'cursor-pointer hover:border-brand-blue/60' : 'cursor-not-allowed'
-                  } ${
-                    plano === '.357mag' 
-                      ? 'border-brand-blue bg-brand-blue/15 shadow-glow-blue' 
-                      : 'border-brand-dark-5 bg-brand-dark-4 ' + (tipoUsuario === 'cac_individual' ? 'opacity-20' : '')
-                  }`}
-                >
-                  {tipoUsuario === 'despachante' && (
-                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-blue text-white font-black text-[10px] uppercase tracking-widest px-3 py-1 rounded-full shadow-lg">
-                      Recomendado
-                    </span>
+                        <div>
+                          <div className="flex justify-between items-start">
+                            <span className="bg-brand-blue text-white font-extrabold text-xs px-2.5 py-1 rounded-full uppercase tracking-wider">
+                              {def.codigo}
+                            </span>
+                            {selecionado && (
+                              <span className="w-5 h-5 bg-brand-blue rounded-full flex items-center justify-center text-white">
+                                <Check size={12} strokeWidth={3} />
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="my-3 text-center">
+                            {def.imagem && (
+                              <img src={def.imagem} alt={def.nomeExibicao} className="w-12 h-12 object-contain mx-auto mb-2" />
+                            )}
+                            <h3 className="text-lg font-black text-white">{def.nomeExibicao}</h3>
+                            <p className="text-xs text-gray-400 mt-1">{def.subtitulo}</p>
+                          </div>
+
+                          <ul className="space-y-1.5 mb-4">
+                            {def.destaques.slice(0, 4).map((d) => (
+                              <li key={d} className="flex items-start gap-2 text-[11px] text-gray-300">
+                                <Check size={13} className="text-brand-blue-light flex-shrink-0 mt-0.5" />
+                                <span>{d}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="border-t border-brand-dark-5/60 pt-3">
+                          <span className="text-2xl font-black text-white">
+                            {formatarMoedaBR(obterValorMensalEquivalente(codigo, frequenciaPagamento))}
+                          </span>
+                          <span className="text-xs text-gray-500"> /mês</span>
+                          {frequenciaPagamento !== 'mensal' && (
+                            <span className="text-[11px] text-brand-green block font-bold mt-0.5">
+                              Total {formatarMoedaBR(obterValorTotalPlano(codigo, frequenciaPagamento))}/
+                              {frequenciaPagamento === 'semestral' ? 'semestre' : 'ano'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Nota de Setup */}
+              <div className="bg-brand-dark-4/60 border border-brand-dark-5/60 rounded-xl p-4 flex gap-3 items-start">
+                <HelpCircle className="text-brand-blue flex-shrink-0 mt-0.5" size={18} />
+                <p className="text-xs text-gray-300 leading-relaxed">
+                  {planoAtualDef.valorSetup === 0 ? (
+                    <>
+                      <strong>Sem taxa de setup!</strong> Para o CAC Individual não há taxa de adesão; caso deseje,
+                      oferecemos cadastro inicial opcional do seu acervo sob consulta.
+                    </>
+                  ) : setupIsento ? (
+                    <>
+                      <strong className="text-brand-green">Setup 100% GRÁTIS no plano Anual!</strong> Você economiza{' '}
+                      <strong>{formatarMoedaBR(planoAtualDef.valorSetup)}</strong> de implantação, configuração inicial e
+                      Manual em PDF personalizado com IA para sua equipe.
+                    </>
+                  ) : (
+                    <>
+                      Este plano conta com taxa única de implantação e treinamento (Setup + Manual PDF com IA) de{' '}
+                      <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong> — ou{' '}
+                      <strong className="text-brand-green">100% ISENTO escolhendo o plano Anual</strong>.
+                    </>
                   )}
-
-                  <div className="flex justify-between items-start mt-1">
-                    <span className="bg-brand-blue text-white font-extrabold text-xs px-2.5 py-1 rounded-full uppercase tracking-wider">
-                      .357mag
-                    </span>
-                    {plano === '.357mag' && (
-                      <span className="w-5 h-5 bg-brand-blue rounded-full flex items-center justify-center text-white">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  
-                  <div className="my-3 text-center">
-                    <img src="/.357 mag.png" alt="Munição .357mag" className="w-12 h-12 object-contain mx-auto mb-2" />
-                    <h3 className="text-lg font-black text-white uppercase tracking-tight">Plano .357mag</h3>
-                    <p className="text-[11px] text-gray-400 mt-2 leading-normal">
-                      Até 4 usuários da equipe + financeiro completo.
-                    </p>
-                  </div>
-                  
-                  <div className="border-t border-brand-dark-5/50 pt-3">
-                    <span className="text-2xl font-black text-white">
-                      R$ {frequenciaPagamento === 'mensal' ? '50' : frequenciaPagamento === 'semestral' ? '45' : '44'}
-                    </span>
-                    <span className="text-xs text-gray-500"> /mês</span>
-                    {frequenciaPagamento !== 'mensal' && (
-                      <span className="text-[10px] text-gray-500 block leading-tight font-bold">
-                        Cobrado {frequenciaPagamento === 'semestral' ? 'R$ 270/semestre' : 'R$ 528/ano'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Plano .308win */}
-                <div 
-                  onClick={() => tipoUsuario === 'despachante' && setPlano('.308win')}
-                  className={`border rounded-xl p-5 transition-all flex flex-col justify-between relative ${
-                    tipoUsuario === 'despachante' ? 'cursor-pointer hover:border-brand-blue/60' : 'cursor-not-allowed'
-                  } ${
-                    plano === '.308win' 
-                      ? 'border-brand-blue bg-brand-blue/15 shadow-glow-blue' 
-                      : 'border-brand-dark-5 bg-brand-dark-4 ' + (tipoUsuario === 'cac_individual' ? 'opacity-20' : '')
-                  }`}
-                >
-                  <div className="flex justify-between items-start">
-                    <span className="bg-brand-blue-dark text-white font-extrabold text-xs px-2.5 py-1 rounded-full uppercase tracking-wider">
-                      .308win
-                    </span>
-                    {plano === '.308win' && (
-                      <span className="w-5 h-5 bg-brand-blue rounded-full flex items-center justify-center text-white">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  
-                  <div className="my-3 text-center">
-                    <img src="/.308win.png" alt="Munição .308win" className="w-12 h-12 object-contain mx-auto mb-2" />
-                    <h3 className="text-lg font-black text-white uppercase tracking-tight">Plano .308win</h3>
-                    <p className="text-[11px] text-gray-400 mt-2 leading-normal">
-                      Acessos ilimitados + Suporte prioritário.
-                    </p>
-                  </div>
-                  
-                  <div className="border-t border-brand-dark-5/50 pt-3">
-                    <span className="text-2xl font-black text-white">
-                      R$ {frequenciaPagamento === 'mensal' ? '100' : frequenciaPagamento === 'semestral' ? '90' : '88'}
-                    </span>
-                    <span className="text-xs text-gray-500"> /mês</span>
-                    {frequenciaPagamento !== 'mensal' && (
-                      <span className="text-[10px] text-gray-500 block leading-tight font-bold">
-                        Cobrado {frequenciaPagamento === 'semestral' ? 'R$ 540/semestre' : 'R$ 1.056/ano'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-              </div>
-              
-              <div className="bg-brand-dark-4/50 border border-brand-dark-5/50 rounded-xl p-4 flex gap-3 items-start">
-                <HelpCircle className="text-brand-blue flex-shrink-0 mt-0.5" />
-                <p className="text-xs text-gray-400 leading-normal">
-                  {tipoUsuario === 'cac_individual'
-                    ? 'Para o CAC Individual, pode haver cobrança para cadastro de todo o acervo e documentos do cliente.'
-                    : 'Todos os planos contam com taxa única de adesão e treinamento (Setup Fee) variando de R$ 150 a R$ 300, a ser acertada diretamente com o comercial no momento da ativação da sua chave de acesso.'
-                  }
                 </p>
               </div>
             </div>
@@ -732,9 +875,7 @@ export function PreCadastroPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                   <div>
                     <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">Tipo de Perfil</span>
-                    <span className="text-brand-blue-light font-bold text-base">
-                      {tipoUsuario === 'despachante' ? '📋 Despachante Bélico / Escritório' : '🎯 Atirador / CAC Individual'}
-                    </span>
+                    <span className="text-brand-blue-light font-bold text-base">{rotuloPerfil}</span>
                   </div>
                   <div>
                     <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">Nome Completo</span>
@@ -745,40 +886,46 @@ export function PreCadastroPage() {
                     <span className="text-white font-bold text-base">{email}</span>
                   </div>
                   <div>
-                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">CPF</span>
+                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">
+                      {tipoUsuario === 'cac_individual' ? 'CPF' : 'CPF / CNPJ'}
+                    </span>
                     <span className="text-white font-bold text-base">{cpf}</span>
                   </div>
                   <div>
-                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">WhatsApp / Contato</span>
+                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">WhatsApp</span>
                     <span className="text-white font-bold text-base">{contato}</span>
                   </div>
                 </div>
 
                 <div className="border-t border-brand-dark-5/60 pt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                   <div>
-                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">Plano Selecionado</span>
+                    <span className="text-gray-500 font-semibold block text-xs uppercase tracking-wider">
+                      Plano Selecionado
+                    </span>
                     <span className="text-brand-green font-extrabold text-base md:text-lg">
-                      {plano === '.22LR' && 'Plano .22LR'}
-                      {plano === '.357mag' && 'Plano .357mag'}
-                      {plano === '.308win' && 'Plano .308win'}
+                      {planoAtualDef.nomeExibicao}
                       <span className="text-xs text-gray-400 capitalize block font-bold">
                         Frequência: {frequenciaPagamento}
+                        {planoAtualDef.valorSetup > 0 &&
+                          (setupIsento
+                            ? ' • Setup Grátis'
+                            : ` • Setup único ${formatarMoedaBR(planoAtualDef.valorSetup)}`)}
                       </span>
                     </span>
                   </div>
                   <div className="sm:text-right">
-                    <span className="text-gray-500 block text-xs uppercase tracking-wider">Investimento</span>
-                    <span className="text-white font-black text-xl">
-                      {plano === '.22LR' && (frequenciaPagamento === 'mensal' ? 'R$ 30,00' : frequenciaPagamento === 'semestral' ? 'R$ 162,00' : 'R$ 316,80')}
-                      {plano === '.357mag' && (frequenciaPagamento === 'mensal' ? 'R$ 50,00' : frequenciaPagamento === 'semestral' ? 'R$ 270,00' : 'R$ 528,00')}
-                      {plano === '.308win' && (frequenciaPagamento === 'mensal' ? 'R$ 100,00' : frequenciaPagamento === 'semestral' ? 'R$ 540,00' : 'R$ 1.056,00')}
-                    </span>
+                    <span className="text-gray-500 block text-xs uppercase tracking-wider">Investimento do Plano</span>
+                    <span className="text-white font-black text-xl">{obterValorTotalFormatado()}</span>
                     <span className="text-gray-500 text-xs">
-                      {frequenciaPagamento === 'mensal' ? ' /mês' : frequenciaPagamento === 'semestral' ? ' /semestre' : ' /ano'}
+                      {frequenciaPagamento === 'mensal'
+                        ? ' /mês'
+                        : frequenciaPagamento === 'semestral'
+                        ? ' /semestre'
+                        : ' /ano'}
                     </span>
                     {frequenciaPagamento !== 'mensal' && (
-                      <span className="text-[10px] text-gray-500 block font-semibold">
-                        Equivale a R$ {plano === '.22LR' ? (frequenciaPagamento === 'semestral' ? '27,00' : '26,40') : plano === '.357mag' ? (frequenciaPagamento === 'semestral' ? '45,00' : '44,00') : (frequenciaPagamento === 'semestral' ? '90,00' : '88,00')}/mês
+                      <span className="text-[11px] text-brand-green block font-bold">
+                        Equivale a {obterValorMensalEquivFormatado()}/mês
                       </span>
                     )}
                   </div>
@@ -789,7 +936,7 @@ export function PreCadastroPage() {
 
           {/* ── ETAPA 6: Sucesso ────────────────────────────────────────────── */}
           {step === 6 && (
-            <div className="py-8 space-y-6 text-center animate-scale-up">
+            <div className="py-6 space-y-6 text-center animate-scale-up">
               <div className="flex justify-center">
                 <div className="w-20 h-20 bg-brand-green/20 rounded-full flex items-center justify-center border-2 border-brand-green/30 animate-pulse">
                   <CheckCircle2 className="text-brand-green w-12 h-12" />
@@ -799,20 +946,19 @@ export function PreCadastroPage() {
               <div className="space-y-2">
                 <h2 className="text-2xl font-black text-white tracking-tight">Pré-Cadastro Enviado! 🎉</h2>
                 <p className="text-gray-300 text-sm max-w-md mx-auto leading-relaxed">
-                  Os dados do seu cadastro foram registrados com sucesso. Nosso comercial já recebeu sua proposta.
+                  Os dados do seu cadastro foram registrados com sucesso. Nosso comercial já recebeu sua solicitação.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-2 justify-center max-w-md mx-auto mt-2">
-                  <p className="text-brand-blue font-bold text-xs bg-brand-blue/10 border border-brand-blue/20 rounded-lg py-2 px-4 flex-1">
-                    Perfil: {tipoUsuario === 'despachante' ? 'Despachante' : 'CAC Individual'}
+                  <p className="text-brand-blue-light font-bold text-xs bg-brand-blue/10 border border-brand-blue/20 rounded-lg py-2 px-4 flex-1">
+                    Perfil: {rotuloPerfil}
                   </p>
                   <p className="text-brand-green font-bold text-xs bg-brand-green/10 border border-brand-green/20 rounded-lg py-2 px-4 flex-1">
-                    Plano Selecionado: {plano}
+                    Plano: {planoAtualDef.nomeExibicao}
                   </p>
                 </div>
               </div>
 
               <div className="border-t border-brand-dark-5/50 pt-6 max-w-md mx-auto space-y-4">
-                {/* Seletor de Forma de Pagamento */}
                 <div className="flex justify-center max-w-sm mx-auto gap-2 bg-brand-dark-4 border border-brand-dark-5 p-1 rounded-xl">
                   <button
                     type="button"
@@ -840,11 +986,11 @@ export function PreCadastroPage() {
 
                 {metodoPagamento === 'pix' ? (
                   <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-2xl p-5 text-center mb-6 max-w-sm mx-auto relative overflow-hidden shadow-2xl">
-                    {/* Decorative glow */}
-                    <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-green/10 rounded-full blur-xl pointer-events-none"></div>
+                    <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-green/10 rounded-full blur-xl pointer-events-none" />
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-3">
+                      Chave PIX (CNPJ) para Ativação
+                    </p>
 
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-3">Chave PIX (CNPJ) para Ativação</p>
-                    
                     <div className="bg-brand-dark-3 border border-brand-dark-5 rounded-xl p-3 flex items-center justify-between gap-3 shadow-inner">
                       <div className="text-left min-w-0">
                         <span className="font-mono text-sm text-white font-black tracking-wider block select-all">
@@ -855,6 +1001,7 @@ export function PreCadastroPage() {
                         </span>
                       </div>
                       <button
+                        type="button"
                         onClick={() => {
                           navigator.clipboard.writeText('63820168000163');
                           setPixCopiado(true);
@@ -872,55 +1019,57 @@ export function PreCadastroPage() {
                             Copiado
                           </>
                         ) : (
-                          <>
-                            📋 Copiar
-                          </>
+                          <>📋 Copiar</>
                         )}
                       </button>
                     </div>
-                    
-                    <p className="text-[10px] text-gray-400 mt-3.5 leading-relaxed">
-                      Pague o valor de <strong className="text-white">{obterValorTotal()}</strong> referente ao plano <strong className="text-white">{plano} ({frequenciaPagamento})</strong> e envie o comprovante no WhatsApp abaixo para ativação imediata.
+
+                    <p className="text-[11px] text-gray-400 mt-3.5 leading-relaxed">
+                      Valor do plano: <strong className="text-white">{obterValorTotalFormatado()}</strong> ({planoAtualDef.nomeExibicao} •{' '}
+                      {frequenciaPagamento}).
+                      {!setupIsento && planoAtualDef.valorSetup > 0 && (
+                        <>
+                          {' '}
+                          Setup único: <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong>.
+                        </>
+                      )}{' '}
+                      Envie o comprovante no WhatsApp abaixo para ativação imediata.
                     </p>
                   </div>
                 ) : (
                   <div className="bg-brand-dark-4 border border-brand-dark-5 rounded-2xl p-5 text-center mb-6 max-w-sm mx-auto relative overflow-hidden shadow-2xl">
-                    {/* Decorative glow */}
-                    <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-blue/10 rounded-full blur-xl pointer-events-none"></div>
-
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-3">Pagamento via Cartão de Crédito</p>
-                    
+                    <div className="absolute -top-10 -right-10 w-24 h-24 bg-brand-blue/10 rounded-full blur-xl pointer-events-none" />
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-3">
+                      Pagamento via Cartão de Crédito
+                    </p>
                     <div className="bg-brand-dark-3 border border-brand-dark-5 rounded-xl p-4 text-center">
                       <p className="text-xs text-gray-300 font-semibold leading-relaxed">
-                        Aceitamos cartões de crédito via link de pagamento da <strong className="text-white">InfinityPay / Banco Inter</strong>.
+                        Aceitamos cartões de crédito via link de pagamento da{' '}
+                        <strong className="text-white">InfinityPay / Banco Inter</strong>.
                       </p>
                       <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">
-                        Por ser gerado sob demanda para seu plano, clique em um dos botões abaixo para solicitar o link à nossa equipe.
+                        Clique em um dos botões abaixo para receber o link personalizado do seu plano.
                       </p>
                     </div>
-                    
-                    <p className="text-[10px] text-gray-400 mt-3.5 leading-relaxed">
-                      Valor do plano: <strong className="text-white">{obterValorTotal()}</strong> referente a <strong className="text-white">{plano} ({frequenciaPagamento})</strong>.
+                    <p className="text-[11px] text-gray-400 mt-3.5 leading-relaxed">
+                      Valor do plano: <strong className="text-white">{obterValorTotalFormatado()}</strong> ({planoAtualDef.nomeExibicao} •{' '}
+                      {frequenciaPagamento}).
                     </p>
                   </div>
                 )}
 
                 <p className="text-xs text-gray-400 leading-normal">
-                  {metodoPagamento === 'pix' ? (
-                    tipoUsuario === 'cac_individual'
-                      ? 'Clique em um dos canais abaixo para enviar seu comprovante de pagamento e liberar sua conta CAC:'
-                      : 'Clique em um dos canais abaixo para enviar seu comprovante de pagamento e ativar seu painel de despachante:'
-                  ) : (
-                    'Clique em um dos canais abaixo para solicitar o link de pagamento do seu plano:'
-                  )}
+                  {metodoPagamento === 'pix'
+                    ? `Clique em um dos canais abaixo para enviar seu comprovante e ativar sua conta (${rotuloPerfil}):`
+                    : 'Clique em um dos canais abaixo para solicitar o link de pagamento do seu plano:'}
                 </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <a
                     href={`https://wa.me/5564999959865?text=${encodeURIComponent(
                       metodoPagamento === 'pix'
-                        ? `Olá! Realizei o pagamento do pré-cadastro no Portal G CAC (${nome}, CPF: ${cpf}) como ${tipoUsuario === 'despachante' ? 'Despachante' : 'CAC Individual'} no plano ${plano} (${frequenciaPagamento}). Segue em anexo o meu comprovante para liberação.`
-                        : `Olá! Realizei o pré-cadastro no Portal G CAC (${nome}, CPF: ${cpf}) como ${tipoUsuario === 'despachante' ? 'Despachante' : 'CAC Individual'} no plano ${plano} (${frequenciaPagamento}). Gostaria de solicitar o link de pagamento no cartão para liberação da conta.`
+                        ? `Olá! Realizei o pré-cadastro no Portal G-CAC (${nome}, Doc: ${cpf}) como ${rotuloPerfil} no plano ${planoAtualDef.nomeExibicao} (${frequenciaPagamento}). Segue o comprovante para ativação da conta.`
+                        : `Olá! Realizei o pré-cadastro no Portal G-CAC (${nome}, Doc: ${cpf}) como ${rotuloPerfil} no plano ${planoAtualDef.nomeExibicao} (${frequenciaPagamento}). Gostaria de solicitar o link de pagamento no cartão.`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -931,8 +1080,8 @@ export function PreCadastroPage() {
                   <a
                     href={`https://wa.me/5564999681003?text=${encodeURIComponent(
                       metodoPagamento === 'pix'
-                        ? `Olá! Realizei o pagamento do pré-cadastro no Portal G CAC (${nome}, CPF: ${cpf}) como ${tipoUsuario === 'despachante' ? 'Despachante' : 'CAC Individual'} no plano ${plano} (${frequenciaPagamento}). Segue em anexo o meu comprovante para liberação.`
-                        : `Olá! Realizei o pré-cadastro no Portal G CAC (${nome}, CPF: ${cpf}) como ${tipoUsuario === 'despachante' ? 'Despachante' : 'CAC Individual'} no plano ${plano} (${frequenciaPagamento}). Gostaria de solicitar o link de pagamento no cartão para liberação da conta.`
+                        ? `Olá! Realizei o pré-cadastro no Portal G-CAC (${nome}, Doc: ${cpf}) como ${rotuloPerfil} no plano ${planoAtualDef.nomeExibicao} (${frequenciaPagamento}). Segue o comprovante para ativação da conta.`
+                        : `Olá! Realizei o pré-cadastro no Portal G-CAC (${nome}, Doc: ${cpf}) como ${rotuloPerfil} no plano ${planoAtualDef.nomeExibicao} (${frequenciaPagamento}). Gostaria de solicitar o link de pagamento no cartão.`
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
@@ -944,6 +1093,7 @@ export function PreCadastroPage() {
 
                 <div>
                   <button
+                    type="button"
                     onClick={() => navigate('/login')}
                     className="text-xs text-gray-500 hover:text-white underline font-semibold transition-colors mt-2"
                   >
@@ -954,7 +1104,7 @@ export function PreCadastroPage() {
             </div>
           )}
 
-          {/* BOTOES DE NAVEGAÇÃO DO WIZARD (Etapas 1 a 5) */}
+          {/* BOTÕES DE NAVEGAÇÃO DO WIZARD (Etapas 1 a 5) */}
           {step <= 5 && (
             <div className="mt-8 pt-6 border-t border-brand-dark-5/50 flex justify-between gap-4">
               {step > 1 ? (
@@ -969,10 +1119,10 @@ export function PreCadastroPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => navigate('/login')}
+                  onClick={() => navigate('/')}
                   className="btn-ghost flex items-center justify-center gap-2 w-1/3 py-3 rounded-xl text-sm"
                 >
-                  Cancelar
+                  Voltar ao Site
                 </button>
               )}
 
@@ -986,7 +1136,9 @@ export function PreCadastroPage() {
                   {carregando ? (
                     <div className="w-5 h-5 border-2 border-brand-dark border-t-transparent rounded-full animate-spin" />
                   ) : (
-                    <>Continuar <ArrowRight size={16} /></>
+                    <>
+                      Continuar <ArrowRight size={16} />
+                    </>
                   )}
                 </button>
               ) : (
@@ -1005,12 +1157,11 @@ export function PreCadastroPage() {
               )}
             </div>
           )}
-
         </div>
 
         {/* Rodapé da Página */}
         <p className="text-center text-xs text-gray-600 mt-6">
-          Portal G CAC — Sistema Seguro de Gestão de Acervos e OS
+          Portal G-CAC — Plataforma SaaS para Psicólogos PF, Instrutores IAT, Despachantes e CACs
         </p>
       </div>
     </div>
