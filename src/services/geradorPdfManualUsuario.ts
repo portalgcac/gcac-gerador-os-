@@ -66,7 +66,102 @@ function limparTextoPdf(texto: string): string {
     .trim();
 }
 
-async function carregarLogoBase64(): Promise<{ dataUrl: string; formato: 'PNG' | 'JPEG' } | null> {
+async function removerFundoPretoERecortar(
+  dataUrl: string
+): Promise<{ dataUrl: string; ratio: number }> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || img.width;
+        const h = img.naturalHeight || img.height;
+        if (!w || !h) {
+          resolve({ dataUrl, ratio: 1 });
+          return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve({ dataUrl, ratio: w / h });
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        let minX = w;
+        let minY = h;
+        let maxX = 0;
+        let maxY = 0;
+
+        // Remove fundo preto puro/quase preto mantendo bordas suaves (anti-aliasing limpo)
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const r = d[idx];
+            const g = d[idx + 1];
+            const b = d[idx + 2];
+            const a = d[idx + 3];
+            if (a === 0) continue;
+
+            const maxC = Math.max(r, g, b);
+            if (maxC <= 16) {
+              d[idx + 3] = 0;
+            } else if (maxC < 44) {
+              const fator = (maxC - 16) / (44 - 16);
+              d[idx + 3] = Math.round(a * fator);
+            }
+
+            if (d[idx + 3] > 20) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+
+        if (maxX <= minX || maxY <= minY) {
+          resolve({ dataUrl, ratio: w / h });
+          return;
+        }
+
+        const pad = 6;
+        const sx = Math.max(0, minX - pad);
+        const sy = Math.max(0, minY - pad);
+        const sw = Math.min(w - sx, maxX - minX + 1 + pad * 2);
+        const sh = Math.min(h - sy, maxY - minY + 1 + pad * 2);
+
+        const out = document.createElement('canvas');
+        out.width = sw;
+        out.height = sh;
+        const outCtx = out.getContext('2d');
+        if (!outCtx) {
+          resolve({ dataUrl: canvas.toDataURL('image/png'), ratio: w / h });
+          return;
+        }
+
+        outCtx.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+        resolve({
+          dataUrl: out.toDataURL('image/png'),
+          ratio: sw / sh,
+        });
+      } catch {
+        resolve({ dataUrl, ratio: 1 });
+      }
+    };
+    img.onerror = () => resolve({ dataUrl, ratio: 1 });
+    img.src = dataUrl;
+  });
+}
+
+async function carregarLogoBase64(): Promise<{ dataUrl: string; formato: 'PNG' | 'JPEG'; ratio: number } | null> {
   const caminhos = ['/LOGO PORTAL G CAC 2 SEM FRASE.png', '/logo.png'];
   for (const path of caminhos) {
     try {
@@ -80,8 +175,8 @@ async function carregarLogoBase64(): Promise<{ dataUrl: string; formato: 'PNG' |
         reader.readAsDataURL(blob);
       });
       if (dataUrl) {
-        const formato = dataUrl.includes('image/jpeg') ? 'JPEG' : 'PNG';
-        return { dataUrl, formato };
+        const tratada = await removerFundoPretoERecortar(dataUrl);
+        return { dataUrl: tratada.dataUrl, formato: 'PNG', ratio: tratada.ratio };
       }
     } catch {
       // tenta próximo caminho
@@ -113,29 +208,39 @@ export async function gerarPdfManualPersonalizado(
   doc.setFillColor(...paleta.primaria);
   doc.rect(0, 0, largura, 5, 'F');
 
-  // Logo Portal G-CAC
+  // Logo Portal G-CAC (sem fundo preto, ampliada e bem proporcionada na capa)
   const logo = await carregarLogoBase64();
-  let yCapa = 26;
+  let yCapa = 20;
   if (logo) {
     try {
-      doc.addImage(logo.dataUrl, logo.formato, largura / 2 - 22, yCapa, 44, 44);
-      yCapa += 54;
+      const logoLarg = 78;
+      const logoAlt = Math.min(82, Math.max(58, logoLarg / (logo.ratio || 1)));
+      const logoLargFinal = logoAlt * (logo.ratio || 1);
+      doc.addImage(
+        logo.dataUrl,
+        logo.formato,
+        largura / 2 - logoLargFinal / 2,
+        yCapa,
+        logoLargFinal,
+        logoAlt
+      );
+      yCapa += logoAlt + 12;
     } catch {
-      yCapa += 10;
+      yCapa += 14;
     }
   } else {
-    yCapa += 18;
+    yCapa += 22;
   }
 
   // Badge do Perfil
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
-  const badgeLarg = Math.min(larguraUtil, doc.getTextWidth(paleta.badgeTexto) + 16);
+  const badgeLarg = Math.min(larguraUtil, doc.getTextWidth(paleta.badgeTexto) + 18);
   doc.setFillColor(...paleta.primaria);
   doc.roundedRect(largura / 2 - badgeLarg / 2, yCapa, badgeLarg, 8, 4, 4, 'F');
   doc.setTextColor(255, 255, 255);
   doc.text(paleta.badgeTexto, largura / 2, yCapa + 5.4, { align: 'center' });
-  yCapa += 18;
+  yCapa += 16;
 
   // Título Principal
   doc.setFont('helvetica', 'bold');
@@ -146,7 +251,7 @@ export async function gerarPdfManualPersonalizado(
     larguraUtil
   );
   doc.text(tituloLinhas, largura / 2, yCapa, { align: 'center' });
-  yCapa += tituloLinhas.length * 9 + 4;
+  yCapa += tituloLinhas.length * 8.5 + 3;
 
   // Subtítulo
   doc.setFont('helvetica', 'normal');
@@ -157,13 +262,13 @@ export async function gerarPdfManualPersonalizado(
     larguraUtil - 10
   );
   doc.text(subLinhas, largura / 2, yCapa, { align: 'center' });
-  yCapa += subLinhas.length * 6 + 12;
+  yCapa += subLinhas.length * 5.8 + 8;
 
   // Linha divisória
   doc.setDrawColor(...paleta.primaria);
   doc.setLineWidth(0.8);
   doc.line(largura * 0.3, yCapa, largura * 0.7, yCapa);
-  yCapa += 14;
+  yCapa += 10;
 
   // Card de Dados do Acesso na Capa
   const modulosListaTexto = funcoes.map((f) => f.menu).join('  |  ') || 'Acesso personalizado';
