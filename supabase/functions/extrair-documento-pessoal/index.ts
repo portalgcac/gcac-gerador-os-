@@ -137,14 +137,14 @@ async function resolverChaveGemini(empresaId?: string | null): Promise<{ apiKey:
   if (empresaId) {
     const { data: cfgEmpresa } = await supabaseAdmin
       .from('ia_configuracoes')
-      .select('gemini_api_key, modelo_ia')
+      .select('gemini_api_key, modelo_gemini')
       .eq('empresa_id', empresaId)
       .maybeSingle();
 
     if (cfgEmpresa?.gemini_api_key?.trim()) {
       return {
         apiKey: cfgEmpresa.gemini_api_key.trim(),
-        modeloPreferencial: cfgEmpresa.modelo_ia || undefined,
+        modeloPreferencial: cfgEmpresa.modelo_gemini || undefined,
       };
     }
   }
@@ -152,21 +152,21 @@ async function resolverChaveGemini(empresaId?: string | null): Promise<{ apiKey:
   // 3. Fallback SaaS central: chave da empresa principal (permite Psicóloga, Instrutor e novos tenants usarem sem configurar API Key)
   const { data: cfgPrincipal } = await supabaseAdmin
     .from('ia_configuracoes')
-    .select('gemini_api_key, modelo_ia')
+    .select('gemini_api_key, modelo_gemini')
     .eq('empresa_id', EMPRESA_PRINCIPAL_ID)
     .maybeSingle();
 
   if (cfgPrincipal?.gemini_api_key?.trim()) {
     return {
       apiKey: cfgPrincipal.gemini_api_key.trim(),
-      modeloPreferencial: cfgPrincipal.modelo_ia || undefined,
+      modeloPreferencial: cfgPrincipal.modelo_gemini || undefined,
     };
   }
 
   // 4. Último fallback: qualquer chave ativa em ia_configuracoes
   const { data: cfgQualquer } = await supabaseAdmin
     .from('ia_configuracoes')
-    .select('gemini_api_key, modelo_ia')
+    .select('gemini_api_key, modelo_gemini')
     .not('gemini_api_key', 'is', null)
     .neq('gemini_api_key', '')
     .limit(1)
@@ -175,7 +175,7 @@ async function resolverChaveGemini(empresaId?: string | null): Promise<{ apiKey:
   if (cfgQualquer?.gemini_api_key?.trim()) {
     return {
       apiKey: cfgQualquer.gemini_api_key.trim(),
-      modeloPreferencial: cfgQualquer.modelo_ia || undefined,
+      modeloPreferencial: cfgQualquer.modelo_gemini || undefined,
     };
   }
 
