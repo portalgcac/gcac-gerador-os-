@@ -7,6 +7,8 @@ import { buscarEnderecoPorCep, formatarEnderecoCompleto, extrairCamposEndereco, 
 import { fileToBase64, visualizarDocumentoBase64 } from '../../utils/fileUtils';
 import { supabase } from '../../db/supabase';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
+import { LeitorDocumentoPessoalCard } from './LeitorDocumentoPessoalCard';
+import { DadosDocumentoPessoalExtraidos } from '../../services/documentoPessoalService';
 
 interface Props {
   clienteEditando: Cliente | null;
@@ -78,6 +80,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     vencimentoCrIbama: clienteEditando?.vencimentoCrIbama ?? '',
     crUrl: clienteEditando?.crUrl ?? '',
     crIbamaUrl: clienteEditando?.crIbamaUrl ?? '',
+    documentoPessoalUrl: clienteEditando?.documentoPessoalUrl ?? '',
     crEmRenovacao: clienteEditando?.crEmRenovacao ?? false,
     crIbamaEmRenovacao: clienteEditando?.crIbamaEmRenovacao ?? false,
     rg: clienteEditando?.rg ?? '',
@@ -94,9 +97,56 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
   });
 
   const [cameraModalConfig, setCameraModalConfig] = useState<{ isOpen: boolean; campo: 'crUrl' | 'crIbamaUrl'; label: string } | null>(null);
+  const [avisoCpfDuplicadoDoc, setAvisoCpfDuplicadoDoc] = useState<string | null>(null);
+
+  const formatarCpfTexto = (v: string) => {
+    const n = (v || '').replace(/\D/g, '').slice(0, 11);
+    return n
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+  };
+
+  const handleDocumentoExtraido = (
+    dados: DadosDocumentoPessoalExtraidos,
+    arquivoBase64ParaSalvar: string
+  ) => {
+    const cpfFormatado = dados.cpf ? formatarCpfTexto(dados.cpf) : '';
+    const cpfLimpo = cpfFormatado.replace(/\D/g, '');
+
+    if (cpfLimpo.length === 11) {
+      const clienteExistente = clientes.find(
+        (c) =>
+          c.cpf &&
+          c.cpf.replace(/\D/g, '') === cpfLimpo &&
+          (!clienteEditando || c.id !== clienteEditando.id)
+      );
+      if (clienteExistente) {
+        setAvisoCpfDuplicadoDoc(
+          `Atenção: este CPF já está cadastrado para "${clienteExistente.nome}" nesta empresa.`
+        );
+      } else {
+        setAvisoCpfDuplicadoDoc(null);
+      }
+    } else {
+      setAvisoCpfDuplicadoDoc(null);
+    }
+
+    setForm((prev) => ({
+      ...prev,
+      nome: dados.nome ? dados.nome.toUpperCase() : prev.nome,
+      cpf: cpfFormatado || prev.cpf,
+      rg: dados.rg ? dados.rg.toUpperCase() : prev.rg,
+      dataNascimento: dados.dataNascimento || prev.dataNascimento,
+      nomePai: dados.nomePai ? dados.nomePai.toUpperCase() : prev.nomePai,
+      nomeMae: dados.nomeMae ? dados.nomeMae.toUpperCase() : prev.nomeMae,
+      documentoPessoalUrl: arquivoBase64ParaSalvar || prev.documentoPessoalUrl,
+    }));
+  };
 
   const atualizar = (campo: string, valor: any) => {
     setForm(f => ({ ...f, [campo]: valor }));
+    if (campo === 'cpf') setAvisoCpfDuplicadoDoc(null);
   };
 
   const atualizarClube = (texto: string) => {
@@ -231,6 +281,11 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
             cpf: form.cpf.trim(),
             contato: form.contato.trim(),
             despachanteIndicador: form.despachanteIndicador.trim().toUpperCase(),
+            rg: form.rg.trim().toUpperCase(),
+            dataNascimento: form.dataNascimento,
+            nomePai: form.nomePai.trim().toUpperCase(),
+            nomeMae: form.nomeMae.trim().toUpperCase(),
+            documentoPessoalUrl: form.documentoPessoalUrl,
             senhaGov: '',
             filiadoProTiro: false,
             clubeFiliado: '',
@@ -261,6 +316,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
         vencimentoCrIbama: form.vencimentoCrIbama,
         crUrl: form.crUrl,
         crIbamaUrl: form.crIbamaUrl,
+        documentoPessoalUrl: form.documentoPessoalUrl,
         crEmRenovacao: form.crEmRenovacao,
         crIbamaEmRenovacao: form.crIbamaEmRenovacao,
         rg: form.rg.trim().toUpperCase(),
@@ -292,7 +348,7 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
     return (
       <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onFechar} />
-        <div className={`card w-full max-w-lg shadow-2xl relative z-10 animate-scale-up border ${isInstrutor ? 'border-amber-500/20' : 'border-purple-500/20'}`}>
+        <div className={`card w-full max-w-lg shadow-2xl relative z-10 animate-scale-up max-h-[90vh] overflow-y-auto border ${isInstrutor ? 'border-amber-500/20' : 'border-purple-500/20'}`}>
           <button
             onClick={onFechar}
             className="absolute top-4 right-4 text-gray-400 hover:text-white transition-colors"
@@ -312,6 +368,21 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            <LeitorDocumentoPessoalCard
+              documentoPessoalUrl={form.documentoPessoalUrl}
+              nomeClienteAtual={form.nome}
+              accent={isInstrutor ? 'amber' : 'purple'}
+              modoEnxuto
+              onDocumentoExtraido={handleDocumentoExtraido}
+              onAlterarAnexo={(novo) => atualizar('documentoPessoalUrl', novo)}
+            />
+
+            {avisoCpfDuplicadoDoc && (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 font-medium">
+                {avisoCpfDuplicadoDoc}
+              </div>
+            )}
+
             <div>
               <label className="label label-required">Nome Completo</label>
               <input
@@ -380,6 +451,20 @@ export function FormularioCliente({ clienteEditando, onFechar }: Props) {
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          <LeitorDocumentoPessoalCard
+            documentoPessoalUrl={form.documentoPessoalUrl}
+            nomeClienteAtual={form.nome}
+            accent="blue"
+            onDocumentoExtraido={handleDocumentoExtraido}
+            onAlterarAnexo={(novo) => atualizar('documentoPessoalUrl', novo)}
+          />
+
+          {avisoCpfDuplicadoDoc && (
+            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300 font-medium">
+              {avisoCpfDuplicadoDoc}
+            </div>
+          )}
+
           <div>
             <label className="label label-required">Nome Completo</label>
             <input type="text" className="input uppercase" autoFocus

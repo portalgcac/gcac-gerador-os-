@@ -87,6 +87,7 @@ export interface Cliente {
   fotoUrl?: string;
   crUrl?: string;
   crIbamaUrl?: string;
+  documentoPessoalUrl?: string;
   crEmRenovacao?: boolean;
   crIbamaEmRenovacao?: boolean;
   rg?: string;

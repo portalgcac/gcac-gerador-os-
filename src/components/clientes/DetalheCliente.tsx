@@ -1014,10 +1014,46 @@ export function DetalheCliente({ cliente }: DetalheClienteProps) {
                   </p>
                 </div>
               </div>
+              {(cliente.rg || cliente.documentoPessoalUrl) && (
+                <div className="pt-2 border-t border-brand-dark-5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Documento Pessoal (RG / CNH)</p>
+                    <p className="text-white font-medium text-sm uppercase truncate">
+                      {cliente.rg || 'Documento anexado'}
+                    </p>
+                  </div>
+                  {cliente.documentoPessoalUrl && (
+                    <button
+                      type="button"
+                      onClick={() => visualizarDocumentoBase64(cliente.documentoPessoalUrl!, `DOC-PESSOAL-${cliente.nome}`)}
+                      className="p-1.5 rounded-lg bg-brand-dark-3 text-brand-blue hover:text-brand-blue-light border border-brand-dark-5 flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider shrink-0"
+                      title="Visualizar CNH / RG (acesso privado)"
+                    >
+                      <FileText size={14} /> Ver Doc
+                    </button>
+                  )}
+                </div>
+              )}
               {!isProfissionalEnxuto && cliente.dataNascimento && (
                 <div>
                   <p className="text-[10px] text-gray-500 font-bold uppercase mb-1">Data de Nascimento</p>
                   <p className="text-white font-medium">{formatarData(cliente.dataNascimento)}</p>
+                </div>
+              )}
+              {!isProfissionalEnxuto && (cliente.nomeMae || cliente.nomePai) && (
+                <div className="space-y-2">
+                  {cliente.nomeMae && (
+                    <div>
+                      <p className="text-[10px] text-gray-500 font-bold uppercase mb-0.5">Nome da Mãe</p>
+                      <p className="text-white font-medium text-xs uppercase">{cliente.nomeMae}</p>
+                    </div>
+                  )}
+                  {cliente.nomePai && (
+                    <div>
+                      <p className="text-[10px] text-gray-500 font-bold uppercase mb-0.5">Nome do Pai</p>
+                      <p className="text-white font-medium text-xs uppercase">{cliente.nomePai}</p>
+                    </div>
+                  )}
                 </div>
               )}
               {!isProfissionalEnxuto && cliente.email && (

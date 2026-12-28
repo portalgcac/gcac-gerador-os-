@@ -53,6 +53,65 @@ export async function uploadBase64File(
 }
 
 /**
+ * Realiza upload de arquivo Base64 para um bucket PRIVADO do Supabase Storage.
+ * Retorna uma referência interna no formato "storage://<bucket>/<path>" que só abre via URL assinada.
+ */
+export async function uploadPrivateBase64File(
+  base64Data: string | null | undefined,
+  bucketName: string,
+  path: string
+): Promise<string | null> {
+  if (!base64Data) return null;
+  if (!base64Data.startsWith('data:')) {
+    return base64Data; // Já é uma referência storage:// ou URL salva
+  }
+
+  const { blob, mimeType } = await base64ToBlob(base64Data);
+
+  const { error } = await supabase.storage
+    .from(bucketName)
+    .upload(path, blob, {
+      contentType: mimeType,
+      upsert: true
+    });
+
+  if (error) {
+    throw error;
+  }
+
+  return `storage://${bucketName}/${path}`;
+}
+
+/**
+ * Remove um arquivo salvo no Supabase Storage a partir de uma referência "storage://<bucket>/<path>"
+ * ou URL pública padrão. Executa em melhor esforço (não lança erro).
+ */
+export async function removerArquivoStorage(referencia: string | null | undefined): Promise<void> {
+  if (!referencia) return;
+  try {
+    if (referencia.startsWith('storage://')) {
+      const semPrefixo = referencia.slice('storage://'.length);
+      const barraIdx = semPrefixo.indexOf('/');
+      if (barraIdx > 0) {
+        const bucket = semPrefixo.slice(0, barraIdx);
+        const path = semPrefixo.slice(barraIdx + 1);
+        await supabase.storage.from(bucket).remove([path]);
+      }
+      return;
+    }
+
+    const match = referencia.match(/\/storage\/v1\/object\/public\/([^/]+)\/(.+)$/);
+    if (match) {
+      const bucket = decodeURIComponent(match[1]);
+      const path = decodeURIComponent(match[2]);
+      await supabase.storage.from(bucket).remove([path]);
+    }
+  } catch (err) {
+    console.warn('[removerArquivoStorage] Não foi possível remover arquivo anterior:', err);
+  }
+}
+
+/**
  * Converte um objeto File em uma string Base64 Data URL.
  */
 export function fileToBase64(file: File): Promise<string> {
@@ -157,7 +216,27 @@ export async function visualizarDocumentoBase64(base64Data: string, nomeArquivo:
       return;
     }
 
-    // Interceptar URLs públicas do Supabase Storage para converter em URLs assinadas temporárias
+    // 1. Referência de bucket privado no formato storage://<bucket>/<path>
+    if (base64Data.startsWith('storage://')) {
+      const semPrefixo = base64Data.slice('storage://'.length);
+      const barraIdx = semPrefixo.indexOf('/');
+      if (barraIdx > 0) {
+        const bucket = semPrefixo.slice(0, barraIdx);
+        const path = semPrefixo.slice(barraIdx + 1);
+        const { data, error } = await supabase.storage
+          .from(bucket)
+          .createSignedUrl(path, 300); // URL assinada temporária (5 minutos)
+
+        if (error) throw error;
+        if (data?.signedUrl) {
+          window.open(data.signedUrl, '_blank');
+          return;
+        }
+      }
+      throw new Error('Referência de documento privado inválida.');
+    }
+
+    // 2. Interceptar URLs públicas do Supabase Storage para converter em URLs assinadas temporárias
     if (base64Data.startsWith('http') && base64Data.includes('/documentos-clientes/')) {
       const match = base64Data.match(/\/storage\/v1\/object\/public\/documentos-clientes\/(.+)$/);
       if (match) {

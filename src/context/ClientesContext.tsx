@@ -3,7 +3,7 @@ import React, { createContext, useContext, useCallback, useState, useEffect } fr
 import { v4 as uuidv4 } from 'uuid';
 import { Cliente, Arma, GuiaTrafego, AutorizacaoManejo, CreditoCliente, ModeloDeclaracao, OpcaoArma, ItemCatalogoArma } from '../types';
 import { supabase } from '../db/supabase';
-import { uploadBase64File } from '../utils/fileUtils';
+import { uploadBase64File, uploadPrivateBase64File, removerArquivoStorage } from '../utils/fileUtils';
 import { normalizarCalibre, normalizarModelo, normalizarFabricante, fabricantesEquivalentes, removerAcentos } from '../utils/formatters';
 import {
   CATALOGO_BASE_ARMAS,
@@ -131,6 +131,12 @@ const ehErroColunaTipoArma = (error: any): boolean => {
   return error.code === '42703' || error.code === 'PGRST204' || msg.includes('tipo_arma');
 };
 
+const ehErroColunaDocumentoPessoal = (error: any): boolean => {
+  if (!error) return false;
+  const msg = String(error.message || error.details || '').toLowerCase();
+  return (error.code === '42703' || error.code === 'PGRST204') && msg.includes('documento_pessoal_url');
+};
+
 const ClientesContext = createContext<ClientesContextType | null>(null);
 
 const mapFromDB = (row: any): Cliente => {
@@ -163,6 +169,7 @@ const mapFromDB = (row: any): Cliente => {
   fotoUrl: row.foto_url || '',
   crUrl: row.cr_url || '',
   crIbamaUrl: row.cr_ibama_url || '',
+  documentoPessoalUrl: row.documento_pessoal_url || '',
   rg: row.rg || '',
   dataNascimento: row.data_nascimento || '',
   nomePai: row.nome_pai || '',
@@ -201,6 +208,7 @@ const mapToDB = (dados: any) => {
   if (dados.fotoUrl !== undefined) payload.foto_url = dados.fotoUrl || null;
   if (dados.crUrl !== undefined) payload.cr_url = dados.crUrl || null;
   if (dados.crIbamaUrl !== undefined) payload.cr_ibama_url = dados.crIbamaUrl || null;
+  if (dados.documentoPessoalUrl !== undefined) payload.documento_pessoal_url = dados.documentoPessoalUrl || null;
   if (dados.rg !== undefined) payload.rg = dados.rg;
   if (dados.dataNascimento !== undefined) payload.data_nascimento = dados.dataNascimento || null;
   if (dados.nomePai !== undefined) payload.nome_pai = dados.nomePai;
@@ -942,6 +950,7 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     
     let crUrl = dados.crUrl;
     let crIbamaUrl = dados.crIbamaUrl;
+    let documentoPessoalUrl = dados.documentoPessoalUrl;
     
     if (crUrl && crUrl.startsWith('data:')) {
       const ext = crUrl.split(';base64,')[0].split(':')[1].split('/')[1] || 'pdf';
@@ -955,18 +964,39 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       crIbamaUrl = await uploadBase64File(crIbamaUrl, 'documentos-clientes', path) || '';
     }
 
+    if (documentoPessoalUrl && documentoPessoalUrl.startsWith('data:')) {
+      const rawExt = documentoPessoalUrl.split(';base64,')[0].split(':')[1]?.split('/')[1] || 'jpg';
+      const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+      const path = `${usuario.empresaId}/clientes/${clienteId}/doc_pessoal_${uuidv4()}.${ext}`;
+      documentoPessoalUrl = await uploadPrivateBase64File(documentoPessoalUrl, 'documentos-pessoais', path) || '';
+    }
+
     // Responsabilidade e alertas são estritamente isolados por empresa (multi-tenant)
     const dadosComUrls = {
       ...dados,
       crUrl,
-      crIbamaUrl
+      crIbamaUrl,
+      ...(documentoPessoalUrl !== undefined ? { documentoPessoalUrl } : {}),
     };
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('clientes')
       .insert([{ id: clienteId, ...mapToDB(dadosComUrls), empresa_id: usuario.empresaId }])
       .select()
       .single();
+
+    if (error && ehErroColunaDocumentoPessoal(error)) {
+      console.warn('[criarCliente] Coluna documento_pessoal_url ausente no banco — salvando sem anexo pessoal. Rode a migração 20261228_documento_pessoal_clientes.sql.');
+      const payloadSemDoc = mapToDB(dadosComUrls);
+      delete payloadSemDoc.documento_pessoal_url;
+      const retry = await supabase
+        .from('clientes')
+        .insert([{ id: clienteId, ...payloadSemDoc, empresa_id: usuario.empresaId }])
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
 
     if (error) throw error;
     await carregarClientes();
@@ -990,6 +1020,9 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
     
     let crUrl = dados.crUrl;
     let crIbamaUrl = dados.crIbamaUrl;
+    let documentoPessoalUrl = dados.documentoPessoalUrl;
+    const clienteAnterior = clientesRef.current.find(c => c.id === id);
+    const docPessoalAnterior = clienteAnterior?.documentoPessoalUrl || '';
     
     if (crUrl && crUrl.startsWith('data:')) {
       const ext = crUrl.split(';base64,')[0].split(':')[1].split('/')[1] || 'pdf';
@@ -1002,12 +1035,20 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       const path = `${localEmpresaId}/clientes/${id}/cr_ibama_${uuidv4()}.${ext}`;
       crIbamaUrl = await uploadBase64File(crIbamaUrl, 'documentos-clientes', path) || '';
     }
+
+    if (documentoPessoalUrl && documentoPessoalUrl.startsWith('data:')) {
+      const rawExt = documentoPessoalUrl.split(';base64,')[0].split(':')[1]?.split('/')[1] || 'jpg';
+      const ext = rawExt === 'jpeg' ? 'jpg' : rawExt;
+      const path = `${localEmpresaId}/clientes/${id}/doc_pessoal_${uuidv4()}.${ext}`;
+      documentoPessoalUrl = await uploadPrivateBase64File(documentoPessoalUrl, 'documentos-pessoais', path) || '';
+    }
     
     const dadosComUrls = {
       ...dados
     };
     if (crUrl !== undefined) dadosComUrls.crUrl = crUrl;
     if (crIbamaUrl !== undefined) dadosComUrls.crIbamaUrl = crIbamaUrl;
+    if (documentoPessoalUrl !== undefined) dadosComUrls.documentoPessoalUrl = documentoPessoalUrl;
 
     // Buscar CPF atual do cliente antes de atualizar
     const { data: clienteAtual } = await supabase
@@ -1017,12 +1058,33 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
       .single();
 
     // 1. Atualizar na base local
-    const { error } = await supabase
+    let { error } = await supabase
       .from('clientes')
       .update({ ...mapToDB(dadosComUrls), atualizado_em: new Date().toISOString() })
       .eq('id', id);
 
+    if (error && ehErroColunaDocumentoPessoal(error)) {
+      console.warn('[atualizarCliente] Coluna documento_pessoal_url ausente no banco — atualizando sem anexo pessoal.');
+      const payloadSemDoc = mapToDB(dadosComUrls);
+      delete payloadSemDoc.documento_pessoal_url;
+      const retry = await supabase
+        .from('clientes')
+        .update({ ...payloadSemDoc, atualizado_em: new Date().toISOString() })
+        .eq('id', id);
+      error = retry.error;
+    }
+
     if (error) throw error;
+
+    // Se o documento pessoal anterior foi substituído ou removido, limpa o arquivo antigo do Storage privado
+    if (
+      documentoPessoalUrl !== undefined &&
+      docPessoalAnterior &&
+      docPessoalAnterior !== documentoPessoalUrl &&
+      docPessoalAnterior.startsWith('storage://')
+    ) {
+      void removerArquivoStorage(docPessoalAnterior);
+    }
 
     // 2. Atualizar na base do portal (se houver vínculo ativo)
     if (portalEmpresaId && portalEmpresaId !== localEmpresaId) {
