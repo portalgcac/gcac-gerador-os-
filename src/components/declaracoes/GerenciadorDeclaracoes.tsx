@@ -1054,10 +1054,12 @@ export function GerenciadorDeclaracoes() {
         const client = clientes.find(c => c.id === clienteSelecionadoId);
         if (client) {
           let cidadeUfDerivada = '';
-          if (client.cidade) {
-            cidadeUfDerivada = client.estado ? `${client.cidade} - ${client.estado}` : client.cidade;
+          const cidadeCadastrada = (client.cidade || '').trim();
+          const pareceCepOuNumero = /^\d{3,}$/.test(cidadeCadastrada);
+          if (cidadeCadastrada && !pareceCepOuNumero) {
+            cidadeUfDerivada = client.estado ? `${cidadeCadastrada} - ${client.estado}` : cidadeCadastrada;
           } else if (client.endereco) {
-            const matchCidadeUf = client.endereco.match(/([A-Za-zÀ-ÿ\s]{2,40})\s*[-/]\s*([A-Z]{2})(?:\s|$|,)/);
+            const matchCidadeUf = client.endereco.match(/(?:,|–|-|\s)([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ\s]{1,35})\s*[-–—/]\s*([A-Z]{2})(?:\s|,|$)/);
             if (matchCidadeUf) {
               cidadeUfDerivada = `${matchCidadeUf[1].trim()} - ${matchCidadeUf[2].trim()}`;
             }
