@@ -153,18 +153,28 @@ export async function gerarPdfDeclaracaoBlob(
   const cpfAssinatura = dadosExtras?.assinanteCpf || cpfCliente;
   const cpfFormatado = cpfAssinatura ? formatarCPF(cpfAssinatura) : '';
 
-  // Verificar se há imagem (print/foto) inserida no corpo da declaração
+  // Verificar se há imagem (print/foto) inserida no corpo da declaração ou se é texto longo (ex: Procuração)
   const contemImagem = textoHtml.toLowerCase().includes('<img');
+  const textoSemTags = textoHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const ehProcuracao = titulo.toUpperCase().includes('PROCURA');
+  const ehTextoLongo = ehProcuracao || textoSemTags.length > 1050;
+  const modoCompacto = contemImagem || ehTextoLongo;
 
-  // Ajustes de layout para garantir que declarações com foto caibam em 1 página com a assinatura
-  const containerPadding = contemImagem ? '35px 65px 30px 65px' : '50px 75px 60px 75px';
-  const logoWidth = contemImagem ? '125px' : '175px';
-  const logoHeight = contemImagem ? '125px' : '175px';
-  const logoMarginBottom = contemImagem ? '14px' : '25px';
-  const tituloMarginBottom = contemImagem ? '16px' : '28px';
-  const dataMarginTop = contemImagem ? '16px' : '30px';
-  const dataMarginBottom = contemImagem ? '14px' : '25px';
-  const assinaturaMarginTop = contemImagem ? '22px' : '35px';
+  // Ajustes de layout para garantir que declarações com foto ou procurações caibam com folga em 1 página com a assinatura
+  const containerPadding = ehTextoLongo
+    ? '30px 58px 26px 58px'
+    : contemImagem
+      ? '35px 65px 30px 65px'
+      : '50px 75px 60px 75px';
+  const logoWidth = ehTextoLongo ? '118px' : contemImagem ? '125px' : '175px';
+  const logoHeight = ehTextoLongo ? '118px' : contemImagem ? '125px' : '175px';
+  const logoMarginBottom = ehTextoLongo ? '12px' : contemImagem ? '14px' : '25px';
+  const tituloMarginBottom = ehTextoLongo ? '14px' : contemImagem ? '16px' : '28px';
+  const dataMarginTop = ehTextoLongo ? '16px' : contemImagem ? '16px' : '30px';
+  const dataMarginBottom = ehTextoLongo ? '14px' : contemImagem ? '14px' : '25px';
+  const assinaturaMarginTop = ehTextoLongo ? '20px' : contemImagem ? '22px' : '35px';
+  const corpoFontSize = ehTextoLongo ? '12.5px' : contemImagem ? '13px' : '13.5px';
+  const corpoLineHeight = ehTextoLongo ? '1.46' : contemImagem ? '1.55' : '1.65';
 
   // Criar container DOM com layout A4 oficial para captura de alta resolução
   const container = document.createElement('div');
@@ -179,8 +189,8 @@ export async function gerarPdfDeclaracaoBlob(
   container.style.backgroundColor = '#FFFFFF';
   container.style.color = '#000000';
   container.style.fontFamily = 'Arial, Helvetica, sans-serif';
-  container.style.fontSize = contemImagem ? '13px' : '14px';
-  container.style.lineHeight = contemImagem ? '1.5' : '1.6';
+  container.style.fontSize = modoCompacto ? '12.5px' : '14px';
+  container.style.lineHeight = modoCompacto ? '1.46' : '1.6';
   container.style.zIndex = '-99999';
   container.style.pointerEvents = 'none';
   container.style.opacity = '1';
@@ -216,12 +226,12 @@ export async function gerarPdfDeclaracaoBlob(
       ` : ''}
 
       <!-- Título da Declaração Centralizado em Negrito -->
-      <div style="text-align: center; font-size: ${contemImagem ? '15px' : '16px'}; font-weight: bold; margin-bottom: ${tituloMarginBottom}; text-transform: uppercase; color: #000000; font-family: Arial, Helvetica, sans-serif; letter-spacing: 0.5px;">
+      <div style="text-align: center; font-size: ${modoCompacto ? '15px' : '16px'}; font-weight: bold; margin-bottom: ${tituloMarginBottom}; text-transform: uppercase; color: #000000; font-family: Arial, Helvetica, sans-serif; letter-spacing: 0.5px;">
         ${titulo}
       </div>
 
       <!-- Corpo da Declaração Justificado -->
-      <div style="text-align: justify; font-size: ${contemImagem ? '13px' : '13.5px'}; color: #000000; font-family: Arial, Helvetica, sans-serif; line-height: ${contemImagem ? '1.55' : '1.65'}; word-wrap: break-word;">
+      <div style="text-align: justify; font-size: ${corpoFontSize}; color: #000000; font-family: Arial, Helvetica, sans-serif; line-height: ${corpoLineHeight}; word-wrap: break-word;">
         ${textoHtml}
       </div>
 
@@ -280,8 +290,8 @@ export async function gerarPdfDeclaracaoBlob(
     const imgData = canvas.toDataURL('image/jpeg', 0.98);
 
     // Tolerância inteligente para caber em 1 página
-    // Evita cortar apenas a linha de assinatura para a página 2 quando há foto/print
-    const TOLERANCIA_UMA_PAGINA_MM = contemImagem ? 35 : 10;
+    // Evita cortar a linha de assinatura para a página 2 (especialmente em Procuração e declarações com foto)
+    const TOLERANCIA_UMA_PAGINA_MM = ehProcuracao ? 80 : modoCompacto ? 45 : 25;
     if (totalHeightMm <= pageHeightMm + TOLERANCIA_UMA_PAGINA_MM) {
       // Se excedeu por poucos milímetros, ajusta a escala suavemente para encaixar perfeitamente em 1 página
       const fatorEscala = totalHeightMm > pageHeightMm ? (pageHeightMm / totalHeightMm) : 1;

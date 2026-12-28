@@ -873,7 +873,7 @@ export function GerenciadorDeclaracoes() {
   }, [modeloSelecionado]);
 
   useEffect(() => {
-    setIncluirLogoPdf(!isProcuracao);
+    setIncluirLogoPdf(true);
   }, [isProcuracao]);
 
   useEffect(() => {
