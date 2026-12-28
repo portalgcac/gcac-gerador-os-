@@ -6,6 +6,8 @@ import { supabase } from '../db/supabase';
 export type TipoContaManual = 'psicologa' | 'instrutor' | 'empresa' | 'cac_individual';
 
 export interface DestinatarioManual {
+  usuarioId?: string;
+  empresaId?: string;
   nome: string;
   email: string;
   role: 'admin' | 'colaborador';
@@ -147,7 +149,7 @@ export function mapearFuncoesLiberadasUsuario(dest: DestinatarioManual): {
         recursos: [
           'Cadastro de Despachantes Parceiros para facilitar seleção nos agendamentos e ranking financeiro',
           'Configuração do valor padrão do laudo, dados da clínica e upload da logomarca (usada na Pauta do Dia em PDF)',
-          'Ativação de notificações Push no celular com horário personalizável ou opção de desativar o lembrete diário de Fechamento do Dia (padrão 18h30)',
+          'Ativação de notificações Push no celular com liberdade para escolher o horário preferido (entre 07:00 e 22:30) ou desativar o lembrete diário de Fechamento do Dia',
         ],
       });
     }
@@ -226,7 +228,7 @@ export function mapearFuncoesLiberadasUsuario(dest: DestinatarioManual): {
           'Personalização dos dados do IAT, clubes de atuação, valores padrão e alertas Push.',
         recursos: [
           'Cadastro de clubes/estandes, despachantes parceiros e valores de laudos',
-          'Upload da logomarca e ativação de notificações Push no celular',
+          'Upload da logomarca e ativação de notificações Push no celular com escolha livre do horário do lembrete diário (07:00 às 22:30) ou opção de desativar',
         ],
       });
     }
@@ -413,7 +415,7 @@ export function mapearFuncoesLiberadasUsuario(dest: DestinatarioManual): {
           'Tabela de preços (particular, filiado e taxa PF), clubes, modelos de armas e notificações.',
         recursos: [
           'Tabela de Serviços e Preços com desconto percentual de filiado e emissão em PDF',
-          'Configuração de modelos de armas por tipo, alertas automáticos e notificações Push',
+          'Configuração de modelos de armas por tipo, alertas automáticos e notificações Push no celular com horário personalizável (07:00 às 22:30) ou opção de desativar',
         ],
       });
     }
@@ -526,6 +528,8 @@ export async function gerarConteudoManualComIA(
 
   const { data, error } = await supabase.functions.invoke('gerar-manual-usuario', {
     body: {
+      empresaId: dest.empresaId,
+      usuarioId: dest.usuarioId,
       destinatario: {
         nome: dest.nome,
         email: dest.email,

@@ -175,7 +175,7 @@ export function ModalGerarManualUsuario({ destinatario, onFechar }: Props) {
               onChange={(e) => setObservacoesAdmin(e.target.value)}
               disabled={gerando}
               rows={2}
-              placeholder="Ex: Enfatizar que os laudos precisam ser repassados à PF com 3 dias de antecedência e que o fechamento do dia deve ser feito às 18h30..."
+              placeholder="Ex: Enfatizar que os laudos precisam ser repassados à PF com 3 dias de antecedência e que o fechamento do dia deve ser feito ao final do expediente..."
               className="input w-full text-xs py-2.5 resize-none"
             />
           </div>

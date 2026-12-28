@@ -146,6 +146,8 @@ Deno.serve(async (req) => {
 
     const {
       destinatario,
+      empresaId,
+      usuarioId,
       empresaNome,
       tipoConta,
       tipoContaLabel,
@@ -154,6 +156,52 @@ Deno.serve(async (req) => {
       permissoesEspeciais,
       observacoesAdmin,
     } = body;
+
+    // 2.1 Consultar estado REAL e ATUAL da conta no banco (configurações de push, recursos, etc.)
+    let empresaLive: any = null;
+    if (empresaId) {
+      const { data: empRow } = await supabaseAdmin
+        .from('empresas')
+        .select('id, nome, tipo_conta, push_diario_ativo, push_diario_horario, valor_laudo_padrao, recursos_liberados, despachantes_parceiros, clubes_parceiros')
+        .eq('id', empresaId)
+        .maybeSingle();
+      if (empRow) {
+        empresaLive = empRow;
+      } else {
+        const { data: empFallback } = await supabaseAdmin
+          .from('empresas')
+          .select('id, nome, tipo_conta, recursos_liberados')
+          .eq('id', empresaId)
+          .maybeSingle();
+        empresaLive = empFallback;
+      }
+    }
+
+    let usuarioLive: any = null;
+    if (usuarioId) {
+      const { data: userRow } = await supabaseAdmin
+        .from('usuarios_autorizados')
+        .select('id, nome, email, role, permissoes, ativo')
+        .eq('id', usuarioId)
+        .maybeSingle();
+      usuarioLive = userRow;
+    }
+
+    const pushAtivoLive = empresaLive?.push_diario_ativo !== false;
+    const horarioPadraoPerfil = (tipoConta === 'psicologa' || tipoConta === 'instrutor') ? '18:30' : '09:00';
+    const pushHorarioLive = empresaLive?.push_diario_horario || horarioPadraoPerfil;
+    const temAcessoConfig = funcoesDetalhadas.some((f: any) => f.slug === 'config');
+
+    const estadoPushTexto = pushAtivoLive
+      ? `Notificação diária automática: ATIVADA atualmente para às ${pushHorarioLive} (horário de Brasília) — porém este horário NÃO é fixo; pode ser alterado livremente (entre 07:00 e 22:30) ou desativado a qualquer momento em Configurações${temAcessoConfig ? '.' : ' (pelo administrador da conta).'}`
+      : `Notificação diária automática: atualmente DESATIVADA nesta conta (pode ser reativada e configurada para qualquer horário entre 07:00 e 22:30 em Configurações${temAcessoConfig ? '' : ' pelo administrador da conta'}).`;
+
+    const qtdDespParceiros = Array.isArray(empresaLive?.despachantes_parceiros)
+      ? empresaLive.despachantes_parceiros.length
+      : 0;
+    const qtdClubesParceiros = Array.isArray(empresaLive?.clubes_parceiros)
+      ? empresaLive.clubes_parceiros.length
+      : 0;
 
     const credencial = await resolverChaveGemini(usuarioAdmin.empresa_id);
     if (!credencial?.apiKey) {
@@ -180,12 +228,17 @@ Deno.serve(async (req) => {
 Sua tarefa é redigir um **Manual de Instruções Personalizado** em português do Brasil, claro, objetivo, acolhedor e prático, que será diagramado em PDF e enviado no WhatsApp para um(a) novo(a) usuário(a).
 
 DADOS DO DESTINATÁRIO:
-- Nome: ${destinatario.nome}
-- E-mail de login (Google): ${destinatario.email}
+- Nome: ${usuarioLive?.nome || destinatario.nome}
+- E-mail de login (Google): ${usuarioLive?.email || destinatario.email}
 - Cargo / Papel: ${destinatario.cargoLabel}
-- Conta / Clínica / Escritório: ${empresaNome}
+- Conta / Clínica / Escritório: ${empresaLive?.nome || empresaNome}
 - Tipo de Conta: ${tipoContaLabel} (${tipoConta})
 - Endereço de acesso do Portal: ${urlPortal || 'https://portalgcac.com.br'}
+
+CONFIGURAÇÕES REAIS DA CONTA VERIFICADAS AGORA NO SISTEMA:
+- ${estadoPushTexto}
+${qtdDespParceiros > 0 ? `- Despachantes parceiros já pré-cadastrados na conta: ${qtdDespParceiros}` : ''}
+${qtdClubesParceiros > 0 ? `- Clubes/estandes já pré-cadastrados na conta: ${qtdClubesParceiros}` : ''}
 
 FUNÇÕES E MÓDULOS EXATAMENTE LIBERADOS PARA ESTE USUÁRIO (FONTE ÚNICA DA VERDADE):
 ${listaFuncoesTexto}
@@ -196,13 +249,14 @@ ${especiaisTexto}
 ${observacoesAdmin ? `OBSERVAÇÃO / FOCO EXTRA SOLICITADO PELO ADMINISTRADOR:\n${observacoesAdmin}\n` : ''}
 
 REGRAS OBRIGATÓRIAS (INQUEBRÁVEIS):
-1. NUNCA mencione, cite ou ensine módulos que NÃO estejam na lista "FUNÇÕES E MÓDULOS EXATAMENTE LIBERADOS" acima! (Ex: se não tem Financeiro, NÃO cite Financeiro; se não tem Ordens de Serviço, NÃO cite O.S.; se não tem Configurações, NÃO cite Configurações).
+1. NUNCA mencione, cite ou ensine módulos que NÃO estejam na lista "FUNÇÕES E MÓDULOS EXATAMENTE LIBERADOS" acima! (Ex: se não tem Financeiro, NÃO cite Financeiro; se não tem Ordens de Serviço, NÃO cite O.S.; se não tem Configurações, NÃO diga para o usuário abrir Configurações).
 2. NUNCA invente botões, telas ou menus que não existam na descrição fornecida. Baseie-se fielmente nos recursos reais listados acima.
-3. Use SEMPRE o termo "Polícia Federal" (nunca use "SINARM" ou "Exército" para laudos/CR atuais).
-4. Escreva em linguagem simples, direta e humana — ideal para alguém que está usando o sistema pela primeira vez hoje (inclusive pelo celular ou computador).
-5. Não use markdown com asteriscos (** ou ##) nem emojis dentro dos textos, pois será renderizado diretamente em PDF com tipografia limpa.
-6. Para cada módulo liberado na lista acima, crie 1 capítulo correspondente em "capitulos", com passos numerados bem práticos (3 a 6 passos por capítulo) e 1 "dicaPratica" valiosa.
-7. Inclua em "primeiroAcesso" o passo a passo exato de entrar usando o e-mail Google (${destinatario.email}) e como adicionar o Portal G-CAC à tela inicial do celular (iPhone Safari / Android Chrome) para funcionar como aplicativo.
+3. NUNCA diga que existe um horário fixo às 18:30h ou 09:00h para notificações! Respeite fielmente o bloco "CONFIGURAÇÕES REAIS DA CONTA VERIFICADAS AGORA NO SISTEMA": o lembrete diário é personalizável (de 07:00 até 22:30) ou pode ser desativado.
+4. Use SEMPRE o termo "Polícia Federal" (nunca use "SINARM" ou "Exército" para laudos/CR atuais).
+5. Escreva em linguagem simples, direta e humana — ideal para alguém que está usando o sistema pela primeira vez hoje (inclusive pelo celular ou computador).
+6. Não use markdown com asteriscos (** ou ##) nem emojis dentro dos textos, pois será renderizado diretamente em PDF com tipografia limpa.
+7. Para cada módulo liberado na lista acima, crie 1 capítulo correspondente em "capitulos", com passos numerados bem práticos (3 a 6 passos por capítulo) e 1 "dicaPratica" valiosa.
+8. Inclua em "primeiroAcesso" o passo a passo exato de entrar usando o e-mail Google (${usuarioLive?.email || destinatario.email}) e como adicionar o Portal G-CAC à tela inicial do celular (iPhone Safari / Android Chrome) para funcionar como aplicativo.
 
 RETORNE EXCLUSIVAMENTE UM JSON VÁLIDO no formato exato:
 {

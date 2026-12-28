@@ -685,6 +685,8 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
         : 'empresa';
 
     setManualUsuarioAlvo({
+      usuarioId: u.id,
+      empresaId: empAlvo?.id || u.empresa_id || usuario?.empresaId,
       nome: u.nome,
       email: u.email,
       role: u.role,
@@ -2499,7 +2501,13 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   
                   <form onSubmit={handleSalvarEdicaoEmpresa} className="space-y-4">
                     <div className="space-y-1">
-                      <label className="text-[10px] text-gray-500 font-bold uppercase">Nome do Despachante</label>
+                      <label className="text-[10px] text-gray-500 font-bold uppercase">
+                        {empresaGerenciada.tipo_conta === 'psicologa'
+                          ? 'Nome da Psicóloga / Clínica'
+                          : empresaGerenciada.tipo_conta === 'instrutor'
+                            ? 'Nome do Instrutor (IAT)'
+                            : 'Nome do Despachante'}
+                      </label>
                       <input
                         type="text"
                         required
@@ -2617,33 +2625,24 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   </div>
 
                   {getUsuariosExibidos().length === 0 ? (
-                    <p className="text-sm text-gray-500 italic text-center py-8">Nenhum funcionário cadastrado para esta empresa.</p>
+                    <p className="text-sm text-gray-500 italic text-center py-8">Nenhum funcionário cadastrado para esta conta.</p>
                   ) : (
-                    <div className="overflow-x-auto rounded-2xl border border-brand-dark-5">
-                      <table className="w-full text-left border-collapse min-w-[850px]">
-                        <thead>
-                          <tr className="bg-brand-dark-3 border-b border-brand-dark-5">
-                            <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Usuário</th>
-                            <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Função</th>
-                            <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Identificação</th>
-                            <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Status</th>
-                            <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider text-right">Ações</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-brand-dark-5">
-                          {getUsuariosExibidos().map(u => (
-                            <tr key={u.id} className="bg-brand-dark-4/40 hover:bg-brand-dark-4 transition-colors">
-                              <td className="p-3">
-                                <p className="font-bold text-white text-sm">{u.nome}</p>
-                                <p className="text-xs text-gray-400 font-mono mt-0.5">{u.email}</p>
-                              </td>
-                              <td className="p-3">
+                    <div className="space-y-2.5">
+                      {getUsuariosExibidos().map(u => (
+                        <div
+                          key={u.id}
+                          className="rounded-xl border border-brand-dark-5 bg-brand-dark-4/50 hover:bg-brand-dark-4 p-3.5 transition-colors flex flex-col gap-3"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-bold text-white text-sm break-words">{u.nome}</p>
                                 {u.role === 'admin' ? (
                                   <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
                                     Admin
                                   </span>
                                 ) : (u.permissoes?.includes('modulo_contabilidade') || u.permissoes?.includes('contabilidade')) ? (
-                                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1 w-fit">
+                                  <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-flex items-center gap-1">
                                     <Calculator size={10} /> Contabilidade
                                   </span>
                                 ) : (
@@ -2651,46 +2650,57 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                                     Colaborador
                                   </span>
                                 )}
-                              </td>
-                              <td className="p-3 text-xs text-gray-300">
-                                {u.cpf ? <p className="font-mono">{u.cpf}</p> : <p className="text-gray-500 italic">Sem CPF</p>}
-                                {u.contato && <p className="text-gray-400 mt-0.5">{u.contato}</p>}
-                              </td>
-                              <td className="p-3">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleStatus(u)}
-                                  className="flex items-center gap-1 text-[10px] font-black uppercase transition-all px-2.5 py-1 rounded-lg bg-brand-dark-3 border border-brand-dark-5 hover:border-gray-600"
-                                >
-                                  <span className={u.ativo ? 'text-brand-green' : 'text-red-400'}>
-                                    {u.ativo ? 'Ativo' : 'Inativo'}
-                                  </span>
-                                </button>
-                              </td>
-                              <td className="p-3 text-right">
-                                <div className="inline-flex items-center justify-end gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => abrirModalManualUsuario(u)}
-                                    className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/25 rounded-lg transition-all"
-                                    title="Gerar Manual de Instruções personalizado em PDF (IA)"
-                                  >
-                                    <BookOpen size={12} /> Manual PDF
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleAbrirModal(u)}
-                                    className="p-1.5 text-gray-400 hover:text-brand-blue-light hover:bg-brand-dark-3 rounded-xl transition-all"
-                                    title="Editar Acessos"
-                                  >
-                                    <Edit2 size={14} />
-                                  </button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                              </div>
+                              <p className="text-xs text-gray-400 font-mono mt-0.5 break-all">{u.email}</p>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleStatus(u)}
+                              className="shrink-0 flex items-center gap-1 text-[10px] font-black uppercase transition-all px-2.5 py-1 rounded-lg bg-brand-dark-3 border border-brand-dark-5 hover:border-gray-600"
+                              title="Alternar status Ativo/Inativo"
+                            >
+                              <span className={u.ativo ? 'text-brand-green' : 'text-red-400'}>
+                                {u.ativo ? 'Ativo' : 'Inativo'}
+                              </span>
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-brand-dark-5/70">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-300">
+                              <span>
+                                <span className="text-[10px] uppercase text-gray-500 font-bold mr-1">CPF:</span>
+                                {u.cpf ? <span className="font-mono">{u.cpf}</span> : <span className="text-gray-500 italic">Não informado</span>}
+                              </span>
+                              {u.contato && (
+                                <span>
+                                  <span className="text-[10px] uppercase text-gray-500 font-bold mr-1">Tel:</span>
+                                  <span className="text-gray-300">{u.contato}</span>
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => abrirModalManualUsuario(u)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/25 rounded-lg transition-all"
+                                title="Gerar Manual de Instruções personalizado em PDF (IA)"
+                              >
+                                <BookOpen size={12} /> Manual PDF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleAbrirModal(u)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-300 hover:text-white bg-brand-dark-3 hover:bg-brand-dark-2 border border-brand-dark-5 rounded-lg transition-all"
+                                title="Editar Acessos"
+                              >
+                                <Edit2 size={12} /> Editar
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -4208,31 +4218,22 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
           {getUsuariosExibidos().length === 0 ? (
             <p className="text-sm text-gray-500 italic text-center py-8">Nenhum colaborador cadastrado para esta empresa.</p>
           ) : (
-            <div className="overflow-x-auto rounded-2xl border border-brand-dark-5">
-              <table className="w-full text-left border-collapse min-w-[850px]">
-                <thead>
-                  <tr className="bg-brand-dark-3 border-b border-brand-dark-5">
-                    <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Usuário</th>
-                    <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Função</th>
-                    <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Identificação</th>
-                    <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider">Status</th>
-                    <th className="p-3 text-xs font-black text-gray-400 uppercase tracking-wider text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-brand-dark-5">
-                  {getUsuariosExibidos().map(u => (
-                    <tr key={u.id} className="bg-brand-dark-4/40 hover:bg-brand-dark-4 transition-colors">
-                      <td className="p-3">
-                        <p className="font-bold text-white text-sm">{u.nome}</p>
-                        <p className="text-xs text-gray-400 font-mono mt-0.5">{u.email}</p>
-                      </td>
-                      <td className="p-3">
+            <div className="space-y-2.5">
+              {getUsuariosExibidos().map(u => (
+                <div
+                  key={u.id}
+                  className="rounded-xl border border-brand-dark-5 bg-brand-dark-4/50 hover:bg-brand-dark-4 p-3.5 transition-colors flex flex-col gap-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-bold text-white text-sm break-words">{u.nome}</p>
                         {u.role === 'admin' ? (
                           <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-purple-500/10 text-purple-400 border border-purple-500/20">
                             Admin
                           </span>
                         ) : (u.permissoes?.includes('modulo_contabilidade') || u.permissoes?.includes('contabilidade')) ? (
-                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1 w-fit">
+                          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full tracking-wider bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 inline-flex items-center gap-1">
                             <Calculator size={10} /> Contabilidade
                           </span>
                         ) : (
@@ -4240,57 +4241,69 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                             Colaborador
                           </span>
                         )}
-                      </td>
-                      <td className="p-3 text-xs text-gray-300">
-                        {u.cpf ? <p className="font-mono">{u.cpf}</p> : <p className="text-gray-500 italic">Sem CPF</p>}
-                        {u.contato && <p className="text-gray-400 mt-0.5">{u.contato}</p>}
-                      </td>
-                      <td className="p-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleStatus(u)}
-                          className="flex items-center gap-1 text-[10px] font-black uppercase transition-all px-2.5 py-1 rounded-lg bg-brand-dark-3 border border-brand-dark-5 hover:border-gray-600"
-                        >
-                          <span className={u.ativo ? 'text-brand-green' : 'text-red-400'}>
-                            {u.ativo ? 'Ativo' : 'Inativo'}
-                          </span>
-                        </button>
-                      </td>
-                      <td className="p-3 text-right space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => abrirModalManualUsuario(u)}
-                          className="p-1.5 text-purple-400 hover:text-purple-300 hover:bg-purple-500/10 rounded-xl transition-all"
-                          title="Gerar Manual de Instruções em PDF (IA)"
-                        >
-                          <BookOpen size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setValeColaboradorAlvo({
-                            id: u.id,
-                            nome: u.nome,
-                            email: u.email,
-                            cpf: u.cpf || undefined
-                          })}
-                          className="p-1.5 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-xl transition-all"
-                          title="Emitir Vale / Adiantamento para este colaborador"
-                        >
-                          <DollarSign size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAbrirModal(u)}
-                          className="p-1.5 text-gray-400 hover:text-brand-blue-light hover:bg-brand-dark-3 rounded-xl transition-all"
-                          title="Editar Acessos"
-                        >
-                          <Edit2 size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </div>
+                      <p className="text-xs text-gray-400 font-mono mt-0.5 break-all">{u.email}</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => toggleStatus(u)}
+                      className="shrink-0 flex items-center gap-1 text-[10px] font-black uppercase transition-all px-2.5 py-1 rounded-lg bg-brand-dark-3 border border-brand-dark-5 hover:border-gray-600"
+                    >
+                      <span className={u.ativo ? 'text-brand-green' : 'text-red-400'}>
+                        {u.ativo ? 'Ativo' : 'Inativo'}
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-brand-dark-5/70">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-300">
+                      <span>
+                        <span className="text-[10px] uppercase text-gray-500 font-bold mr-1">CPF:</span>
+                        {u.cpf ? <span className="font-mono">{u.cpf}</span> : <span className="text-gray-500 italic">Não informado</span>}
+                      </span>
+                      {u.contato && (
+                        <span>
+                          <span className="text-[10px] uppercase text-gray-500 font-bold mr-1">Tel:</span>
+                          <span>{u.contato}</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => abrirModalManualUsuario(u)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/25 rounded-lg transition-all"
+                        title="Gerar Manual de Instruções em PDF (IA)"
+                      >
+                        <BookOpen size={12} /> Manual PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setValeColaboradorAlvo({
+                          id: u.id,
+                          nome: u.nome,
+                          email: u.email,
+                          cpf: u.cpf || undefined
+                        })}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 rounded-lg transition-all"
+                        title="Emitir Vale / Adiantamento para este colaborador"
+                      >
+                        <DollarSign size={12} /> Vale
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAbrirModal(u)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-300 hover:text-white bg-brand-dark-3 hover:bg-brand-dark-2 border border-brand-dark-5 rounded-lg transition-all"
+                        title="Editar Acessos"
+                      >
+                        <Edit2 size={12} /> Editar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
