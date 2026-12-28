@@ -116,22 +116,37 @@ export const temAcessoLink = (link: typeof LINKS_MENU_BASE[0], usuario: any, tem
   }
 
   if (usuario?.tipoConta === 'psicologa') {
-    return (
+    const permitidoNoPerfil =
       link.slug === 'agendamentos' ||
       (link.slug === 'clientes' && link.to === '/clientes') ||
       link.slug === 'financeiro' ||
-      link.slug === 'config'
-    );
+      link.slug === 'config';
+    if (!permitidoNoPerfil) return false;
+    if (usuario?.role === 'admin') return true;
+    const perms: string[] = usuario?.permissoes || [];
+    if (link.slug === 'agendamentos') return perms.includes('agendamentos') || perms.includes('modulo_agendamentos');
+    if (link.slug === 'clientes') return perms.includes('clientes') || perms.includes('modulo_clientes');
+    if (link.slug === 'financeiro') return perms.includes('financeiro') || perms.some(p => p.startsWith('fin_'));
+    if (link.slug === 'config') return perms.includes('config') || perms.some(p => p.startsWith('config_'));
+    return false;
   }
 
   if (usuario?.tipoConta === 'instrutor') {
-    return (
+    const permitidoNoPerfil =
       link.slug === 'agendamentos' ||
       link.slug === 'cursos' ||
       (link.slug === 'clientes' && link.to === '/clientes') ||
       link.slug === 'financeiro' ||
-      link.slug === 'config'
-    );
+      link.slug === 'config';
+    if (!permitidoNoPerfil) return false;
+    if (usuario?.role === 'admin') return true;
+    const perms: string[] = usuario?.permissoes || [];
+    if (link.slug === 'agendamentos') return perms.includes('agendamentos') || perms.includes('modulo_agendamentos');
+    if (link.slug === 'cursos') return perms.includes('cursos') || perms.includes('modulo_cursos');
+    if (link.slug === 'clientes') return perms.includes('clientes') || perms.includes('modulo_clientes');
+    if (link.slug === 'financeiro') return perms.includes('financeiro') || perms.some(p => p.startsWith('fin_'));
+    if (link.slug === 'config') return perms.includes('config') || perms.some(p => p.startsWith('config_'));
+    return false;
   }
 
   if (link.slug === 'cursos') {
@@ -232,7 +247,19 @@ export function obterRotaInicialUsuario(
 ): string {
   if (!usuario) return '/login';
   if (usuario.tipoConta === 'cac_individual') return '/agenda';
-  if (usuario.tipoConta === 'psicologa' || usuario.tipoConta === 'instrutor') return '/agendamentos';
+  if (usuario.tipoConta === 'psicologa' || usuario.tipoConta === 'instrutor') {
+    if (usuario.role === 'admin') return '/agendamentos';
+    const rotasEnxutas = usuario.tipoConta === 'instrutor'
+      ? ['/agendamentos', '/cursos', '/clientes', '/financeiro', '/configuracoes']
+      : ['/agendamentos', '/clientes', '/financeiro', '/configuracoes'];
+    for (const rota of rotasEnxutas) {
+      const link = LINKS_MENU_BASE.find(l => l.to === rota);
+      if (link && temAcessoLink(link, usuario, temAcessoRecurso)) {
+        return rota;
+      }
+    }
+    return '/agendamentos';
+  }
 
   const rotasPrioritarias = [
     '/dashboard',

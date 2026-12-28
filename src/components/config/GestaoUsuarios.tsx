@@ -67,6 +67,60 @@ const RECURSOS_SISTEMA = [
   { key: 'config_manual', label: 'Configurações — Manual de Instruções' },
 ];
 
+const MODULOS_PSICOLOGA = [
+  { slug: 'agendamentos', label: 'Agendamentos de Laudos' },
+  { slug: 'clientes', label: 'Candidatos / Clientes' },
+  { slug: 'financeiro', label: 'Financeiro da Clínica' },
+  { slug: 'config', label: 'Configurações' },
+];
+
+const MODULOS_INSTRUTOR = [
+  { slug: 'agendamentos', label: 'Agendamentos de Laudos de Tiro' },
+  { slug: 'cursos', label: 'Cursos & Treinamentos' },
+  { slug: 'clientes', label: 'Alunos / Candidatos' },
+  { slug: 'financeiro', label: 'Financeiro (Laudos & Cursos)' },
+  { slug: 'config', label: 'Configurações' },
+];
+
+const RECURSOS_PSICOLOGA = [
+  { key: 'modulo_agendamentos', label: 'Agendamentos — Calendário, Pauta do Dia (PDF) e Fechamento do Dia' },
+  { key: 'modulo_clientes', label: 'Candidatos / Clientes — Cadastro Rápido e Leitura de CNH/RG (IA)' },
+  { key: 'fin_fluxo_caixa', label: 'Financeiro da Clínica — Caixa, A Receber, Faltas e Despesas' },
+  { key: 'fin_exportacao', label: 'Financeiro — Exportação de Relatórios (Excel)' },
+  { key: 'config_notificacoes_push', label: 'Configurações — Notificações Push Diárias (18h30)' },
+];
+
+const RECURSOS_INSTRUTOR = [
+  { key: 'modulo_agendamentos', label: 'Agendamentos — Calendário, Pauta do Dia e Laudos de Tiro' },
+  { key: 'modulo_cursos', label: 'Cursos & Treinamentos — Turmas, Inscrições e Certificados' },
+  { key: 'modulo_clientes', label: 'Alunos / Candidatos — Cadastro Rápido e Leitura de CNH/RG (IA)' },
+  { key: 'fin_fluxo_caixa', label: 'Financeiro — Caixa, A Receber, Despesas e Ranking' },
+  { key: 'fin_exportacao', label: 'Financeiro — Exportação de Relatórios (Excel)' },
+  { key: 'config_notificacoes_push', label: 'Configurações — Notificações Push no Celular' },
+];
+
+const obterModulosPorTipoConta = (tipoConta?: string | null) => {
+  if (tipoConta === 'psicologa') return MODULOS_PSICOLOGA;
+  if (tipoConta === 'instrutor') return MODULOS_INSTRUTOR;
+  return MODULOS;
+};
+
+const obterRecursosPorTipoConta = (tipoConta?: string | null) => {
+  if (tipoConta === 'psicologa') return RECURSOS_PSICOLOGA;
+  if (tipoConta === 'instrutor') return RECURSOS_INSTRUTOR;
+  return RECURSOS_SISTEMA;
+};
+
+const obterPermissoesPadraoPorTipoConta = (tipoConta?: string | null): string[] => {
+  if (tipoConta === 'psicologa') {
+    return ['agendamentos', 'clientes', 'modulo_agendamentos', 'modulo_clientes'];
+  }
+  if (tipoConta === 'instrutor') {
+    return ['agendamentos', 'cursos', 'clientes', 'modulo_agendamentos', 'modulo_cursos', 'modulo_clientes'];
+  }
+  return ['ordens'];
+};
+
 import { PainelAtiradores } from '../admin/PainelAtiradores';
 import { EditorSitePortal } from '../admin/EditorSitePortal';
 import { PainelChamadosSite } from '../admin/PainelChamadosSite';
@@ -624,8 +678,21 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
     empresa_id: '00000000-0000-0000-0000-000000000001'
   });
 
+  const obterTipoContaAlvoModal = (): string => {
+    if (empresaGerenciada?.tipo_conta) return empresaGerenciada.tipo_conta;
+    if (formData.empresa_id) {
+      const emp = empresas.find((e) => e.id === formData.empresa_id);
+      if (emp?.tipo_conta) return emp.tipo_conta;
+    }
+    return usuario?.tipoConta || 'empresa';
+  };
+
+  const getModulosDisponiveis = () => {
+    return obterModulosPorTipoConta(obterTipoContaAlvoModal());
+  };
+
   const getRecursosDisponiveis = () => {
-    return RECURSOS_SISTEMA;
+    return obterRecursosPorTipoConta(obterTipoContaAlvoModal());
   };
 
   const carregarEmpresas = async () => {
@@ -1048,6 +1115,11 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
         defaultEmpId = '00000000-0000-0000-0000-000000000001';
       }
 
+      const empAlvo =
+        empresaGerenciada ||
+        empresas.find((e) => e.id === defaultEmpId);
+      const tipoContaAlvo = empAlvo?.tipo_conta || (!isMasterAdmin ? usuario?.tipoConta : 'empresa');
+
       setEditando(null);
       setFormData({
         nome: '',
@@ -1055,7 +1127,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
         cpf: '',
         contato: '',
         role: 'colaborador',
-        permissoes: ['ordens'],
+        permissoes: obterPermissoesPadraoPorTipoConta(tipoContaAlvo),
         empresa_id: defaultEmpId
       });
     }
@@ -2427,7 +2499,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                         Ferramentas / Recursos Habilitados
                       </label>
                       <div className="flex flex-col gap-1.5 max-h-[300px] overflow-y-auto pr-1 custom-scrollbar">
-                        {RECURSOS_SISTEMA.map(rec => {
+                        {obterRecursosPorTipoConta(empresaGerenciada.tipo_conta).map(rec => {
                           const ativo = empresaGerenciada.recursos_liberados?.includes(rec.key);
                           return (
                             <button
@@ -2490,7 +2562,13 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 <div className="lg:col-span-2 card space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-brand-dark-5">
                     <div>
-                      <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider">Colaboradores & Acessos do Despachante</span>
+                      <span className="text-[10px] font-black text-gray-500 uppercase tracking-wider">
+                        {empresaGerenciada.tipo_conta === 'psicologa'
+                          ? 'Colaboradores & Acessos da Psicóloga'
+                          : empresaGerenciada.tipo_conta === 'instrutor'
+                            ? 'Colaboradores & Acessos do Instrutor'
+                            : 'Colaboradores & Acessos do Despachante'}
+                      </span>
                       <p className="text-xs text-gray-400 mt-0.5">Gerencie os funcionários que acessam o workspace deste cliente</p>
                     </div>
                     <button 
@@ -4240,7 +4318,15 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   <label className="text-xs font-bold text-gray-500 uppercase">Empresa (Tenant)</label>
                   <select
                     value={formData.empresa_id}
-                    onChange={e => setFormData({ ...formData, empresa_id: e.target.value })}
+                    onChange={e => {
+                      const novoEmpId = e.target.value;
+                      const empSel = empresas.find(emp => emp.id === novoEmpId);
+                      setFormData(prev => ({
+                        ...prev,
+                        empresa_id: novoEmpId,
+                        ...(!editando ? { permissoes: obterPermissoesPadraoPorTipoConta(empSel?.tipo_conta) } : {}),
+                      }));
+                    }}
                     className="input w-full text-sm"
                   >
                     {empresasB2BGestao.map(emp => (
@@ -4252,38 +4338,58 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 </div>
               )}
 
+              {(() => {
+                const tipoContaModal = obterTipoContaAlvoModal();
+                const isPerfilEnxutoModal = tipoContaModal === 'psicologa' || tipoContaModal === 'instrutor';
+                const modulosModal = getModulosDisponiveis();
+                const recursosModal = getRecursosDisponiveis();
+
+                return (
+                  <>
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <label className="text-xs font-bold text-gray-500 uppercase">Perfil / Nível de Acesso</label>
-                  <span className="text-[11px] text-gray-400 font-medium">Selecione o perfil base ou personalize os módulos abaixo</span>
+                  <span className="text-[11px] text-gray-400 font-medium">
+                    {tipoContaModal === 'psicologa'
+                      ? 'Perfil Psicóloga Credenciada PF'
+                      : tipoContaModal === 'instrutor'
+                        ? 'Perfil Instrutor de Tiro (IAT)'
+                        : 'Selecione o perfil base ou personalize os módulos abaixo'}
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className={`grid grid-cols-1 ${isPerfilEnxutoModal ? 'sm:grid-cols-2' : 'sm:grid-cols-3'} gap-3`}>
                   {/* Perfil 1: Colaborador Operacional */}
                   <label className="cursor-pointer group">
                     <input
                       type="radio"
                       className="hidden"
-                      checked={formData.role === 'colaborador' && !formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade')}
+                      checked={formData.role === 'colaborador' && (isPerfilEnxutoModal || (!formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade')))}
                       onChange={() => {
-                        const novasPerms = Array.from(new Set([
-                          ...formData.permissoes.filter(p => p !== 'modulo_contabilidade' && p !== 'contabilidade'),
-                          'ordens'
-                        ]));
+                        const basePerfil = obterPermissoesPadraoPorTipoConta(tipoContaModal);
+                        const novasPerms = isPerfilEnxutoModal
+                          ? Array.from(new Set([...formData.permissoes.filter(p => modulosModal.some(m => m.slug === p) || recursosModal.some(r => r.key === p) || p === 'excluir_registros'), ...basePerfil]))
+                          : Array.from(new Set([
+                              ...formData.permissoes.filter(p => p !== 'modulo_contabilidade' && p !== 'contabilidade'),
+                              'ordens'
+                            ]));
                         setFormData({ ...formData, role: 'colaborador', permissoes: novasPerms });
                       }}
                     />
                     <div className={`p-3 rounded-xl border-2 transition-all flex flex-col items-center gap-1 text-center ${
-                      formData.role === 'colaborador' && !formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade')
+                      formData.role === 'colaborador' && (isPerfilEnxutoModal || (!formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade')))
                         ? 'border-brand-blue bg-brand-blue/10 shadow-sm'
                         : 'border-brand-dark-5 bg-brand-dark-4 hover:border-gray-700'
                     }`}>
-                      <User size={18} className={formData.role === 'colaborador' && !formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade') ? 'text-brand-blue' : 'text-gray-500'} />
-                      <span className={`text-[10px] font-black uppercase ${formData.role === 'colaborador' && !formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade') ? 'text-white' : 'text-gray-400'}`}>Colaborador</span>
-                      <span className="text-[9px] text-gray-500">Operação diária</span>
+                      <User size={18} className={formData.role === 'colaborador' && (isPerfilEnxutoModal || (!formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade'))) ? 'text-brand-blue' : 'text-gray-500'} />
+                      <span className={`text-[10px] font-black uppercase ${formData.role === 'colaborador' && (isPerfilEnxutoModal || (!formData.permissoes.includes('modulo_contabilidade') && !formData.permissoes.includes('contabilidade'))) ? 'text-white' : 'text-gray-400'}`}>Colaborador</span>
+                      <span className="text-[9px] text-gray-500">
+                        {isPerfilEnxutoModal ? 'Recepção / Apoio' : 'Operação diária'}
+                      </span>
                     </div>
                   </label>
 
-                  {/* Perfil 2: Contabilidade / Contador */}
+                  {/* Perfil 2: Contabilidade / Contador (apenas Despachante/Empresa) */}
+                  {!isPerfilEnxutoModal && (
                   <label className="cursor-pointer group">
                     <input
                       type="radio"
@@ -4305,6 +4411,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                       <span className="text-[9px] text-gray-500">Acesso contábil/fiscal</span>
                     </div>
                   </label>
+                  )}
 
                   {/* Perfil 3: Administrador */}
                   <label className="cursor-pointer group">
@@ -4319,7 +4426,13 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                     }`}>
                       <Shield size={18} className={formData.role === 'admin' ? 'text-purple-400' : 'text-gray-500'} />
                       <span className={`text-[10px] font-black uppercase ${formData.role === 'admin' ? 'text-white' : 'text-gray-400'}`}>Administrador</span>
-                      <span className="text-[9px] text-gray-500">Acesso irrestrito</span>
+                      <span className="text-[9px] text-gray-500">
+                        {tipoContaModal === 'psicologa'
+                          ? 'Acesso total da clínica'
+                          : tipoContaModal === 'instrutor'
+                            ? 'Acesso total do instrutor'
+                            : 'Acesso irrestrito'}
+                      </span>
                     </div>
                   </label>
                 </div>
@@ -4328,7 +4441,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
               <div className="space-y-2">
                 <label className="text-xs font-bold text-gray-500 uppercase block mb-3">Módulos Permitidos</label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {MODULOS.map(m => (
+                  {modulosModal.map(m => (
                     <button
                       key={m.slug}
                       type="button"
@@ -4350,42 +4463,50 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 <div className="space-y-2 border-t border-brand-dark-5 pt-3">
                   <label className="text-xs font-bold text-gray-500 uppercase block mb-2">Permissões Especiais</label>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => togglePermissao('fat_geral')}
-                      className={`flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
-                        formData.permissoes.includes('fat_geral')
-                          ? 'bg-brand-blue/10 border-brand-blue/30 text-white font-bold'
-                          : 'bg-brand-dark-4 border-brand-dark-5 text-gray-500 hover:border-gray-700'
-                      }`}
-                    >
-                      Ver Faturamento Geral
-                      {formData.permissoes.includes('fat_geral') ? <CheckCircle size={14} className="text-brand-green" /> : <div className="w-3.5 h-3.5 rounded-full border border-gray-700" />}
-                    </button>
+                    {!isPerfilEnxutoModal && (
+                      <button
+                        type="button"
+                        onClick={() => togglePermissao('fat_geral')}
+                        className={`flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
+                          formData.permissoes.includes('fat_geral')
+                            ? 'bg-brand-blue/10 border-brand-blue/30 text-white font-bold'
+                            : 'bg-brand-dark-4 border-brand-dark-5 text-gray-500 hover:border-gray-700'
+                        }`}
+                      >
+                        Ver Faturamento Geral
+                        {formData.permissoes.includes('fat_geral') ? <CheckCircle size={14} className="text-brand-green" /> : <div className="w-3.5 h-3.5 rounded-full border border-gray-700" />}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => togglePermissao('excluir_registros')}
-                      className={`flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
+                      className={`${isPerfilEnxutoModal ? 'sm:col-span-2' : ''} flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
                         formData.permissoes.includes('excluir_registros')
                           ? 'bg-brand-blue/10 border-brand-blue/30 text-white font-bold'
                           : 'bg-brand-dark-4 border-brand-dark-5 text-gray-500 hover:border-gray-700'
                       }`}
                     >
-                      Excluir Registros (OS/Fin/etc.)
+                      {tipoContaModal === 'psicologa'
+                        ? 'Excluir Registros (Agendamentos / Financeiro)'
+                        : tipoContaModal === 'instrutor'
+                          ? 'Excluir Registros (Agendamentos / Cursos / Financeiro)'
+                          : 'Excluir Registros (OS/Fin/etc.)'}
                       {formData.permissoes.includes('excluir_registros') ? <CheckCircle size={14} className="text-brand-green" /> : <div className="w-3.5 h-3.5 rounded-full border border-gray-700" />}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => togglePermissao('fin_gestao_colaboradores')}
-                      className={`sm:col-span-2 flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
-                        formData.permissoes.includes('fin_gestao_colaboradores')
-                          ? 'bg-brand-green/15 border-brand-green/40 text-brand-green font-bold'
-                          : 'bg-brand-dark-4 border-brand-dark-5 text-gray-500 hover:border-gray-700'
-                      }`}
-                    >
-                      Gerir Ponto, Cargas Horárias e Pagamentos de Colaboradores (NF)
-                      {formData.permissoes.includes('fin_gestao_colaboradores') ? <CheckCircle size={14} className="text-brand-green" /> : <div className="w-3.5 h-3.5 rounded-full border border-gray-700" />}
-                    </button>
+                    {!isPerfilEnxutoModal && (
+                      <button
+                        type="button"
+                        onClick={() => togglePermissao('fin_gestao_colaboradores')}
+                        className={`sm:col-span-2 flex items-center justify-between p-2.5 rounded-lg border text-sm transition-all ${
+                          formData.permissoes.includes('fin_gestao_colaboradores')
+                            ? 'bg-brand-green/15 border-brand-green/40 text-brand-green font-bold'
+                            : 'bg-brand-dark-4 border-brand-dark-5 text-gray-500 hover:border-gray-700'
+                        }`}
+                      >
+                        Gerir Ponto, Cargas Horárias e Pagamentos de Colaboradores (NF)
+                        {formData.permissoes.includes('fin_gestao_colaboradores') ? <CheckCircle size={14} className="text-brand-green" /> : <div className="w-3.5 h-3.5 rounded-full border border-gray-700" />}
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -4395,7 +4516,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   Ferramentas / Recursos Liberados
                 </label>
                 <div className="flex flex-col gap-2 max-h-[200px] overflow-y-auto pr-1 custom-scrollbar">
-                  {getRecursosDisponiveis().map(rec => {
+                  {recursosModal.map(rec => {
                     const ativo = formData.permissoes.includes(rec.key);
                     return (
                       <button
@@ -4427,6 +4548,9 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   })}
                 </div>
               </div>
+                  </>
+                );
+              })()}
 
               <div className="pt-4 flex gap-3 border-t border-brand-dark-5">
                 <button

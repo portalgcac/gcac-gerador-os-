@@ -252,20 +252,43 @@ function RotaProtegida({ children, modulo }: { children: React.ReactNode, modulo
     return <>{children}</>;
   }
 
-  // Restrição estrita para Psicóloga Credenciada PF
+  // Restrição estrita para Psicóloga Credenciada PF (respeitando permissões individuais de colaboradores)
   if (usuario.tipoConta === 'psicologa') {
     const modulosPermitidos = ['agendamentos', 'clientes', 'financeiro', 'config'];
     if (modulo && !modulosPermitidos.includes(modulo)) {
-      return <Navigate to="/agendamentos" replace />;
+      return redirecionarParaRotaPermitida();
+    }
+    if (modulo && usuario.role !== 'admin') {
+      const perms = usuario.permissoes || [];
+      const permitidoColaborador =
+        (modulo === 'agendamentos' && (perms.includes('agendamentos') || perms.includes('modulo_agendamentos'))) ||
+        (modulo === 'clientes' && (perms.includes('clientes') || perms.includes('modulo_clientes'))) ||
+        (modulo === 'financeiro' && (perms.includes('financeiro') || perms.some(p => p.startsWith('fin_')))) ||
+        (modulo === 'config' && (perms.includes('config') || perms.some(p => p.startsWith('config_'))));
+      if (!permitidoColaborador) {
+        return redirecionarParaRotaPermitida();
+      }
     }
     return <>{children}</>;
   }
 
-  // Restrição estrita para Instrutor de Tiro (IAT)
+  // Restrição estrita para Instrutor de Tiro (IAT) (respeitando permissões individuais de colaboradores)
   if (usuario.tipoConta === 'instrutor') {
     const modulosPermitidos = ['agendamentos', 'cursos', 'clientes', 'financeiro', 'config'];
     if (modulo && !modulosPermitidos.includes(modulo)) {
-      return <Navigate to="/agendamentos" replace />;
+      return redirecionarParaRotaPermitida();
+    }
+    if (modulo && usuario.role !== 'admin') {
+      const perms = usuario.permissoes || [];
+      const permitidoColaborador =
+        (modulo === 'agendamentos' && (perms.includes('agendamentos') || perms.includes('modulo_agendamentos'))) ||
+        (modulo === 'cursos' && (perms.includes('cursos') || perms.includes('modulo_cursos'))) ||
+        (modulo === 'clientes' && (perms.includes('clientes') || perms.includes('modulo_clientes'))) ||
+        (modulo === 'financeiro' && (perms.includes('financeiro') || perms.some(p => p.startsWith('fin_')))) ||
+        (modulo === 'config' && (perms.includes('config') || perms.some(p => p.startsWith('config_'))));
+      if (!permitidoColaborador) {
+        return redirecionarParaRotaPermitida();
+      }
     }
     return <>{children}</>;
   }
