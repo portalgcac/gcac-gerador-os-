@@ -760,12 +760,12 @@ export function PainelRelatoriosPortal() {
           </div>
         </div>
 
-        {/* Card 3: Despachantes & Clubes B2B */}
+        {/* Card 3: Profissionais & Escritórios B2B */}
         <div className="bg-brand-dark-2/90 border border-brand-dark-5 hover:border-blue-500/40 p-4 rounded-2xl shadow-lg relative overflow-hidden transition-all group">
           <div className="absolute top-0 right-0 w-24 h-24 bg-blue-500/5 rounded-full blur-2xl group-hover:bg-blue-500/10 transition-all" />
           <div className="flex items-center justify-between mb-2">
             <span className="text-[10px] font-black uppercase tracking-wider text-brand-blue-light">
-              Despachantes & Clubes (B2B)
+              Profissionais & Escritórios (B2B)
             </span>
             <div className="p-1.5 bg-blue-500/10 text-brand-blue-light rounded-lg">
               <Building2 size={16} />
@@ -773,7 +773,7 @@ export function PainelRelatoriosPortal() {
           </div>
           <div className="text-2xl font-black text-white tracking-tight">
             {kpis.totalEmpresas}
-            <span className="text-xs text-gray-400 font-normal"> escritórios</span>
+            <span className="text-xs text-gray-400 font-normal"> contas</span>
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-gray-400 border-t border-brand-dark-5/60 pt-2">
             <span className="text-emerald-400 font-semibold">{kpis.empresasAtivas} ativos</span>
@@ -888,7 +888,7 @@ export function PainelRelatoriosPortal() {
           }`}
         >
           <Building2 size={14} />
-          Carteira B2B (Despachantes)
+          Carteira B2B (Profissionais & Escritórios)
           <span className="ml-1 px-1.5 py-0.2 rounded-full text-[9px] bg-white/10 text-gray-300 font-bold">
             {empresasFiltradas.length}
           </span>
@@ -1074,7 +1074,7 @@ export function PainelRelatoriosPortal() {
         </div>
       )}
 
-      {/* ── ABA 2: CARTEIRA B2B (DESPACHANTES & CLUBES) ────────────────────── */}
+      {/* ── ABA 2: CARTEIRA B2B (PROFISSIONAIS & ESCRITÓRIOS) ──────────────── */}
       {abaRelatorio === 'b2b' && (
         <div className="space-y-4 animate-fade-in">
           {/* Barra de Filtros e Busca */}

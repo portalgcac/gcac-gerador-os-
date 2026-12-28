@@ -98,7 +98,7 @@ export function ordenarLinksMenu<T extends { slug: string }>(listaLinks: T[], em
 }
 
 const linksPortalSaaS = [
-  { to: '/portal-admin?tab=empresas', label: 'Despachantes & Clubes (B2B)', icon: Building2, tab: 'empresas' },
+  { to: '/portal-admin?tab=empresas', label: 'Profissionais & Escritórios (B2B)', icon: Building2, tab: 'empresas' },
   { to: '/portal-admin?tab=cacs', label: 'Atiradores & CACs (B2C)', icon: Target, tab: 'cacs' },
   { to: '/portal-admin?tab=faturamento', label: 'Faturamento de Licenças', icon: BadgeDollarSign, tab: 'faturamento' },
   { to: '/portal-admin?tab=relatorios', label: 'Relatórios & Métricas', icon: BarChart3, tab: 'relatorios' },

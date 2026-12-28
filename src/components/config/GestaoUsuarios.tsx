@@ -2036,7 +2036,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
           {/* Seletor de Módulos Estratégicos SaaS (apenas se nenhuma empresa estiver sendo gerenciada no detalhe) */}
           {!empresaGerenciada && (
             <div className="flex flex-wrap gap-2 pb-4 border-b border-brand-dark-5">
-              {/* 1. B2B: Despachantes & Clubes Assinantes */}
+              {/* 1. B2B: Profissionais & Escritórios Assinantes */}
               <button
                 type="button"
                 onClick={() => { setSubPainelAtivo('empresas'); setBuscaUsuario(''); }}
@@ -2047,7 +2047,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 }`}
               >
                 <Building size={14} className={subPainelAtivo === 'empresas' ? 'text-brand-blue-light' : ''} />
-                Despachantes & Clubes (B2B)
+                Profissionais & Escritórios (B2B)
               </button>
 
               {/* 2. B2C: Atiradores & CACs Unificado */}
@@ -2185,9 +2185,9 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 <div>
                   <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
                     <Building size={16} className="text-brand-blue" />
-                    Despachantes & Clubes de Tiro (B2B Tenants)
+                    Profissionais & Escritórios (B2B)
                   </h3>
-                  <p className="text-xs text-gray-400 mt-1">Gerencie os escritórios e clubes parceiros assinantes da plataforma, configure licenças, ferramentas e equipes autorizadas.</p>
+                  <p className="text-xs text-gray-400 mt-1">Gerencie despachantes bélicos, psicólogos credenciados PF e instrutores de tiro (IAT) assinantes da plataforma, configure licenças, ferramentas e equipes autorizadas.</p>
                 </div>
               </div>
 
@@ -2196,7 +2196,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                 <input
                   type="text"
                   required
-                  placeholder="Nome do Novo Despachante / Empresa"
+                  placeholder="Nome do Novo Profissional / Escritório"
                   value={novaEmpresaNome}
                   onChange={e => setNovaEmpresaNome(e.target.value)}
                   className="input flex-1"
@@ -2222,13 +2222,13 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                   <div className="w-6 h-6 border-2 border-brand-blue border-t-transparent rounded-full animate-spin mx-auto" />
                 </div>
               ) : empresasB2BGestao.length === 0 ? (
-                <p className="text-sm text-gray-500 italic py-4">Nenhuma empresa B2B cadastrada.</p>
+                <p className="text-sm text-gray-500 italic py-4">Nenhuma conta profissional (B2B) cadastrada.</p>
               ) : (
                 <div className="overflow-x-auto rounded-2xl border border-brand-dark-5">
                   <table className="w-full text-left border-collapse min-w-[700px]">
                     <thead>
                       <tr className="bg-brand-dark-3 border-b border-brand-dark-5">
-                        <th className="px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider">Empresa (Tenant)</th>
+                        <th className="px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider">Profissional / Escritório</th>
                         <th className="px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider">Plano / Cobrança</th>
                         <th className="px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider">Limites (Staff/CACs)</th>
                         <th className="px-3 py-3 text-xs font-black text-gray-400 uppercase tracking-wider">Vencimento / Setup</th>

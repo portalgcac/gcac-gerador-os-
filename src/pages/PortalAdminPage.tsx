@@ -16,7 +16,7 @@ export default function PortalAdminPage() {
         <div>
           <h1 className="text-2xl font-black text-white uppercase tracking-tight">Painel de Controle Portal GCAC</h1>
           <p className="text-xs text-gray-500 mt-0.5 uppercase font-bold tracking-wider">
-            Consola central de administração global • Gestão de despachantes, leads, faturamento e monitor de acervos
+            Consola central de administração global • Gestão de despachantes, psicólogos PF, instrutores IAT, leads e faturamento
           </p>
         </div>
       </div>
