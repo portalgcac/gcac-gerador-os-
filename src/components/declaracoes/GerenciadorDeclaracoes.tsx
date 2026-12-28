@@ -6,6 +6,7 @@ import {
   ArrowLeft, Upload, Image as ImageIcon, Eye, MapPin, X, Sliders, QrCode, Users, Calendar
 } from 'lucide-react';
 import { useClientes } from '../../context/ClientesContext';
+import { useAuth } from '../../context/AuthContext';
 import { Cliente, ModeloDeclaracao } from '../../types';
 import {
   gerarPdfDeclaracaoBlob,
@@ -638,6 +639,7 @@ export function GerenciadorDeclaracoes() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { clientes, buscarModelosDeclaracao, salvarModeloDeclaracao, deletarModeloDeclaracao, atualizarCliente } = useClientes();
+  const { usuario } = useAuth();
   
   const [abaAtiva, setAbaAtiva] = useState<'gerar' | 'modelos'>('gerar');
   const [carregandoModelos, setCarregandoModelos] = useState(true);
@@ -734,6 +736,43 @@ export function GerenciadorDeclaracoes() {
     parentescoOuVinculo: ''
   });
 
+  // Dados do Procurador (para modelo PROCURAÇÃO — multi-tenant com padrão salvo por escritório)
+  const [dadosProcurador, setDadosProcurador] = useState(() => {
+    const empresaId = usuario?.empresaId || 'default';
+    const ehEscritorioCasa = empresaId === '00000000-0000-0000-0000-000000000001';
+    try {
+      const salvo = localStorage.getItem(`gcac_procurador_${empresaId}`);
+      if (salvo) return JSON.parse(salvo);
+    } catch { /* ignore */ }
+    if (ehEscritorioCasa) {
+      return {
+        nome: 'Guilherme Gomes Lopes Assis',
+        cpf: '702.259.601-84',
+        rg: '68.726-06 PC GO',
+        estadoCivil: 'divorciado',
+        endereco: 'Rua Pitão nº524, Vila Fátima em Jataí-GO CEP: 75.803-015',
+        profissao: 'Empresário',
+        cnpj: '63.820.168/0001-63',
+        email: 'gui.gomesassis@gmail.com',
+        contato: '(64) 9.9968-1003',
+      };
+    }
+    const emp = (usuario as any)?.dadosEmpresa || {};
+    return {
+      nome: usuario?.nome || '',
+      cpf: usuario?.cpf || '',
+      rg: '',
+      estadoCivil: '',
+      endereco: emp.endereco || '',
+      profissao: 'Despachante Bélico',
+      cnpj: emp.cnpj || '',
+      email: emp.email || usuario?.email || '',
+      contato: emp.telefone || usuario?.contato || '',
+    };
+  });
+
+  const [incluirLogoPdf, setIncluirLogoPdf] = useState(true);
+
   // Histórico de Residência dos Últimos 5 Anos
   const anoAtual = new Date().getFullYear();
   const [anos5, setAnos5] = useState<{ ano: number; endereco: string }[]>([
@@ -825,6 +864,24 @@ export function GerenciadorDeclaracoes() {
       (t.includes('ANEXO A') && t.includes('AQUISI'))
     );
   }, [modeloSelecionado]);
+
+  const isProcuracao = useMemo(() => {
+    if (!modeloSelecionado) return false;
+    const t = (modeloSelecionado.titulo || '').toUpperCase();
+    const txt = (modeloSelecionado.texto || '').toUpperCase();
+    return t.includes('PROCURA') || txt.includes('{{PROCURADOR_NOME}}');
+  }, [modeloSelecionado]);
+
+  useEffect(() => {
+    setIncluirLogoPdf(!isProcuracao);
+  }, [isProcuracao]);
+
+  useEffect(() => {
+    if (!usuario?.empresaId) return;
+    try {
+      localStorage.setItem(`gcac_procurador_${usuario.empresaId}`, JSON.stringify(dadosProcurador));
+    } catch { /* ignore */ }
+  }, [dadosProcurador, usuario?.empresaId]);
 
   const htmlPreviewUsoRestrito = useMemo(() => {
     if (!isRequerimentoUsoRestrito) return '';
@@ -1123,7 +1180,19 @@ export function GerenciadorDeclaracoes() {
       case 'nome': return client.nome || '';
       case 'rg': return client.rg || '___________';
       case 'cpf': return client.cpf || '';
+      case 'email': return client.email || '___________';
+      case 'telefone': return client.contato || '___________';
       case 'endereco': return client.endereco || '___________';
+      // Procurador fields
+      case 'procurador_nome': return dadosProcurador.nome || '___________';
+      case 'procurador_cpf': return dadosProcurador.cpf || '___________';
+      case 'procurador_rg': return dadosProcurador.rg || '___________';
+      case 'procurador_estado_civil': return dadosProcurador.estadoCivil || '___________';
+      case 'procurador_endereco': return dadosProcurador.endereco || '___________';
+      case 'procurador_profissao': return dadosProcurador.profissao || '___________';
+      case 'procurador_cnpj': return dadosProcurador.cnpj || '___________';
+      case 'procurador_email': return dadosProcurador.email || '___________';
+      case 'procurador_contato': return dadosProcurador.contato || '___________';
       case 'nome_pai': return client.nomePai || '___________';
       case 'nome_mae': return client.nomeMae || '___________';
       case 'data_nascimento': return formatarDataBr(client.dataNascimento) || '___/___/_____';
@@ -1181,7 +1250,18 @@ export function GerenciadorDeclaracoes() {
       .replace(/{{nome}}/g, obterValorPlaceholder('nome', client, club))
       .replace(/{{rg}}/g, obterValorPlaceholder('rg', client, club))
       .replace(/{{cpf}}/g, obterValorPlaceholder('cpf', client, club))
+      .replace(/{{email}}/g, obterValorPlaceholder('email', client, club))
+      .replace(/{{telefone}}/g, obterValorPlaceholder('telefone', client, club))
       .replace(/{{endereco}}/g, obterValorPlaceholder('endereco', client, club))
+      .replace(/{{procurador_nome}}/g, obterValorPlaceholder('procurador_nome', client, club))
+      .replace(/{{procurador_cpf}}/g, obterValorPlaceholder('procurador_cpf', client, club))
+      .replace(/{{procurador_rg}}/g, obterValorPlaceholder('procurador_rg', client, club))
+      .replace(/{{procurador_estado_civil}}/g, obterValorPlaceholder('procurador_estado_civil', client, club))
+      .replace(/{{procurador_endereco}}/g, obterValorPlaceholder('procurador_endereco', client, club))
+      .replace(/{{procurador_profissao}}/g, obterValorPlaceholder('procurador_profissao', client, club))
+      .replace(/{{procurador_cnpj}}/g, obterValorPlaceholder('procurador_cnpj', client, club))
+      .replace(/{{procurador_email}}/g, obterValorPlaceholder('procurador_email', client, club))
+      .replace(/{{procurador_contato}}/g, obterValorPlaceholder('procurador_contato', client, club))
       .replace(/{{nome_pai}}/g, obterValorPlaceholder('nome_pai', client, club))
       .replace(/{{nome_mae}}/g, obterValorPlaceholder('nome_mae', client, club))
       .replace(/{{data_nascimento}}/g, obterValorPlaceholder('data_nascimento', client, club))
@@ -1272,7 +1352,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
       setTituloManual('');
       setTextoEditado('');
     }
-  }, [modeloSelecionadoId, clienteSelecionadoId, dadosCliente, dadosClube, dadosTerceiro, anos5, mesmoEnderecoTodosAnos, modelos]);
+  }, [modeloSelecionadoId, clienteSelecionadoId, dadosCliente, dadosClube, dadosTerceiro, dadosProcurador, anos5, mesmoEnderecoTodosAnos, modelos]);
 
   // Verificar campos faltantes no cliente
   const camposFaltantes = useMemo(() => {
@@ -1347,7 +1427,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
           enderecoCliente: dadosCliente.endereco || clienteSelecionado.endereco,
           assinanteNome: isAssinadoPorTerceiro ? assinanteNome : undefined,
           assinanteCpf: isAssinadoPorTerceiro ? assinanteCpf : undefined,
-          tipoAssinante: isAssinadoPorTerceiro ? 'Declarante / Titular do Comprovante de Residência' : undefined
+          tipoAssinante: isAssinadoPorTerceiro ? 'Declarante / Titular do Comprovante de Residência' : undefined,
+          semLogo: !incluirLogoPdf
         }
       );
       const url = window.URL.createObjectURL(blob);
@@ -1673,6 +1754,19 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       onChange={e => setDadosCliente(prev => ({ ...prev, endereco: e.target.value }))}
                     />
                   </div>
+
+                  {isProcuracao && !isRequerimentoUsoRestrito && (
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">E-mail do Cliente</label>
+                      <input
+                        type="email"
+                        placeholder="email@exemplo.com"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={dadosCliente.email}
+                        onChange={e => setDadosCliente(prev => ({ ...prev, email: e.target.value }))}
+                      />
+                    </div>
+                  )}
 
                   {isRequerimentoUsoRestrito && (
                     <>
@@ -2075,6 +2169,111 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               </div>
             )}
 
+            {/* Formulário de Dados do Procurador (PROCURAÇÃO) */}
+            {clienteSelecionado && isProcuracao && (
+              <div className="p-3.5 bg-brand-dark-4 border border-brand-green/40 rounded-xl space-y-3 shadow-sm">
+                <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                  <p className="text-[10px] font-black text-brand-green uppercase tracking-widest flex items-center gap-1.5">
+                    <User size={13} className="text-brand-green" />
+                    Dados do Procurador (Editável)
+                  </p>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand-green/15 text-brand-green border border-brand-green/30">
+                    Salvo p/ seu escritório
+                  </span>
+                </div>
+
+                <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase block">Nome do Procurador</label>
+                    <input
+                      type="text"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                      value={dadosProcurador.nome}
+                      onChange={e => setDadosProcurador((prev: any) => ({ ...prev, nome: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">CPF</label>
+                      <input
+                        type="text"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.cpf}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, cpf: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">RG / Órgão</label>
+                      <input
+                        type="text"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.rg}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, rg: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Estado Civil</label>
+                      <input
+                        type="text"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.estadoCivil}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, estadoCivil: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Profissão</label>
+                      <input
+                        type="text"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.profissao}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, profissao: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase block">CNPJ / MEI</label>
+                    <input
+                      type="text"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                      value={dadosProcurador.cnpj}
+                      onChange={e => setDadosProcurador((prev: any) => ({ ...prev, cnpj: e.target.value }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-gray-400 uppercase block">Endereço do Procurador</label>
+                    <input
+                      type="text"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                      value={dadosProcurador.endereco}
+                      onChange={e => setDadosProcurador((prev: any) => ({ ...prev, endereco: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">E-mail</label>
+                      <input
+                        type="email"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.email}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, email: e.target.value }))}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Contato</label>
+                      <input
+                        type="text"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-0.5"
+                        value={dadosProcurador.contato}
+                        onChange={e => setDadosProcurador((prev: any) => ({ ...prev, contato: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Seção de Anexar ou Inserir Comprovante de Endereço */}
             {clienteSelecionado && !isRequerimentoUsoRestrito && (
               <div className={`p-3.5 rounded-xl border transition-all ${
@@ -2278,7 +2477,18 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
           <div className="card space-y-4 lg:col-span-2">
             <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
               <h3 className="text-sm font-black text-white uppercase tracking-wider">Editor do Documento</h3>
-              <div className="flex gap-2">
+              <div className="flex items-center flex-wrap gap-2">
+                {!isRequerimentoUsoRestrito && modeloSelecionado && (
+                  <label className="flex items-center gap-1.5 text-[11px] text-gray-300 bg-brand-dark-4 border border-brand-dark-5 px-2.5 py-1.5 rounded-lg cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={incluirLogoPdf}
+                      onChange={e => setIncluirLogoPdf(e.target.checked)}
+                      className="rounded border-brand-dark-5 text-brand-blue focus:ring-0"
+                    />
+                    <span>Logo no PDF</span>
+                  </label>
+                )}
                 {!isRequerimentoUsoRestrito && (
                   <button
                     onClick={handleCopiarTexto}
@@ -2543,7 +2753,13 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         { key: 'nome', label: 'Nome Completo' },
                         { key: 'rg', label: 'RG do Cliente' },
                         { key: 'cpf', label: 'CPF do Cliente' },
+                        { key: 'email', label: 'E-mail do Cliente' },
+                        { key: 'telefone', label: 'Telefone do Cliente' },
                         { key: 'endereco', label: 'Endereço Completo' },
+                        { key: 'procurador_nome', label: 'Nome do Procurador' },
+                        { key: 'procurador_cpf', label: 'CPF do Procurador' },
+                        { key: 'procurador_rg', label: 'RG do Procurador' },
+                        { key: 'procurador_cnpj', label: 'CNPJ/MEI Procurador' },
                         { key: 'nome_pai', label: 'Nome do Pai' },
                         { key: 'nome_mae', label: 'Nome da Mãe' },
                         { key: 'data_nascimento', label: 'Data de Nascimento' },

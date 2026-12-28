@@ -124,6 +124,7 @@ export async function gerarPdfDeclaracaoBlob(
     assinanteNome?: string;
     assinanteCpf?: string;
     tipoAssinante?: string;
+    semLogo?: boolean;
   }
 ): Promise<Blob> {
   let cidadeEmpresa = 'Jataí';
@@ -144,8 +145,8 @@ export async function gerarPdfDeclaracaoBlob(
     console.error('Erro ao ler dados da empresa:', err);
   }
 
-  // Carregar logo oficial (com brasão e texto GCAC Despachante Bélico)
-  const logoBase64 = await obterLogoOficialBase64();
+  // Carregar logo oficial (exceto quando explicitamente solicitado sem logo)
+  const logoBase64 = dadosExtras?.semLogo ? '' : await obterLogoOficialBase64();
 
   // Definir nome e CPF para a assinatura (permite assinatura por terceiros quando indicado)
   const nomeAssinatura = (dadosExtras?.assinanteNome || nomeCliente).toUpperCase();
@@ -200,15 +201,19 @@ export async function gerarPdfDeclaracaoBlob(
   container.innerHTML = `
     <!-- Top Content -->
     <div style="flex: 1; display: flex; flex-direction: column;">
-      <!-- Data no canto superior direito (conforme padrão oficial / planilha) -->
+      <!-- Data no canto superior direito (ocultada quando semLogo para manter formato limpo de procuração) -->
+      ${!dadosExtras?.semLogo ? `
       <div style="display: flex; justify-content: flex-end; font-size: 11.5px; font-weight: bold; color: #222222; margin-bottom: 2px; font-family: Arial, Helvetica, sans-serif;">
         ${dataCurta}
       </div>
+      ` : ''}
 
       <!-- Logo Oficial Centralizada no Topo (conforme layout oficial de declarações GCAC) -->
+      ${logoBase64 ? `
       <div style="display: flex; justify-content: center; align-items: center; margin-top: 2px; margin-bottom: ${logoMarginBottom};">
-        ${logoBase64 ? `<img src="${logoBase64}" alt="Logo GCAC Despachante Bélico" style="width: ${logoWidth}; height: ${logoHeight}; object-fit: contain;" />` : ''}
+        <img src="${logoBase64}" alt="Logo GCAC Despachante Bélico" style="width: ${logoWidth}; height: ${logoHeight}; object-fit: contain;" />
       </div>
+      ` : ''}
 
       <!-- Título da Declaração Centralizado em Negrito -->
       <div style="text-align: center; font-size: ${contemImagem ? '15px' : '16px'}; font-weight: bold; margin-bottom: ${tituloMarginBottom}; text-transform: uppercase; color: #000000; font-family: Arial, Helvetica, sans-serif; letter-spacing: 0.5px;">
