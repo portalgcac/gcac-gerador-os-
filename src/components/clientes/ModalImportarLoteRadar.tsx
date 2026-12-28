@@ -9,18 +9,20 @@ import {
   FileText,
   Sparkles,
   Trash2,
+  RefreshCw,
+  PlusCircle,
 } from 'lucide-react';
 import { parseCrafPdf, parseGtPdf } from '../../services/gtParserService';
 import { parseIbamaPdf } from '../../services/ibamaParserService';
 import { fileToBase64 } from '../../utils/fileUtils';
-import { Arma, Cliente } from '../../types';
+import { Arma, AutorizacaoManejo, Cliente, GuiaTrafego } from '../../types';
 import { normalizarCalibre, normalizarFabricante, normalizarModelo } from '../../utils/formatters';
 import { normalizarTipoArma } from '../../data/catalogoArmas';
 import { useClientes } from '../../context/ClientesContext';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
-type TipoDocLote = 'CR' | 'CRAF' | 'GT' | 'MANEJO';
+type TipoDocLote = 'CR' | 'CR_IBAMA' | 'CRAF' | 'GT' | 'MANEJO';
 
 interface ItemLoteRadar {
   id: string;
@@ -29,9 +31,12 @@ interface ItemLoteRadar {
   selecionado: boolean;
   tipo: TipoDocLote;
   rawText: string;
-  // CR
+  // CR (PF / Exército)
   numeroCr?: string;
   vencimentoCr?: string;
+  // CR IBAMA (CTF/APP)
+  numeroCrIbama?: string;
+  vencimentoCrIbama?: string;
   // CRAF / Arma
   tipoArma?: string;
   fabricante?: string;
@@ -46,11 +51,15 @@ interface ItemLoteRadar {
   gtDestino?: string;
   gtVencimento?: string;
   gtArmaTargetKey?: string; // 'existing:<armaId>' ou 'batch:<itemId>'
+  gtAcao?: 'nova' | 'atualizar';
+  gtExistenteId?: string;
   // Manejo
   numeroCar?: string;
   nomeFazenda?: string;
   nomeProprietario?: string;
   manejoVencimento?: string;
+  manejoAcao?: 'nova' | 'atualizar';
+  manejoExistenteId?: string;
 }
 
 interface ModalImportarLoteRadarProps {
@@ -58,8 +67,62 @@ interface ModalImportarLoteRadarProps {
   onFechar: () => void;
   cliente: Cliente;
   armasExistentes: Arma[];
+  gtsExistentesPorArma?: Record<string, GuiaTrafego[]>;
+  manejosExistentes?: AutorizacaoManejo[];
   cacEmpresaId?: string;
   onConcluido: () => Promise<void> | void;
+}
+
+function normalizarTextoComparacao(valor?: string): string {
+  return (valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
+
+function extrairNucleoCar(car?: string): string {
+  const limpo = normalizarTextoComparacao(car);
+  // Padrão CAR: UF (2 letras) + 7 dígitos IBGE + hash alfanumérico (até 32 chars)
+  const match = limpo.match(/[A-Z]{2}\d{7}[A-Z0-9]{8,32}/);
+  return match ? match[0] : limpo;
+}
+
+function carsCoincidem(carA?: string, carB?: string): boolean {
+  const a = extrairNucleoCar(carA);
+  const b = extrairNucleoCar(carB);
+  if (a.length < 15 || b.length < 15) return false;
+  if (a === b) return true;
+  // Compara também quando um registro tem o hash completo e o outro veio com sufixo extra
+  const prefixoA = a.slice(0, 25);
+  const prefixoB = b.slice(0, 25);
+  return a.includes(b) || b.includes(a) || (prefixoA.length >= 20 && prefixoA === prefixoB);
+}
+
+function formatarDataBrCurta(iso?: string): string {
+  if (!iso) return 'Sem data';
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return iso;
+  return `${m[3]}/${m[2]}/${m[1]}`;
+}
+
+function escolherMaiorDataBr(text: string): string | undefined {
+  const datas = text.match(/\b(\d{2})\/(\d{2})\/(\d{4})\b/g);
+  if (!datas || datas.length === 0) return undefined;
+
+  let melhorIso: string | undefined;
+  for (const dataStr of datas) {
+    const [d, m, y] = dataStr.split('/');
+    const ano = Number(y);
+    const mes = Number(m);
+    const dia = Number(d);
+    if (ano < 2000 || ano > 2100 || mes < 1 || mes > 12 || dia < 1 || dia > 31) continue;
+    const iso = `${y}-${m}-${d}`;
+    if (!melhorIso || iso > melhorIso) {
+      melhorIso = iso;
+    }
+  }
+  return melhorIso;
 }
 
 async function extrairTextoSimplesPdf(file: File): Promise<string> {
@@ -77,27 +140,54 @@ async function extrairTextoSimplesPdf(file: File): Promise<string> {
 function detectarTipoDocumento(text: string, nomeArquivo: string): TipoDocLote {
   const nome = nomeArquivo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
 
+  // 1. Guia de Tráfego (GT)
   if (
     text.includes('GUIA DE TRAFEGO') ||
     text.includes('GUIA DE TRAFEGO ELETRONICA') ||
-    text.includes('FINALIDADE') && text.includes('ORIGEM') && text.includes('DESTINO') ||
+    (text.includes('FINALIDADE') && text.includes('ORIGEM') && text.includes('DESTINO')) ||
     /\bGT\b/.test(nome) ||
     nome.includes('GUIA')
   ) {
     return 'GT';
   }
 
-  if (
+  // 2. CR do IBAMA (Certificado de Regularidade - CTF/APP) — checar ANTES de MANEJO e CR!
+  // Obs: o CR do IBAMA pode listar a atividade "Manejo de Fauna Exótica Invasora" na tabela de atividades,
+  // por isso verificamos sinais inequívocos de Certificado de Regularidade / CTF antes de classificar como Manejo.
+  const temCarNoTexto = /[A-Z]{2}-\d{7}-/.test(text);
+  const pareceAutorizacaoSimaf =
     text.includes('SIMAF') ||
-    text.includes('MANEJO') ||
+    text.includes('AUTORIZACAO DE MANEJO') ||
+    temCarNoTexto;
+
+  if (
+    !pareceAutorizacaoSimaf &&
+    (text.includes('CERTIFICADO DE REGULARIDADE') ||
+      text.includes('CADASTRO TECNICO FEDERAL') ||
+      text.includes('CTF/APP') ||
+      (text.includes('IBAMA') && text.includes('REGULARIDADE')) ||
+      (nome.includes('CR') && nome.includes('IBAMA')) ||
+      nome.includes('CR_IBAMA') ||
+      nome.includes('CR-IBAMA') ||
+      nome.includes('REGULARIDADE') ||
+      /\bCTF\b/.test(nome))
+  ) {
+    return 'CR_IBAMA';
+  }
+
+  // 3. Autorização de Manejo IBAMA (SIMAF / Javali / CAR)
+  if (
+    pareceAutorizacaoSimaf ||
     text.includes('JAVALI') ||
-    text.includes('IBAMA') && (text.includes('FAZENDA') || /[A-Z]{2}-\d{7}-/.test(text)) ||
+    text.includes('MANEJO') ||
+    (text.includes('IBAMA') && text.includes('FAZENDA')) ||
     nome.includes('MANEJO') ||
     nome.includes('IBAMA')
   ) {
     return 'MANEJO';
   }
 
+  // 4. CRAF (Arma)
   if (
     text.includes('CERTIFICADO DE REGISTRO DE ARMA') ||
     text.includes('CRAF') ||
@@ -107,10 +197,8 @@ function detectarTipoDocumento(text: string, nomeArquivo: string): TipoDocLote {
     return 'CRAF';
   }
 
-  if (
-    text.includes('CERTIFICADO DE REGISTRO') ||
-    /\bCR\b/.test(nome)
-  ) {
+  // 5. CR (Polícia Federal / Exército)
+  if (text.includes('CERTIFICADO DE REGISTRO') || /\bCR\b/.test(nome)) {
     return 'CR';
   }
 
@@ -124,18 +212,91 @@ function extrairDadosCr(text: string): { numeroCr?: string; vencimentoCr?: strin
   const numMatch = text.match(/(?:REGISTRO|N[ºO\.]?\s*DO\s*CR|CR)[\s:]+(\d{4,12})/);
   if (numMatch?.[1]) numeroCr = numMatch[1].trim();
 
-  const valMatch = text.match(/(?:VALIDO ATE|VALIDADE|VENCIMENTO)[\s:]+(\d{2}\/\d{2}\/\d{4})/);
+  const valMatch = text.match(/(?:VALIDO ATE|DATA DE VALIDADE|VALIDADE|VENCIMENTO)[\s:]+(\d{2}\/\d{2}\/\d{4})/);
   if (valMatch?.[1]) {
     const [d, m, y] = valMatch[1].split('/');
     vencimentoCr = `${y}-${m}-${d}`;
   } else {
-    const datas = text.match(/\d{2}\/\d{2}\/\d{4}/g);
-    if (datas && datas.length > 0) {
-      const [d, m, y] = datas[datas.length - 1].split('/');
-      vencimentoCr = `${y}-${m}-${d}`;
-    }
+    vencimentoCr = escolherMaiorDataBr(text);
   }
   return { numeroCr, vencimentoCr };
+}
+
+function extrairDadosCrIbama(text: string): { numeroCrIbama?: string; vencimentoCrIbama?: string } {
+  let numeroCrIbama: string | undefined;
+  let vencimentoCrIbama: string | undefined;
+
+  const padroesNumero = [
+    /(?:NUMERO|N[º°O\.]?)\s*(?:DE\s*)?REGISTRO(?:\s*NO\s*(?:IBAMA|CTF(?:\/APP)?))?[\s:]+(\d{4,12})/,
+    /REGISTRO\s*(?:NO\s*)?(?:IBAMA|CTF(?:\/APP)?)[\s:]+(\d{4,12})/,
+    /CTF(?:\/APP)?[\s:]+(\d{4,12})/,
+    /CADASTRO\s+TECNICO\s+FEDERAL[\s\S]{0,60}?(\d{5,10})/,
+    /CERTIFICADO\s+DE\s+REGULARIDADE[\s\S]{0,80}?N[º°O\.]?[\s:]+(\d{4,12})/,
+    /\bREGISTRO[\s:]+(\d{5,10})\b/,
+  ];
+
+  for (const regex of padroesNumero) {
+    const m = text.match(regex);
+    if (m?.[1]) {
+      numeroCrIbama = m[1].trim();
+      break;
+    }
+  }
+
+  const valMatch = text.match(
+    /(?:VALIDO\s*ATE(?:\s*O\s*DIA)?|DATA\s*(?:DE\s*)?VALIDADE|VALIDADE\s*(?:DO\s*CERTIFICADO)?|VENCIMENTO)[\s:]+(\d{2}\/\d{2}\/\d{4})/
+  );
+  if (valMatch?.[1]) {
+    const [d, m, y] = valMatch[1].split('/');
+    vencimentoCrIbama = `${y}-${m}-${d}`;
+  } else {
+    vencimentoCrIbama = escolherMaiorDataBr(text);
+  }
+
+  return { numeroCrIbama, vencimentoCrIbama };
+}
+
+function encontrarManejoExistentePorCar(
+  numeroCar: string | undefined,
+  manejosExistentes: AutorizacaoManejo[]
+): AutorizacaoManejo | undefined {
+  if (!numeroCar || manejosExistentes.length === 0) return undefined;
+  return manejosExistentes.find((m) => carsCoincidem(m.numeroCar, numeroCar));
+}
+
+function encontrarGtExistenteSugerida(
+  armaTargetKey: string | undefined,
+  gtTipo: string | undefined,
+  gtDestino: string | undefined,
+  gtsExistentesPorArma: Record<string, GuiaTrafego[]>
+): GuiaTrafego | undefined {
+  if (!armaTargetKey || !armaTargetKey.startsWith('existing:')) return undefined;
+  const armaId = armaTargetKey.replace('existing:', '');
+  const gtsDaArma = gtsExistentesPorArma[armaId] || [];
+  if (gtsDaArma.length === 0) return undefined;
+
+  const tipoNorm = normalizarTextoComparacao(gtTipo);
+  const destNorm = normalizarTextoComparacao(gtDestino);
+
+  // 1. Match forte: mesma finalidade + mesmo destino (ou um contém o outro)
+  if (tipoNorm && destNorm) {
+    const exata = gtsDaArma.find((g) => {
+      const gTipo = normalizarTextoComparacao(g.tipo);
+      const gDest = normalizarTextoComparacao(g.destino);
+      return gTipo === tipoNorm && gDest.length >= 3 && (gDest === destNorm || gDest.includes(destNorm) || destNorm.includes(gDest));
+    });
+    if (exata) return exata;
+  }
+
+  // 2. Match por finalidade única na arma (ex: a arma só tem 1 GT de Treino cadastrada -> renovação dessa GT)
+  if (tipoNorm) {
+    const mesmoTipo = gtsDaArma.filter((g) => normalizarTextoComparacao(g.tipo) === tipoNorm);
+    if (mesmoTipo.length === 1) {
+      return mesmoTipo[0];
+    }
+  }
+
+  return undefined;
 }
 
 export function ModalImportarLoteRadar({
@@ -143,6 +304,8 @@ export function ModalImportarLoteRadar({
   onFechar,
   cliente,
   armasExistentes,
+  gtsExistentesPorArma = {},
+  manejosExistentes = [],
   cacEmpresaId,
   onConcluido,
 }: ModalImportarLoteRadarProps) {
@@ -157,6 +320,103 @@ export function ModalImportarLoteRadar({
   const [erro, setErro] = useState<string | null>(null);
 
   if (!aberto) return null;
+
+  const preencherCamposPorTipo = async (
+    base: ItemLoteRadar,
+    tipo: TipoDocLote
+  ): Promise<ItemLoteRadar> => {
+    const atualizado: ItemLoteRadar = { ...base, tipo };
+    const text = base.rawText;
+
+    if (tipo === 'CR') {
+      const cr = extrairDadosCr(text);
+      atualizado.numeroCr = cr.numeroCr || cliente.numeroCr || '';
+      atualizado.vencimentoCr = cr.vencimentoCr || '';
+    } else if (tipo === 'CR_IBAMA') {
+      const crIbama = extrairDadosCrIbama(text);
+      atualizado.numeroCrIbama = crIbama.numeroCrIbama || cliente.numeroCrIbama || '';
+      atualizado.vencimentoCrIbama = crIbama.vencimentoCrIbama || '';
+    } else if (tipo === 'CRAF') {
+      const craf = await parseCrafPdf(base.file);
+      atualizado.tipoArma = normalizarTipoArma(craf.tipo || '') || 'Pistola';
+      atualizado.fabricante = normalizarFabricante(craf.fabricante || '');
+      atualizado.modelo = normalizarModelo(craf.modelo || '') || base.nomeArquivo.replace(/\.pdf$/i, '');
+      atualizado.calibre = normalizarCalibre(craf.calibre || '');
+      atualizado.numeroSerie = (craf.numeroSerie || '').toUpperCase();
+      atualizado.numeroSigma = (craf.numeroSigma || '').toUpperCase();
+      atualizado.vencimentoCraf = craf.vencimento || '';
+      atualizado.acervo = text.includes('CACA') ? 'Caça' : text.includes('COLEC') ? 'Coleção' : 'Tiro Desportivo';
+    } else if (tipo === 'GT') {
+      const gt = await parseGtPdf(base.file);
+      atualizado.gtTipo = gt.tipo || 'Treino';
+      atualizado.gtDestino = gt.cidade ? `${gt.cidade}${gt.uf ? `/${gt.uf}` : ''}` : '';
+      atualizado.gtVencimento = gt.vencimento || '';
+      atualizado.gtAcao = 'nova';
+      atualizado.gtExistenteId = undefined;
+    } else if (tipo === 'MANEJO') {
+      const ibama = await parseIbamaPdf(base.file);
+      atualizado.numeroCar = ibama.numeroCar || '';
+      atualizado.nomeFazenda = ibama.nomeFazenda || '';
+      atualizado.nomeProprietario = ibama.nomeProprietario || '';
+      atualizado.manejoVencimento = ibama.vencimento || '';
+
+      const manejoMatch = encontrarManejoExistentePorCar(atualizado.numeroCar, manejosExistentes);
+      if (manejoMatch) {
+        atualizado.manejoAcao = 'atualizar';
+        atualizado.manejoExistenteId = manejoMatch.id;
+        // Mantém o nome cadastrado se o PDF não trouxe um nome melhor
+        if (!atualizado.nomeFazenda) atualizado.nomeFazenda = manejoMatch.nomeFazenda;
+      } else {
+        atualizado.manejoAcao = 'nova';
+        atualizado.manejoExistenteId = undefined;
+      }
+    }
+
+    return atualizado;
+  };
+
+  const vincularGtAuto = (item: ItemLoteRadar, crafsDoLote: ItemLoteRadar[]) => {
+    const txt = item.rawText || '';
+
+    const matchExistente = armasExistentes.find((a) => {
+      const s = (a.numeroSerie || '').trim().toUpperCase();
+      const sig = (a.numeroSigma || '').trim().toUpperCase();
+      return (s.length >= 4 && txt.includes(s)) || (sig.length >= 4 && txt.includes(sig));
+    });
+
+    if (matchExistente) {
+      item.gtArmaTargetKey = `existing:${matchExistente.id}`;
+    } else {
+      const matchLote = crafsDoLote.find((c) => {
+        const s = (c.numeroSerie || '').trim().toUpperCase();
+        const sig = (c.numeroSigma || '').trim().toUpperCase();
+        return (s.length >= 4 && txt.includes(s)) || (sig.length >= 4 && txt.includes(sig));
+      });
+
+      if (matchLote) {
+        item.gtArmaTargetKey = `batch:${matchLote.id}`;
+      } else if (armasExistentes.length === 1) {
+        item.gtArmaTargetKey = `existing:${armasExistentes[0].id}`;
+      } else if (crafsDoLote.length === 1) {
+        item.gtArmaTargetKey = `batch:${crafsDoLote[0].id}`;
+      }
+    }
+
+    // Verifica se já existe uma GT compatível na arma vinculada (atualização vs nova guia)
+    const gtSugerida = encontrarGtExistenteSugerida(
+      item.gtArmaTargetKey,
+      item.gtTipo,
+      item.gtDestino,
+      gtsExistentesPorArma
+    );
+    if (gtSugerida) {
+      item.gtAcao = 'atualizar';
+      item.gtExistenteId = gtSugerida.id;
+    } else {
+      item.gtAcao = 'nova';
+      item.gtExistenteId = undefined;
+    }
+  };
 
   const processarArquivosSelecionados = async (filesList: FileList | null) => {
     if (!filesList || filesList.length === 0) return;
@@ -185,69 +445,18 @@ export function ModalImportarLoteRadar({
             rawText: text,
           };
 
-          if (tipo === 'CR') {
-            const cr = extrairDadosCr(text);
-            base.numeroCr = cr.numeroCr || cliente.numeroCr || '';
-            base.vencimentoCr = cr.vencimentoCr || '';
-          } else if (tipo === 'CRAF') {
-            const craf = await parseCrafPdf(file);
-            base.tipoArma = normalizarTipoArma(craf.tipo || '') || 'Pistola';
-            base.fabricante = normalizarFabricante(craf.fabricante || '');
-            base.modelo = normalizarModelo(craf.modelo || '') || file.name.replace(/\.pdf$/i, '');
-            base.calibre = normalizarCalibre(craf.calibre || '');
-            base.numeroSerie = (craf.numeroSerie || '').toUpperCase();
-            base.numeroSigma = (craf.numeroSigma || '').toUpperCase();
-            base.vencimentoCraf = craf.vencimento || '';
-            base.acervo = text.includes('CACA') ? 'Caça' : text.includes('COLEC') ? 'Coleção' : 'Tiro Desportivo';
-          } else if (tipo === 'GT') {
-            const gt = await parseGtPdf(file);
-            base.gtTipo = gt.tipo || 'Treino';
-            base.gtDestino = gt.cidade ? `${gt.cidade}${gt.uf ? `/${gt.uf}` : ''}` : '';
-            base.gtVencimento = gt.vencimento || '';
-          } else if (tipo === 'MANEJO') {
-            const ibama = await parseIbamaPdf(file);
-            base.numeroCar = ibama.numeroCar || '';
-            base.nomeFazenda = ibama.nomeFazenda || '';
-            base.nomeProprietario = ibama.nomeProprietario || '';
-            base.manejoVencimento = ibama.vencimento || '';
-          }
-
-          novosItens.push(base);
+          const preenchido = await preencherCamposPorTipo(base, tipo);
+          novosItens.push(preenchido);
         } catch (errFile) {
           console.warn(`Falha ao ler PDF ${file.name}:`, errFile);
         }
       }
 
-      // Segunda passada: tentar auto-vincular cada GT à arma existente ou CRAF do mesmo lote pelo nº de série ou SIGMA
-      const crafsDoLote = novosItens.filter((i) => i.tipo === 'CRAF');
+      // Segunda passada: auto-vincular cada GT à arma existente ou CRAF do lote e checar GTs existentes
+      const crafsDoLote = [...itens, ...novosItens].filter((i) => i.tipo === 'CRAF');
       novosItens.forEach((item) => {
         if (item.tipo !== 'GT') return;
-        const txt = item.rawText || '';
-
-        const matchExistente = armasExistentes.find((a) => {
-          const s = (a.numeroSerie || '').trim().toUpperCase();
-          const sig = (a.numeroSigma || '').trim().toUpperCase();
-          return (s.length >= 4 && txt.includes(s)) || (sig.length >= 4 && txt.includes(sig));
-        });
-
-        if (matchExistente) {
-          item.gtArmaTargetKey = `existing:${matchExistente.id}`;
-          return;
-        }
-
-        const matchLote = crafsDoLote.find((c) => {
-          const s = (c.numeroSerie || '').trim().toUpperCase();
-          const sig = (c.numeroSigma || '').trim().toUpperCase();
-          return (s.length >= 4 && txt.includes(s)) || (sig.length >= 4 && txt.includes(sig));
-        });
-
-        if (matchLote) {
-          item.gtArmaTargetKey = `batch:${matchLote.id}`;
-        } else if (armasExistentes.length === 1) {
-          item.gtArmaTargetKey = `existing:${armasExistentes[0].id}`;
-        } else if (crafsDoLote.length === 1) {
-          item.gtArmaTargetKey = `batch:${crafsDoLote[0].id}`;
-        }
+        vincularGtAuto(item, crafsDoLote);
       });
 
       setItens((prev) => [...prev, ...novosItens]);
@@ -263,7 +472,55 @@ export function ModalImportarLoteRadar({
   };
 
   const atualizarItem = (id: string, patch: Partial<ItemLoteRadar>) => {
-    setItens((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+    setItens((prev) =>
+      prev.map((it) => {
+        if (it.id !== id) return it;
+        const proximo = { ...it, ...patch };
+
+        // Se alterou o CAR de um Manejo, verifica automaticamente se já existe fazenda cadastrada
+        if (proximo.tipo === 'MANEJO' && patch.numeroCar !== undefined) {
+          const match = encontrarManejoExistentePorCar(patch.numeroCar, manejosExistentes);
+          if (match) {
+            proximo.manejoAcao = 'atualizar';
+            proximo.manejoExistenteId = match.id;
+          } else if (proximo.manejoAcao === 'atualizar') {
+            proximo.manejoAcao = 'nova';
+            proximo.manejoExistenteId = undefined;
+          }
+        }
+
+        // Se alterou a arma vinculada, finalidade ou destino de uma GT, reavalia as GTs existentes da arma
+        if (
+          proximo.tipo === 'GT' &&
+          (patch.gtArmaTargetKey !== undefined || patch.gtTipo !== undefined || patch.gtDestino !== undefined)
+        ) {
+          const gtSugerida = encontrarGtExistenteSugerida(
+            proximo.gtArmaTargetKey,
+            proximo.gtTipo,
+            proximo.gtDestino,
+            gtsExistentesPorArma
+          );
+          if (gtSugerida) {
+            proximo.gtAcao = 'atualizar';
+            proximo.gtExistenteId = gtSugerida.id;
+          } else {
+            proximo.gtAcao = 'nova';
+            proximo.gtExistenteId = undefined;
+          }
+        }
+
+        return proximo;
+      })
+    );
+  };
+
+  const alterarTipoItem = async (item: ItemLoteRadar, novoTipo: TipoDocLote) => {
+    const preenchido = await preencherCamposPorTipo(item, novoTipo);
+    if (novoTipo === 'GT') {
+      const crafsDoLote = itens.filter((i) => i.tipo === 'CRAF');
+      vincularGtAuto(preenchido, crafsDoLote);
+    }
+    setItens((prev) => prev.map((it) => (it.id === item.id ? preenchido : it)));
   };
 
   const removerItem = (id: string) => {
@@ -282,9 +539,12 @@ export function ModalImportarLoteRadar({
 
     try {
       let qtdCr = 0;
+      let qtdCrIbama = 0;
       let qtdArmas = 0;
-      let qtdGts = 0;
-      let qtdManejos = 0;
+      let qtdGtsNovas = 0;
+      let qtdGtsAtualizadas = 0;
+      let qtdManejosNovos = 0;
+      let qtdManejosAtualizados = 0;
 
       const lerAnexoSeguro = async (file: File) => {
         if (!anexarPdfsOriginais || file.size > 2.5 * 1024 * 1024) return undefined;
@@ -295,20 +555,36 @@ export function ModalImportarLoteRadar({
         }
       };
 
-      // 1. Salvar CR (se houver)
+      // 1. Salvar CR (PF / Exército) e CR IBAMA (se houver)
       const itemCr = selecionados.find((i) => i.tipo === 'CR');
-      if (itemCr) {
-        const crUrl = await lerAnexoSeguro(itemCr.file);
-        await atualizarCliente(
-          cliente.id,
-          {
-            ...(itemCr.numeroCr ? { numeroCr: itemCr.numeroCr } : {}),
-            ...(itemCr.vencimentoCr ? { vencimentoCr: itemCr.vencimentoCr } : {}),
-            ...(crUrl ? { crUrl } : {}),
-          },
-          cacEmpresaId
-        );
-        qtdCr++;
+      const itemCrIbama = selecionados.find((i) => i.tipo === 'CR_IBAMA');
+
+      if (itemCr || itemCrIbama) {
+        const mudancasCliente: Partial<Cliente> = {};
+
+        if (itemCr) {
+          const crUrl = await lerAnexoSeguro(itemCr.file);
+          if (itemCr.numeroCr) mudancasCliente.numeroCr = itemCr.numeroCr.trim().toUpperCase();
+          if (itemCr.vencimentoCr) mudancasCliente.vencimentoCr = itemCr.vencimentoCr;
+          mudancasCliente.crEmRenovacao = false;
+          if (crUrl) mudancasCliente.crUrl = crUrl;
+          qtdCr++;
+        }
+
+        if (itemCrIbama) {
+          const crIbamaUrl = await lerAnexoSeguro(itemCrIbama.file);
+          if (itemCrIbama.numeroCrIbama) {
+            mudancasCliente.numeroCrIbama = itemCrIbama.numeroCrIbama.trim().toUpperCase();
+          }
+          if (itemCrIbama.vencimentoCrIbama) {
+            mudancasCliente.vencimentoCrIbama = itemCrIbama.vencimentoCrIbama;
+          }
+          mudancasCliente.crIbamaEmRenovacao = false;
+          if (crIbamaUrl) mudancasCliente.crIbamaUrl = crIbamaUrl;
+          qtdCrIbama++;
+        }
+
+        await atualizarCliente(cliente.id, mudancasCliente, cacEmpresaId);
       }
 
       // 2. Salvar Armas (CRAF)
@@ -352,7 +628,7 @@ export function ModalImportarLoteRadar({
         }
       }
 
-      // 3. Salvar GTs
+      // 3. Salvar ou Atualizar GTs
       const gtsSelecionadas = selecionados.filter((i) => i.tipo === 'GT');
       for (const item of gtsSelecionadas) {
         let armaIdFinal: string | undefined;
@@ -367,44 +643,96 @@ export function ModalImportarLoteRadar({
         if (!armaIdFinal) continue;
 
         const arquivoUrl = await lerAnexoSeguro(item.file);
-        await salvarGt(
-          {
-            armaId: armaIdFinal,
-            tipo: (item.gtTipo as any) || 'Treino',
-            destino: item.gtDestino || '',
-            vencimento: item.gtVencimento || undefined,
-            ...(arquivoUrl ? { arquivoUrl } : {}),
-          },
-          cacEmpresaId
-        );
-        qtdGts++;
+        const gtExistente =
+          item.gtAcao === 'atualizar' && item.gtExistenteId
+            ? (gtsExistentesPorArma[armaIdFinal] || []).find((g) => g.id === item.gtExistenteId)
+            : undefined;
+
+        if (gtExistente) {
+          // Apenas atualiza vencimento (e anexo/dados se aplicável), mantendo o mesmo registro de GT
+          await salvarGt(
+            {
+              id: gtExistente.id,
+              armaId: armaIdFinal,
+              tipo: (item.gtTipo as any) || gtExistente.tipo || 'Treino',
+              destino: item.gtDestino || gtExistente.destino || '',
+              vencimento: item.gtVencimento || gtExistente.vencimento || undefined,
+              gtEmRenovacao: false,
+              arquivoUrl: arquivoUrl ?? gtExistente.arquivoUrl,
+            },
+            cacEmpresaId
+          );
+          qtdGtsAtualizadas++;
+        } else {
+          await salvarGt(
+            {
+              armaId: armaIdFinal,
+              tipo: (item.gtTipo as any) || 'Treino',
+              destino: item.gtDestino || '',
+              vencimento: item.gtVencimento || undefined,
+              gtEmRenovacao: false,
+              ...(arquivoUrl ? { arquivoUrl } : {}),
+            },
+            cacEmpresaId
+          );
+          qtdGtsNovas++;
+        }
       }
 
-      // 4. Salvar Autorizações de Manejo IBAMA
+      // 4. Salvar ou Atualizar Autorizações de Manejo IBAMA (verificação pelo CAR)
       const manejosSelecionados = selecionados.filter((i) => i.tipo === 'MANEJO');
       for (const item of manejosSelecionados) {
         const arquivoUrl = await lerAnexoSeguro(item.file);
-        await salvarManejo(
-          {
-            clienteId: cliente.id,
-            numeroCar: item.numeroCar || '',
-            nomeFazenda: item.nomeFazenda || 'PROPRIEDADE RURAL',
-            nomeProprietario: item.nomeProprietario || '',
-            vencimento: item.manejoVencimento || undefined,
-            status: 'Ativo',
-            ...(arquivoUrl ? { arquivoUrl } : {}),
-          },
-          cacEmpresaId
-        );
-        qtdManejos++;
+        const manejoExistente =
+          item.manejoAcao === 'atualizar' && item.manejoExistenteId
+            ? manejosExistentes.find((m) => m.id === item.manejoExistenteId)
+            : undefined;
+
+        if (manejoExistente) {
+          // Fazenda já cadastrada pelo CAR: preserva os dados cadastrais da fazenda e ajusta a data de vencimento (e PDF se anexado)
+          await salvarManejo(
+            {
+              id: manejoExistente.id,
+              clienteId: cliente.id,
+              numeroCar: manejoExistente.numeroCar || item.numeroCar || '',
+              nomeFazenda: manejoExistente.nomeFazenda || item.nomeFazenda || 'PROPRIEDADE RURAL',
+              nomeProprietario: manejoExistente.nomeProprietario || item.nomeProprietario || '',
+              cidade: manejoExistente.cidade || '',
+              vencimento: item.manejoVencimento || manejoExistente.vencimento || undefined,
+              status: 'Ativo',
+              manejoEmRenovacao: false,
+              arquivoUrl: arquivoUrl ?? manejoExistente.arquivoUrl,
+            },
+            cacEmpresaId
+          );
+          qtdManejosAtualizados++;
+        } else {
+          await salvarManejo(
+            {
+              clienteId: cliente.id,
+              numeroCar: item.numeroCar || '',
+              nomeFazenda: item.nomeFazenda || 'PROPRIEDADE RURAL',
+              nomeProprietario: item.nomeProprietario || '',
+              vencimento: item.manejoVencimento || undefined,
+              status: 'Ativo',
+              manejoEmRenovacao: false,
+              ...(arquivoUrl ? { arquivoUrl } : {}),
+            },
+            cacEmpresaId
+          );
+          qtdManejosNovos++;
+        }
       }
 
       await onConcluido();
       const partes: string[] = [];
       if (qtdCr) partes.push(`${qtdCr} CR`);
+      if (qtdCrIbama) partes.push(`${qtdCrIbama} CR IBAMA`);
       if (qtdArmas) partes.push(`${qtdArmas} Arma(s)/CRAF`);
-      if (qtdGts) partes.push(`${qtdGts} GT(s)`);
-      if (qtdManejos) partes.push(`${qtdManejos} Manejo(s) IBAMA`);
+      if (qtdGtsAtualizadas) partes.push(`${qtdGtsAtualizadas} GT(s) atualizada(s)`);
+      if (qtdGtsNovas) partes.push(`${qtdGtsNovas} Nova(s) GT(s)`);
+      if (qtdManejosAtualizados) partes.push(`${qtdManejosAtualizados} Manejo(s) com vencimento atualizado`);
+      if (qtdManejosNovos) partes.push(`${qtdManejosNovos} Novo(s) Manejo(s) IBAMA`);
       setResumoSalvo(`Salvo no Radar com sucesso: ${partes.join(' • ')}!`);
       setItens([]);
     } catch (err: any) {
@@ -441,7 +769,7 @@ export function ModalImportarLoteRadar({
                 Alimentar Radar de Vencimentos em Lote (PDFs)
               </h3>
               <p className="text-[11px] text-gray-400">
-                Cliente: <strong className="text-white">{cliente.nome}</strong> • Selecione vários PDFs de uma vez (CR, CRAF, GT e Manejo IBAMA) da pasta do cliente.
+                Cliente: <strong className="text-white">{cliente.nome}</strong> • Selecione vários PDFs de uma vez (CR, CR IBAMA, CRAF, GT e Manejo IBAMA).
               </p>
             </div>
           </div>
@@ -468,7 +796,7 @@ export function ModalImportarLoteRadar({
             {lendoArquivos ? (
               <div className="flex flex-col items-center gap-2 text-brand-blue-light">
                 <Loader2 size={28} className="animate-spin" />
-                <p className="text-xs font-bold">Lendo PDFs e extraindo datas de vencimento...</p>
+                <p className="text-xs font-bold">Lendo PDFs, extraindo vencimentos e comparando com o cadastro...</p>
               </div>
             ) : (
               <div className="flex flex-col items-center gap-2">
@@ -477,7 +805,7 @@ export function ModalImportarLoteRadar({
                   Clique aqui para selecionar vários PDFs de uma vez
                 </p>
                 <p className="text-xs text-gray-400">
-                  O sistema detecta automaticamente se cada arquivo é <strong>CR</strong>, <strong>CRAF</strong>, <strong>Guia de Tráfego (GT)</strong> ou <strong>Manejo IBAMA</strong>.
+                  Detecta automaticamente <strong>CR</strong>, <strong>CR IBAMA</strong>, <strong>CRAF</strong>, <strong>Guia de Tráfego (GT)</strong> e <strong>Manejo IBAMA</strong> — já verificando fazendas pelo <strong>CAR</strong> e <strong>GTs já cadastradas</strong>.
                 </p>
               </div>
             )}
@@ -515,210 +843,408 @@ export function ModalImportarLoteRadar({
               </div>
 
               <div className="space-y-2.5">
-                {itens.map((item) => (
-                  <div
-                    key={item.id}
-                    className={`p-3.5 rounded-xl border space-y-2.5 transition-all ${
-                      item.selecionado
-                        ? 'bg-brand-dark-3 border-brand-dark-5'
-                        : 'bg-brand-dark-4/40 border-brand-dark-5/50 opacity-60'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer min-w-0">
-                        <input
-                          type="checkbox"
-                          checked={item.selecionado}
-                          onChange={(e) => atualizarItem(item.id, { selecionado: e.target.checked })}
-                        />
-                        <FileText size={14} className="text-brand-blue-light shrink-0" />
-                        <span className="truncate">{item.nomeArquivo}</span>
-                      </label>
+                {itens.map((item) => {
+                  const armaExistenteIdParaGt = item.gtArmaTargetKey?.startsWith('existing:')
+                    ? item.gtArmaTargetKey.replace('existing:', '')
+                    : undefined;
+                  const gtsDaArmaSelecionada = armaExistenteIdParaGt
+                    ? gtsExistentesPorArma[armaExistenteIdParaGt] || []
+                    : [];
+                  const gtSelecionadaExistente =
+                    item.gtAcao === 'atualizar' && item.gtExistenteId
+                      ? gtsDaArmaSelecionada.find((g) => g.id === item.gtExistenteId)
+                      : undefined;
 
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={item.tipo}
-                          onChange={(e) => atualizarItem(item.id, { tipo: e.target.value as TipoDocLote })}
-                          className="input py-1 px-2 text-xs font-bold w-auto"
-                        >
-                          <option value="CR">CR (Certificado Registro)</option>
-                          <option value="CRAF">CRAF (Arma)</option>
-                          <option value="GT">Guia de Tráfego (GT)</option>
-                          <option value="MANEJO">Manejo IBAMA</option>
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => removerItem(item.id)}
-                          className="text-gray-500 hover:text-red-400 p-1"
-                          title="Remover"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                  const manejoSelecionadoExistente =
+                    item.manejoAcao === 'atualizar' && item.manejoExistenteId
+                      ? manejosExistentes.find((m) => m.id === item.manejoExistenteId)
+                      : undefined;
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-3.5 rounded-xl border space-y-2.5 transition-all ${
+                        item.selecionado
+                          ? 'bg-brand-dark-3 border-brand-dark-5'
+                          : 'bg-brand-dark-4/40 border-brand-dark-5/50 opacity-60'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 text-xs font-bold text-white cursor-pointer min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={item.selecionado}
+                            onChange={(e) => atualizarItem(item.id, { selecionado: e.target.checked })}
+                          />
+                          <FileText size={14} className="text-brand-blue-light shrink-0" />
+                          <span className="truncate">{item.nomeArquivo}</span>
+                        </label>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={item.tipo}
+                            onChange={(e) => alterarTipoItem(item, e.target.value as TipoDocLote)}
+                            className="input py-1 px-2 text-xs font-bold w-auto"
+                          >
+                            <option value="CR">CR (Polícia Federal)</option>
+                            <option value="CR_IBAMA">CR IBAMA (Regularidade)</option>
+                            <option value="CRAF">CRAF (Arma)</option>
+                            <option value="GT">Guia de Tráfego (GT)</option>
+                            <option value="MANEJO">Manejo IBAMA</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => removerItem(item.id)}
+                            className="text-gray-500 hover:text-red-400 p-1"
+                            title="Remover"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
+
+                      {item.tipo === 'CR' && (
+                        <div className="space-y-2">
+                          {(cliente.numeroCr || cliente.vencimentoCr) && (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">
+                              <RefreshCw size={12} className="shrink-0" />
+                              <span>
+                                Atualizando CR atual ({cliente.numeroCr || 'S/N'} • venc. {formatarDataBrCurta(cliente.vencimentoCr)}) → novo vencimento: <strong>{formatarDataBrCurta(item.vencimentoCr)}</strong>
+                              </span>
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº do CR</label>
+                              <input
+                                type="text"
+                                value={item.numeroCr || ''}
+                                onChange={(e) => atualizarItem(item.id, { numeroCr: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento do CR</label>
+                              <input
+                                type="date"
+                                value={item.vencimentoCr || ''}
+                                onChange={(e) => atualizarItem(item.id, { vencimentoCr: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {item.tipo === 'CR_IBAMA' && (
+                        <div className="space-y-2">
+                          {(cliente.numeroCrIbama || cliente.vencimentoCrIbama) ? (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 font-semibold">
+                              <RefreshCw size={12} className="shrink-0" />
+                              <span>
+                                CR IBAMA já cadastrado ({cliente.numeroCrIbama || 'S/N'} • venc. {formatarDataBrCurta(cliente.vencimentoCrIbama)}) → atualizando vencimento para <strong>{formatarDataBrCurta(item.vencimentoCrIbama)}</strong>
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300 font-semibold">
+                              <PlusCircle size={12} className="shrink-0" />
+                              <span>Novo cadastro de CR IBAMA (Certificado de Regularidade) no perfil do cliente</span>
+                            </div>
+                          )}
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº Registro CR IBAMA</label>
+                              <input
+                                type="text"
+                                value={item.numeroCrIbama || ''}
+                                onChange={(e) => atualizarItem(item.id, { numeroCrIbama: e.target.value })}
+                                placeholder="Ex: 8223833"
+                                className="input py-1.5 text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento CR IBAMA</label>
+                              <input
+                                type="date"
+                                value={item.vencimentoCrIbama || ''}
+                                onChange={(e) => atualizarItem(item.id, { vencimentoCrIbama: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {item.tipo === 'CRAF' && (
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                          <div>
+                            <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Modelo</label>
+                            <input
+                              type="text"
+                              value={item.modelo || ''}
+                              onChange={(e) => atualizarItem(item.id, { modelo: e.target.value })}
+                              className="input py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Calibre</label>
+                            <input
+                              type="text"
+                              value={item.calibre || ''}
+                              onChange={(e) => atualizarItem(item.id, { calibre: e.target.value })}
+                              className="input py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº Série</label>
+                            <input
+                              type="text"
+                              value={item.numeroSerie || ''}
+                              onChange={(e) => atualizarItem(item.id, { numeroSerie: e.target.value })}
+                              className="input py-1.5 text-xs font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Acervo</label>
+                            <select
+                              value={item.acervo || 'Tiro Desportivo'}
+                              onChange={(e) => atualizarItem(item.id, { acervo: e.target.value as 'Caça' | 'Tiro Desportivo' | 'Coleção' })}
+                              className="input py-1.5 text-xs"
+                            >
+                              <option value="Tiro Desportivo">Tiro Desportivo</option>
+                              <option value="Caça">Caça</option>
+                              <option value="Coleção">Coleção</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Venc. CRAF</label>
+                            <input
+                              type="date"
+                              value={item.vencimentoCraf || ''}
+                              onChange={(e) => atualizarItem(item.id, { vencimentoCraf: e.target.value })}
+                              className="input py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {item.tipo === 'GT' && (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Arma Vinculada</label>
+                              <select
+                                value={item.gtArmaTargetKey || ''}
+                                onChange={(e) => atualizarItem(item.id, { gtArmaTargetKey: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              >
+                                <option value="">-- Selecione a arma --</option>
+                                {opcoesArmasParaGt.map((op) => (
+                                  <option key={op.key} value={op.key}>
+                                    {op.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Finalidade</label>
+                              <select
+                                value={item.gtTipo || 'Treino'}
+                                onChange={(e) => atualizarItem(item.id, { gtTipo: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              >
+                                <option value="Treino">Treino</option>
+                                <option value="Caça">Caça</option>
+                                <option value="Caça Treino">Caça Treino</option>
+                                <option value="Manutenção">Manutenção</option>
+                                <option value="Transferência">Transferência</option>
+                                <option value="Outro">Outro</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Destino</label>
+                              <input
+                                type="text"
+                                value={item.gtDestino || ''}
+                                onChange={(e) => atualizarItem(item.id, { gtDestino: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento GT</label>
+                              <input
+                                type="date"
+                                value={item.gtVencimento || ''}
+                                onChange={(e) => atualizarItem(item.id, { gtVencimento: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Verificação de GTs já cadastradas na arma vinculada */}
+                          {gtsDaArmaSelecionada.length > 0 && (
+                            <div
+                              className={`p-2.5 rounded-lg border space-y-2 ${
+                                gtSelecionadaExistente
+                                  ? 'bg-amber-500/10 border-amber-500/35'
+                                  : 'bg-brand-blue/10 border-brand-blue/30'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span
+                                  className={`text-[11px] font-bold flex items-center gap-1.5 ${
+                                    gtSelecionadaExistente ? 'text-amber-300' : 'text-brand-blue-light'
+                                  }`}
+                                >
+                                  {gtSelecionadaExistente ? (
+                                    <>
+                                      <RefreshCw size={12} className="shrink-0" />
+                                      <span>
+                                        ATUALIZAÇÃO DE VENCIMENTO: GT ({gtSelecionadaExistente.tipo} • {gtSelecionadaExistente.destino || 'Sem destino'}) de{' '}
+                                        {formatarDataBrCurta(gtSelecionadaExistente.vencimento)} → <strong>{formatarDataBrCurta(item.gtVencimento)}</strong>
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <PlusCircle size={12} className="shrink-0" />
+                                      <span>
+                                        NOVA GUIA • Esta arma já possui {gtsDaArmaSelecionada.length} guia(s) cadastrada(s) — confirme abaixo se é uma nova guia ou atualização:
+                                      </span>
+                                    </>
+                                  )}
+                                </span>
+                              </div>
+
+                              <div>
+                                <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">
+                                  Ação para esta Guia de Tráfego
+                                </label>
+                                <select
+                                  value={item.gtAcao === 'atualizar' && item.gtExistenteId ? `update:${item.gtExistenteId}` : 'new'}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === 'new') {
+                                      atualizarItem(item.id, { gtAcao: 'nova', gtExistenteId: undefined });
+                                    } else {
+                                      atualizarItem(item.id, {
+                                        gtAcao: 'atualizar',
+                                        gtExistenteId: val.replace('update:', ''),
+                                      });
+                                    }
+                                  }}
+                                  className="input py-1.5 text-xs"
+                                >
+                                  <option value="new">➕ Cadastrar como NOVA Guia de Tráfego</option>
+                                  {gtsDaArmaSelecionada.map((g) => (
+                                    <option key={g.id} value={`update:${g.id}`}>
+                                      🔄 Atualizar vencimento da GT existente: {g.tipo} • {g.destino || 'Sem destino'} (venc. {formatarDataBrCurta(g.vencimento)})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {item.tipo === 'MANEJO' && (
+                        <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Fazenda / Propriedade</label>
+                              <input
+                                type="text"
+                                value={item.nomeFazenda || ''}
+                                onChange={(e) => atualizarItem(item.id, { nomeFazenda: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº CAR</label>
+                              <input
+                                type="text"
+                                value={item.numeroCar || ''}
+                                onChange={(e) => atualizarItem(item.id, { numeroCar: e.target.value })}
+                                className="input py-1.5 text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento Manejo</label>
+                              <input
+                                type="date"
+                                value={item.manejoVencimento || ''}
+                                onChange={(e) => atualizarItem(item.id, { manejoVencimento: e.target.value })}
+                                className="input py-1.5 text-xs"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Verificação automática de Fazenda já cadastrada pelo Nº CAR */}
+                          {manejosExistentes.length > 0 && (
+                            <div
+                              className={`p-2.5 rounded-lg border space-y-2 ${
+                                manejoSelecionadoExistente
+                                  ? 'bg-amber-500/10 border-amber-500/35'
+                                  : 'bg-emerald-500/10 border-emerald-500/25'
+                              }`}
+                            >
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {manejoSelecionadoExistente ? (
+                                  <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                                    <RefreshCw size={12} className="shrink-0" />
+                                    <span>
+                                      FAZENDA JÁ CADASTRADA (CAR ENCONTRADO): <strong>{manejoSelecionadoExistente.nomeFazenda}</strong> • Ajustando apenas vencimento de{' '}
+                                      {formatarDataBrCurta(manejoSelecionadoExistente.vencimento)} → <strong>{formatarDataBrCurta(item.manejoVencimento)}</strong>
+                                    </span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                                    <PlusCircle size={12} className="shrink-0" />
+                                    <span>
+                                      CAR não encontrado nas {manejosExistentes.length} fazenda(s) cadastrada(s) — será cadastrada como nova autorização de manejo.
+                                    </span>
+                                  </span>
+                                )}
+                              </div>
+
+                              <div>
+                                <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">
+                                  Ação para esta Autorização de Manejo
+                                </label>
+                                <select
+                                  value={
+                                    item.manejoAcao === 'atualizar' && item.manejoExistenteId
+                                      ? `update:${item.manejoExistenteId}`
+                                      : 'new'
+                                  }
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    if (val === 'new') {
+                                      atualizarItem(item.id, { manejoAcao: 'nova', manejoExistenteId: undefined });
+                                    } else {
+                                      atualizarItem(item.id, {
+                                        manejoAcao: 'atualizar',
+                                        manejoExistenteId: val.replace('update:', ''),
+                                      });
+                                    }
+                                  }}
+                                  className="input py-1.5 text-xs"
+                                >
+                                  <option value="new">➕ Cadastrar como NOVA Fazenda / Autorização de Manejo</option>
+                                  {manejosExistentes.map((m) => (
+                                    <option key={m.id} value={`update:${m.id}`}>
+                                      🔄 Atualizar vencimento da fazenda: {m.nomeFazenda} (CAR: {m.numeroCar ? m.numeroCar.slice(0, 22) + '...' : 'S/N'} • venc. {formatarDataBrCurta(m.vencimento)})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-
-                    {item.tipo === 'CR' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº do CR</label>
-                          <input
-                            type="text"
-                            value={item.numeroCr || ''}
-                            onChange={(e) => atualizarItem(item.id, { numeroCr: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento do CR</label>
-                          <input
-                            type="date"
-                            value={item.vencimentoCr || ''}
-                            onChange={(e) => atualizarItem(item.id, { vencimentoCr: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {item.tipo === 'CRAF' && (
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Modelo</label>
-                          <input
-                            type="text"
-                            value={item.modelo || ''}
-                            onChange={(e) => atualizarItem(item.id, { modelo: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Calibre</label>
-                          <input
-                            type="text"
-                            value={item.calibre || ''}
-                            onChange={(e) => atualizarItem(item.id, { calibre: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº Série</label>
-                          <input
-                            type="text"
-                            value={item.numeroSerie || ''}
-                            onChange={(e) => atualizarItem(item.id, { numeroSerie: e.target.value })}
-                            className="input py-1.5 text-xs font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Acervo</label>
-                          <select
-                            value={item.acervo || 'Tiro Desportivo'}
-                            onChange={(e) => atualizarItem(item.id, { acervo: e.target.value as 'Caça' | 'Tiro Desportivo' | 'Coleção' })}
-                            className="input py-1.5 text-xs"
-                          >
-                            <option value="Tiro Desportivo">Tiro Desportivo</option>
-                            <option value="Caça">Caça</option>
-                            <option value="Coleção">Coleção</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Venc. CRAF</label>
-                          <input
-                            type="date"
-                            value={item.vencimentoCraf || ''}
-                            onChange={(e) => atualizarItem(item.id, { vencimentoCraf: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {item.tipo === 'GT' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Arma Vinculada</label>
-                          <select
-                            value={item.gtArmaTargetKey || ''}
-                            onChange={(e) => atualizarItem(item.id, { gtArmaTargetKey: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          >
-                            <option value="">-- Selecione a arma --</option>
-                            {opcoesArmasParaGt.map((op) => (
-                              <option key={op.key} value={op.key}>
-                                {op.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Finalidade</label>
-                          <select
-                            value={item.gtTipo || 'Treino'}
-                            onChange={(e) => atualizarItem(item.id, { gtTipo: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          >
-                            <option value="Treino">Treino</option>
-                            <option value="Caça">Caça</option>
-                            <option value="Caça Treino">Caça Treino</option>
-                            <option value="Manutenção">Manutenção</option>
-                            <option value="Transferência">Transferência</option>
-                            <option value="Outro">Outro</option>
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Destino</label>
-                          <input
-                            type="text"
-                            value={item.gtDestino || ''}
-                            onChange={(e) => atualizarItem(item.id, { gtDestino: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento GT</label>
-                          <input
-                            type="date"
-                            value={item.gtVencimento || ''}
-                            onChange={(e) => atualizarItem(item.id, { gtVencimento: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                      </div>
-                    )}
-
-                    {item.tipo === 'MANEJO' && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Fazenda / Propriedade</label>
-                          <input
-                            type="text"
-                            value={item.nomeFazenda || ''}
-                            onChange={(e) => atualizarItem(item.id, { nomeFazenda: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Nº CAR</label>
-                          <input
-                            type="text"
-                            value={item.numeroCar || ''}
-                            onChange={(e) => atualizarItem(item.id, { numeroCar: e.target.value })}
-                            className="input py-1.5 text-xs font-mono"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] uppercase font-bold text-gray-400 block mb-1">Vencimento Manejo</label>
-                          <input
-                            type="date"
-                            value={item.manejoVencimento || ''}
-                            onChange={(e) => atualizarItem(item.id, { manejoVencimento: e.target.value })}
-                            className="input py-1.5 text-xs"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

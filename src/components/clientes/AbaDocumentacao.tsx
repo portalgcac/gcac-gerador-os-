@@ -1093,6 +1093,8 @@ export function AbaDocumentacao({ cliente, armaIdInicial, cacEmpresaId, podeEdit
         onFechar={() => setModalLoteRadarAberto(false)}
         cliente={cliente}
         armasExistentes={armas}
+        gtsExistentesPorArma={gtsPorArma}
+        manejosExistentes={manejos}
         cacEmpresaId={cacEmpresaId}
         onConcluido={async () => {
           carregadoUmaVez.current = false;
