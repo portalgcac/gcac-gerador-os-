@@ -410,3 +410,307 @@ export async function gerarPdfDeclaracaoBlob(
     }
   }
 }
+
+export interface ArmaAnexoAUsoRestrito {
+  produto: string;
+  marca: string;
+  modelo: string;
+  calibre: string;
+  quantidade: string;
+}
+
+export interface DadosAnexoAUsoRestrito {
+  cargo: string;
+  nome: string;
+  identificacao: string;
+  cpf: string;
+  email: string;
+  endereco: string;
+  cidadeUf: string;
+  telefone: string;
+  dataRequerimento: string; // DD/MM/AAAA
+  armas: ArmaAnexoAUsoRestrito[];
+}
+
+function escaparHtml(valor?: string): string {
+  return (valor || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function montarHtmlAnexoAUsoRestrito(dados: DadosAnexoAUsoRestrito): string {
+  const cpfFmt = dados.cpf ? formatarCPF(dados.cpf) : '';
+  const cargo = escaparHtml(dados.cargo || 'CAC');
+  const nome = escaparHtml(dados.nome || '');
+  const identificacao = escaparHtml(dados.identificacao || '');
+  const email = escaparHtml(dados.email || '');
+  const endereco = escaparHtml(dados.endereco || '');
+  const cidadeUf = escaparHtml(dados.cidadeUf || '');
+  const telefone = escaparHtml(dados.telefone || '');
+  const dataReq = escaparHtml(dados.dataRequerimento || '');
+
+  // Garante pelo menos 2 linhas na tabela de armas (igual ao formulário oficial, com "-" na linha vazia)
+  const linhasArmas: ArmaAnexoAUsoRestrito[] = [...(dados.armas || [])];
+  if (linhasArmas.length === 0) {
+    linhasArmas.push({ produto: '', marca: '', modelo: '', calibre: '', quantidade: '' });
+  }
+  if (linhasArmas.length === 1) {
+    linhasArmas.push({ produto: '-', marca: '-', modelo: '-', calibre: '-', quantidade: '-' });
+  }
+
+  const linhasArmasHtml = linhasArmas
+    .map((arma, idx) => {
+      const linhaVazia =
+        arma.produto === '-' &&
+        arma.marca === '-' &&
+        arma.modelo === '-' &&
+        arma.calibre === '-' &&
+        arma.quantidade === '-';
+      const align = linhaVazia ? 'center' : 'left';
+      const borderBottom = idx === linhasArmas.length - 1 ? 'border-bottom: none;' : 'border-bottom: 1px solid #000000;';
+      return `
+        <tr>
+          <td style="border-top: 1px solid #000000; border-right: 1px solid #000000; ${borderBottom} padding: 3px 6px; text-align: ${align}; width: 29%;">${escaparHtml(arma.produto || '-')}</td>
+          <td style="border-top: 1px solid #000000; border-right: 1px solid #000000; ${borderBottom} padding: 3px 6px; text-align: ${align}; width: 13%;">${escaparHtml(arma.marca || '-')}</td>
+          <td style="border-top: 1px solid #000000; border-right: 1px solid #000000; ${borderBottom} padding: 3px 6px; text-align: ${align}; width: 17%;">${escaparHtml(arma.modelo || '-')}</td>
+          <td style="border-top: 1px solid #000000; border-right: 1px solid #000000; ${borderBottom} padding: 3px 6px; text-align: ${align}; width: 16%;">${escaparHtml(arma.calibre || '-')}</td>
+          <td style="border-top: 1px solid #000000; ${borderBottom} padding: 3px 6px; text-align: ${align}; width: 25%;">${escaparHtml(arma.quantidade || '-')}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  return `
+    <div style="width: 100%; background-color: #FFFFFF; color: #000000; font-family: 'Calibri', Arial, Helvetica, sans-serif; font-size: 12.5px; line-height: 1.38; box-sizing: border-box;">
+      <!-- Cabeçalho oficial SEM LOGO DO ESCRITÓRIO -->
+      <div style="text-align: center; margin-bottom: 6px; line-height: 1.35;">
+        <div style="font-size: 12.5px; font-weight: normal; color: #000000;">ANEXO A</div>
+        <div style="font-size: 12.5px; font-weight: normal; color: #000000;">MODELO DE REQUERIMENTO PARA AUTORIZAÇÃO DE AQUISIÇÃO DE ARMA DE FOGO DE USO RESTRITO</div>
+      </div>
+
+      <!-- Quadro Principal (100% fiel ao Anexo A) -->
+      <table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; table-layout: fixed;">
+        <!-- Faixa Título -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; text-align: center; font-weight: bold; padding: 4px 6px; font-size: 13px; color: #000000;">
+            REQUERIMENTO PARA AUTORIZAÇÃO DE AQUISIÇÃO DE ARMA DE FOGO DE USO RESTRITO
+          </td>
+        </tr>
+
+        <!-- 1. IDENTIFICAÇÃO DO ADQUIRENTE -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            1. IDENTIFICAÇÃO DO ADQUIRENTE
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 0; border: 1px solid #000000;">
+            <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+              <tr>
+                <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; padding: 3px 6px; width: 31%;">
+                  Cargo: ${cargo}
+                </td>
+                <td colspan="2" style="border-bottom: 1px solid #000000; padding: 3px 6px; width: 69%;">
+                  Nome: ${nome}
+                </td>
+              </tr>
+              <tr>
+                <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; padding: 3px 6px; width: 31%;">
+                  Identificação: ${identificacao}
+                </td>
+                <td style="border-right: 1px solid #000000; border-bottom: 1px solid #000000; padding: 3px 6px; width: 29%;">
+                  CPF: ${escaparHtml(cpfFmt)}
+                </td>
+                <td style="border-bottom: 1px solid #000000; padding: 3px 6px; width: 40%; word-break: break-word;">
+                  E-mail: ${email}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="3" style="border-bottom: 1px solid #000000; padding: 3px 6px;">
+                  Endereço: ${endereco}
+                </td>
+              </tr>
+              <tr>
+                <td colspan="2" style="border-right: 1px solid #000000; padding: 3px 6px; width: 60%;">
+                  Cidade/UF: ${cidadeUf}
+                </td>
+                <td style="padding: 3px 6px; width: 40%;">
+                  Telefone: ${telefone}
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- 2. ARMAS A SEREM ADQUIRIDAS -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            2. ARMAS A SEREM ADQUIRIDAS
+          </td>
+        </tr>
+        <tr>
+          <td style="padding: 0; border: 1px solid #000000;">
+            <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+              <tr>
+                <th style="border: 1px solid #000000; border-top: none; border-left: none; padding: 3px 6px; text-align: center; font-weight: normal; width: 29%;">Produtos</th>
+                <th style="border: 1px solid #000000; border-top: none; padding: 3px 6px; text-align: center; font-weight: normal; width: 13%;">Marca</th>
+                <th style="border: 1px solid #000000; border-top: none; padding: 3px 6px; text-align: center; font-weight: normal; width: 17%;">Modelo</th>
+                <th style="border: 1px solid #000000; border-top: none; padding: 3px 6px; text-align: center; font-weight: normal; width: 16%;">Calibre</th>
+                <th style="border: 1px solid #000000; border-top: none; border-right: none; padding: 3px 6px; text-align: center; font-weight: normal; width: 25%;">Quantidade</th>
+              </tr>
+              ${linhasArmasHtml}
+            </table>
+          </td>
+        </tr>
+
+        <!-- 3. ANEXOS -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            3. ANEXOS
+          </td>
+        </tr>
+        <tr>
+          <td style="border: 1px solid #000000; padding: 4px 6px 10px 6px;">
+            (conforme previsto no §3º do art. 6º desta Portaria)
+          </td>
+        </tr>
+
+        <!-- 4. SOLICITAÇÃO DE AUTORIZAÇÃO -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            4. SOLICITAÇÃO DE AUTORIZAÇÃO
+          </td>
+        </tr>
+        <tr>
+          <td style="border: 1px solid #000000; padding: 5px 6px 6px 6px;">
+            <div style="margin-bottom: 3px;">
+              Requeiro autorização para aquisição da(s) armas de fogo de uso restrito relacionada(s) no item 2 (ARMAS A SEREM ADQUIRIDAS).
+            </div>
+            <div style="margin-bottom: 18px;">
+              A quantidade de arma(s) de fogo a ser(em) adquirida(s), somada(s) às que já possuo, não excede o previsto no art. 2º da portaria conjunta COLOG/C EX e DPA/PF nº 01, de 29 de novembro de 2024.
+            </div>
+            <div style="margin-bottom: 38px;">
+              ${dataReq}
+            </div>
+            <div style="text-align: center; line-height: 1.45;">
+              <div>Assinatura digital (.gov.br ou ICP-Brasil)</div>
+              <div>Requerente</div>
+              <div>${nome}</div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- 5. ANUÊNCIA DO ÓRGÃO DE VINCULAÇÃO DO ADQUIRENTE -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            5. ANUÊNCIA DO ÓRGÃO DE VINCULAÇÃO DO ADQUIRENTE
+          </td>
+        </tr>
+        <tr>
+          <td style="border: 1px solid #000000; padding: 5px 6px 6px 6px;">
+            <div>( &nbsp; ) Favorável</div>
+            <div>Encaminhe-se à Polícia Federal</div>
+            <div>( &nbsp; ) Desfavorável</div>
+            <div style="margin-bottom: 24px;">Motivos:</div>
+            <div style="text-align: center; line-height: 1.45;">
+              <div>Assinatura digital (.gov.br ou ICP-Brasil)</div>
+              <div>Órgão de vinculação</div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- 6. DECISÃO DO SINARM -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            6. DECISÃO DO SINARM
+          </td>
+        </tr>
+        <tr>
+          <td style="border: 1px solid #000000; padding: 5px 6px 6px 6px;">
+            <div>( &nbsp; ) Favorável</div>
+            <div style="margin-bottom: 14px;">Encaminhe-se ao Serviço de Fiscalização de Produtos Controlados (SFPC) da ________ RM para autorização.</div>
+            <div>( &nbsp; ) Desfavorável</div>
+            <div style="margin-bottom: 42px;">Motivos: _______________________________________________________________________________</div>
+            <div style="text-align: center; line-height: 1.45;">
+              <div>Assinatura digital (.gov.br ou ICP-Brasil)</div>
+            </div>
+          </td>
+        </tr>
+
+        <!-- 7. DESPACHO DO SFPC/RM -->
+        <tr>
+          <td style="border: 1px solid #000000; background-color: #D9D9D9; padding: 3px 6px; font-size: 12.5px; color: #000000;">
+            7. DESPACHO DO SFPC/RM
+          </td>
+        </tr>
+        <tr>
+          <td style="border: 1px solid #000000; padding: 5px 6px 6px 6px;">
+            <div>( &nbsp; ) Deferido em ________ de ____/____/____ &nbsp; Validade da autorização : até ____/____/____ .</div>
+            <div>- Informe-se à Polícia Federal.</div>
+            <div>( &nbsp; ) Indeferido em ________ de ____/____/____</div>
+            <div style="margin-bottom: 58px;">Motivos:</div>
+            <div style="text-align: center;">SFPC</div>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+export async function gerarPdfAnexoAUsoRestritoBlob(dados: DadosAnexoAUsoRestrito): Promise<Blob> {
+  const container = document.createElement('div');
+  container.className = 'pdf-render-anexo-a-container';
+  container.style.position = 'fixed';
+  container.style.left = '0';
+  container.style.top = '0';
+  container.style.width = '794px'; // A4 a 96 DPI
+  container.style.minHeight = '1122px'; // A4 altura
+  container.style.padding = '28px 48px 28px 48px';
+  container.style.boxSizing = 'border-box';
+  container.style.backgroundColor = '#FFFFFF';
+  container.style.color = '#000000';
+  container.style.zIndex = '-99999';
+  container.style.pointerEvents = 'none';
+  container.style.opacity = '1';
+
+  container.innerHTML = montarHtmlAnexoAUsoRestrito(dados);
+  document.body.appendChild(container);
+
+  try {
+    await new Promise((r) => setTimeout(r, 60));
+
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      logging: false,
+      backgroundColor: '#FFFFFF',
+      windowWidth: 794,
+    });
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageWidthMm = 210;
+    const pageHeightMm = 297;
+    const totalHeightMm = (canvas.height * pageWidthMm) / canvas.width;
+    const imgData = canvas.toDataURL('image/jpeg', 0.98);
+
+    // Encaixe exato em 1 única página A4 sem cortes
+    const fator = totalHeightMm > pageHeightMm ? pageHeightMm / totalHeightMm : 1;
+    const larguraFinal = pageWidthMm * fator;
+    const alturaFinal = totalHeightMm * fator;
+    const offsetX = (pageWidthMm - larguraFinal) / 2;
+
+    doc.addImage(imgData, 'JPEG', offsetX, 0, larguraFinal, alturaFinal, undefined, 'FAST');
+    return doc.output('blob');
+  } catch (err) {
+    console.error('Erro na renderização do PDF do Anexo A:', err);
+    throw err;
+  } finally {
+    if (document.body.contains(container)) {
+      document.body.removeChild(container);
+    }
+  }
+}

@@ -7,7 +7,12 @@ import {
 } from 'lucide-react';
 import { useClientes } from '../../context/ClientesContext';
 import { Cliente, ModeloDeclaracao } from '../../types';
-import { gerarPdfDeclaracaoBlob } from '../../services/geradorPdfDeclaracao';
+import {
+  gerarPdfDeclaracaoBlob,
+  gerarPdfAnexoAUsoRestritoBlob,
+  montarHtmlAnexoAUsoRestrito,
+  ArmaAnexoAUsoRestrito,
+} from '../../services/geradorPdfDeclaracao';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
 
 function formatarDataBr(dataStr?: string): string {
@@ -693,6 +698,9 @@ export function GerenciadorDeclaracoes() {
     nome: '',
     rg: '',
     cpf: '',
+    email: '',
+    contato: '',
+    cidadeUf: '',
     dataNascimento: '',
     nomePai: '',
     nomeMae: '',
@@ -701,6 +709,13 @@ export function GerenciadorDeclaracoes() {
     vencimentoCr: '',
     clubeFiliado: ''
   });
+
+  // Estados exclusivos do ANEXO A (Requerimento de Aquisição de Arma de Fogo de Uso Restrito)
+  const [cargoUsoRestrito, setCargoUsoRestrito] = useState('CAC');
+  const [dataUsoRestrito, setDataUsoRestrito] = useState(() => new Date().toISOString().split('T')[0]);
+  const [armasUsoRestrito, setArmasUsoRestrito] = useState<ArmaAnexoAUsoRestrito[]>([
+    { produto: '', marca: '', modelo: '', calibre: '', quantidade: '01' }
+  ]);
   
   const [dadosClube, setDadosClube] = useState({
     nome: '',
@@ -740,6 +755,8 @@ export function GerenciadorDeclaracoes() {
         nome: dadosCliente.nome || 'Pessoa Não Cadastrada',
         rg: dadosCliente.rg,
         cpf: dadosCliente.cpf,
+        email: dadosCliente.email,
+        contato: dadosCliente.contato,
         dataNascimento: dadosCliente.dataNascimento,
         nomePai: dadosCliente.nomePai,
         nomeMae: dadosCliente.nomeMae,
@@ -756,6 +773,8 @@ export function GerenciadorDeclaracoes() {
       nome: dadosCliente.nome,
       rg: dadosCliente.rg,
       cpf: dadosCliente.cpf,
+      email: dadosCliente.email,
+      contato: dadosCliente.contato,
       dataNascimento: dadosCliente.dataNascimento,
       nomePai: dadosCliente.nomePai,
       nomeMae: dadosCliente.nomeMae,
@@ -797,6 +816,31 @@ export function GerenciadorDeclaracoes() {
     const t = (tituloManual || modeloSelecionado?.titulo || '').toUpperCase();
     return t.includes('ENDEREÇO') || t.includes('ENDERECO') || t.includes('RESIDÊNCIA') || t.includes('RESIDENCIA');
   }, [tituloManual, modeloSelecionado]);
+
+  const isRequerimentoUsoRestrito = useMemo(() => {
+    if (!modeloSelecionado) return false;
+    const t = (modeloSelecionado.titulo || '').toUpperCase();
+    return (
+      t.includes('USO RESTRITO') ||
+      (t.includes('ANEXO A') && t.includes('AQUISI'))
+    );
+  }, [modeloSelecionado]);
+
+  const htmlPreviewUsoRestrito = useMemo(() => {
+    if (!isRequerimentoUsoRestrito) return '';
+    return montarHtmlAnexoAUsoRestrito({
+      cargo: cargoUsoRestrito || 'CAC',
+      nome: dadosCliente.nome || '',
+      identificacao: dadosCliente.rg || '',
+      cpf: dadosCliente.cpf || '',
+      email: dadosCliente.email || '',
+      endereco: dadosCliente.endereco || '',
+      cidadeUf: dadosCliente.cidadeUf || '',
+      telefone: dadosCliente.contato || '',
+      dataRequerimento: formatarDataBr(dataUsoRestrito),
+      armas: armasUsoRestrito,
+    });
+  }, [isRequerimentoUsoRestrito, cargoUsoRestrito, dadosCliente, dataUsoRestrito, armasUsoRestrito]);
 
   const handleVoltar = () => {
     const cid = (clienteSelecionadoId && clienteSelecionadoId !== 'avulso')
@@ -995,6 +1039,9 @@ export function GerenciadorDeclaracoes() {
           nome: '',
           rg: '',
           cpf: '',
+          email: '',
+          contato: '',
+          cidadeUf: '',
           dataNascimento: '',
           nomePai: '',
           nomeMae: '',
@@ -1006,10 +1053,23 @@ export function GerenciadorDeclaracoes() {
       } else if (clienteSelecionadoId) {
         const client = clientes.find(c => c.id === clienteSelecionadoId);
         if (client) {
+          let cidadeUfDerivada = '';
+          if (client.cidade) {
+            cidadeUfDerivada = client.estado ? `${client.cidade} - ${client.estado}` : client.cidade;
+          } else if (client.endereco) {
+            const matchCidadeUf = client.endereco.match(/([A-Za-zÀ-ÿ\s]{2,40})\s*[-/]\s*([A-Z]{2})(?:\s|$|,)/);
+            if (matchCidadeUf) {
+              cidadeUfDerivada = `${matchCidadeUf[1].trim()} - ${matchCidadeUf[2].trim()}`;
+            }
+          }
+
           setDadosCliente({
             nome: client.nome || '',
             rg: client.rg || '',
             cpf: client.cpf || '',
+            email: client.email || '',
+            contato: client.contato || '',
+            cidadeUf: cidadeUfDerivada,
             dataNascimento: client.dataNascimento || '',
             nomePai: client.nomePai || '',
             nomeMae: client.nomeMae || '',
@@ -1024,6 +1084,9 @@ export function GerenciadorDeclaracoes() {
           nome: '',
           rg: '',
           cpf: '',
+          email: '',
+          contato: '',
+          cidadeUf: '',
           dataNascimento: '',
           nomePai: '',
           nomeMae: '',
@@ -1213,13 +1276,22 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
   const camposFaltantes = useMemo(() => {
     if (!clienteSelecionado) return [];
     const faltantes = [];
+    if (isRequerimentoUsoRestrito) {
+      if (!dadosCliente.rg) faltantes.push('Identificação (RG)');
+      if (!dadosCliente.cpf) faltantes.push('CPF');
+      if (!dadosCliente.email) faltantes.push('E-mail');
+      if (!dadosCliente.endereco) faltantes.push('Endereço');
+      if (!dadosCliente.cidadeUf) faltantes.push('Cidade/UF');
+      if (!dadosCliente.contato) faltantes.push('Telefone');
+      return faltantes;
+    }
     if (!clienteSelecionado.rg) faltantes.push('RG');
     if (!clienteSelecionado.dataNascimento) faltantes.push('Data de Nascimento');
     if (!clienteSelecionado.nomePai) faltantes.push('Nome do Pai');
     if (!clienteSelecionado.nomeMae) faltantes.push('Nome da Mãe');
     if (!clienteSelecionado.endereco) faltantes.push('Endereço');
     return faltantes;
-  }, [clienteSelecionado]);
+  }, [clienteSelecionado, isRequerimentoUsoRestrito, dadosCliente]);
 
   const handleCopiarTexto = () => {
     if (!textoEditado) return;
@@ -1229,9 +1301,32 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
   };
 
   const handleGerarPdf = async () => {
-    if (!textoEditado || !tituloManual || !clienteSelecionado) return;
+    if (!clienteSelecionado) return;
+    if (!isRequerimentoUsoRestrito && (!textoEditado || !tituloManual)) return;
     setGerandoPdf(true);
     try {
+      if (isRequerimentoUsoRestrito) {
+        const blob = await gerarPdfAnexoAUsoRestritoBlob({
+          cargo: cargoUsoRestrito || 'CAC',
+          nome: dadosCliente.nome || clienteSelecionado.nome,
+          identificacao: dadosCliente.rg || '',
+          cpf: dadosCliente.cpf || clienteSelecionado.cpf || '',
+          email: dadosCliente.email || '',
+          endereco: dadosCliente.endereco || '',
+          cidadeUf: dadosCliente.cidadeUf || '',
+          telefone: dadosCliente.contato || '',
+          dataRequerimento: formatarDataBr(dataUsoRestrito),
+          armas: armasUsoRestrito,
+        });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ANEXO_A_Requerimento_Uso_Restrito_${(dadosCliente.nome || clienteSelecionado.nome).replace(/\s+/g, '_')}.pdf`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+        return;
+      }
+
       const isAssinadoPorTerceiro = isDeclaracaoTerceiros && !!dadosTerceiro.nome.trim();
       const assinanteNome = isAssinadoPorTerceiro ? dadosTerceiro.nome.trim() : clienteSelecionado.nome;
       const assinanteCpf = isAssinadoPorTerceiro ? dadosTerceiro.cpf.trim() : clienteSelecionado.cpf;
@@ -1272,10 +1367,15 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
     if (!clienteSelecionadoId || clienteSelecionadoId === 'avulso') return;
     setSalvandoDadosCliente(true);
     try {
+      const partesCidadeUf = dadosCliente.cidadeUf.split(/[-/]/).map(s => s.trim()).filter(Boolean);
       await atualizarCliente(clienteSelecionadoId, {
         nome: dadosCliente.nome.trim(),
         cpf: dadosCliente.cpf.trim(),
         rg: dadosCliente.rg.trim(),
+        email: dadosCliente.email.trim(),
+        contato: dadosCliente.contato.trim(),
+        ...(partesCidadeUf[0] ? { cidade: partesCidadeUf[0] } : {}),
+        ...(partesCidadeUf[1] && partesCidadeUf[1].length === 2 ? { estado: partesCidadeUf[1].toUpperCase() } : {}),
         dataNascimento: dadosCliente.dataNascimento,
         nomePai: dadosCliente.nomePai.trim(),
         nomeMae: dadosCliente.nomeMae.trim(),
@@ -1565,12 +1665,72 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                   <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Endereço Completo</label>
                     <textarea
-                      placeholder="RUA, NÚMERO, BAIRRO, CIDADE - UF"
+                      placeholder="RUA, NÚMERO, BAIRRO, CEP"
                       className="input py-1.5 px-2.5 text-xs font-semibold mt-1 h-16 resize-none leading-normal"
                       value={dadosCliente.endereco}
                       onChange={e => setDadosCliente(prev => ({ ...prev, endereco: e.target.value }))}
                     />
                   </div>
+
+                  {isRequerimentoUsoRestrito && (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">E-mail</label>
+                          <input
+                            type="email"
+                            placeholder="email@exemplo.com"
+                            className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                            value={dadosCliente.email}
+                            onChange={e => setDadosCliente(prev => ({ ...prev, email: e.target.value }))}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Telefone</label>
+                          <input
+                            type="text"
+                            placeholder="(64) 99999-9999"
+                            className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                            value={dadosCliente.contato}
+                            onChange={e => setDadosCliente(prev => ({ ...prev, contato: e.target.value }))}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Cidade/UF</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: Jataí - GO"
+                            className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                            value={dadosCliente.cidadeUf}
+                            onChange={e => setDadosCliente(prev => ({ ...prev, cidadeUf: e.target.value }))}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Cargo (Item 1)</label>
+                          <input
+                            type="text"
+                            placeholder="CAC"
+                            className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                            value={cargoUsoRestrito}
+                            onChange={e => setCargoUsoRestrito(e.target.value)}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Data do Requerimento (Item 4)</label>
+                        <input
+                          type="date"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={dataUsoRestrito}
+                          onChange={e => setDataUsoRestrito(e.target.value)}
+                        />
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {clienteSelecionadoId && clienteSelecionadoId !== 'avulso' && (
@@ -1799,8 +1959,122 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               </div>
             )}
 
+            {/* Item 2 — Armas a Serem Adquiridas (ANEXO A — Preenchimento Manual) */}
+            {clienteSelecionado && isRequerimentoUsoRestrito && (
+              <div className="p-3.5 bg-brand-dark-4 border border-amber-500/40 rounded-xl space-y-3 shadow-sm">
+                <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                  <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                    <Sparkles size={13} className="text-amber-400" />
+                    2. Armas a Serem Adquiridas
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setArmasUsoRestrito(prev => [
+                        ...prev,
+                        { produto: '', marca: '', modelo: '', calibre: '', quantidade: '01' }
+                      ])
+                    }
+                    className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 flex items-center gap-1 transition-all"
+                  >
+                    <Plus size={11} /> Arma
+                  </button>
+                </div>
+
+                <div className="space-y-3 max-h-[340px] overflow-y-auto pr-1">
+                  {armasUsoRestrito.map((arma, idx) => (
+                    <div key={idx} className="p-2.5 rounded-lg bg-brand-dark-3/70 border border-brand-dark-5 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-bold text-gray-400 uppercase">Arma #{idx + 1}</span>
+                        {armasUsoRestrito.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => setArmasUsoRestrito(prev => prev.filter((_, i) => i !== idx))}
+                            className="text-[10px] text-red-400 hover:text-red-300 flex items-center gap-0.5"
+                          >
+                            <Trash2 size={11} /> Remover
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase block">Produtos</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: REVOLVER"
+                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            value={arma.produto}
+                            onChange={e => {
+                              const val = e.target.value.toUpperCase();
+                              setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, produto: val } : it)));
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase block">Marca</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: TAURUS"
+                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            value={arma.marca}
+                            onChange={e => {
+                              const val = e.target.value.toUpperCase();
+                              setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, marca: val } : it)));
+                            }}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase block">Modelo</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: RM66"
+                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            value={arma.modelo}
+                            onChange={e => {
+                              const val = e.target.value.toUpperCase();
+                              setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, modelo: val } : it)));
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase block">Calibre</label>
+                          <input
+                            type="text"
+                            placeholder="Ex: .357MAG"
+                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            value={arma.calibre}
+                            onChange={e => {
+                              const val = e.target.value.toUpperCase();
+                              setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, calibre: val } : it)));
+                            }}
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-bold text-gray-400 uppercase block">Quantidade</label>
+                          <input
+                            type="text"
+                            placeholder="01"
+                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            value={arma.quantidade}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, quantidade: val } : it)));
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Seção de Anexar ou Inserir Comprovante de Endereço */}
-            {clienteSelecionado && (
+            {clienteSelecionado && !isRequerimentoUsoRestrito && (
               <div className={`p-3.5 rounded-xl border transition-all ${
                 isDeclaracaoEndereco 
                   ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10' 
@@ -2003,18 +2277,20 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
             <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
               <h3 className="text-sm font-black text-white uppercase tracking-wider">Editor do Documento</h3>
               <div className="flex gap-2">
-                <button
-                  onClick={handleCopiarTexto}
-                  disabled={!textoEditado}
-                  className="btn-ghost py-1.5 px-3 text-xs flex items-center gap-1.5"
-                  title="Copiar Texto Formatado"
-                >
-                  {copiado ? <Check size={14} className="text-brand-green" /> : <Copy size={14} />}
-                  {copiado ? 'Copiado!' : 'Copiar Texto'}
-                </button>
+                {!isRequerimentoUsoRestrito && (
+                  <button
+                    onClick={handleCopiarTexto}
+                    disabled={!textoEditado}
+                    className="btn-ghost py-1.5 px-3 text-xs flex items-center gap-1.5"
+                    title="Copiar Texto Formatado"
+                  >
+                    {copiado ? <Check size={14} className="text-brand-green" /> : <Copy size={14} />}
+                    {copiado ? 'Copiado!' : 'Copiar Texto'}
+                  </button>
+                )}
                 <button
                   onClick={handleGerarPdf}
-                  disabled={!textoEditado || !clienteSelecionado || gerandoPdf}
+                  disabled={(!isRequerimentoUsoRestrito && !textoEditado) || !clienteSelecionado || gerandoPdf}
                   className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
                 >
                   <Download size={14} />
@@ -2023,7 +2299,23 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               </div>
             </div>
 
-            {modeloSelecionado ? (
+            {modeloSelecionado && isRequerimentoUsoRestrito ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2 text-xs text-emerald-300">
+                  <span className="font-bold">
+                    ✓ Formato Oficial ANEXO A (Portaria Conjunta COLOG/C Ex e DPA/PF nº 01/2024) — Sem logotipo do escritório
+                  </span>
+                  <span className="text-[11px] text-emerald-200/80">Pré-visualização em tempo real</span>
+                </div>
+                <div className="rounded-xl border border-brand-dark-5 bg-gray-200 p-3 sm:p-5 overflow-x-auto max-h-[680px] overflow-y-auto">
+                  <div
+                    className="mx-auto bg-white shadow-xl"
+                    style={{ width: '720px', minWidth: '680px', padding: '24px 36px' }}
+                    dangerouslySetInnerHTML={{ __html: htmlPreviewUsoRestrito }}
+                  />
+                </div>
+              </div>
+            ) : modeloSelecionado ? (
               <div className="space-y-4">
                 <div>
                   <label className="label">Título da Declaração (Editável)</label>

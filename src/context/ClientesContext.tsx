@@ -1814,6 +1814,11 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
         titulo: 'DECLARAÇÃO DE RESIDÊNCIA E COMPROVAÇÃO DE ENDEREÇO',
         texto: 'Eu, {{nome}}, nascido(a) em {{data_nascimento}}, filho(a) de {{nome_pai}} e {{nome_mae}}, portador(a) do RG nº {{rg}} e inscrito(a) no CPF sob o nº {{cpf}}, DECLARO sob as penas da lei, em especial o Art. 299 do Código Penal, para fins de instrução e deferimento de processo perante os órgãos de fiscalização (Exército Brasileiro / Polícia Federal), que resido e sou domiciliado(a) no endereço:\n\n{{endereco}}\n\nDeclaro ainda que as informações aqui prestadas são a mais lídima expressão da verdade, anexando a este documento a cópia/foto do respectivo comprovante de residência atualizado para fins de auditoria e conferência.\n\nPor ser verdade, firmo a presente declaração.',
         empresa_id: usuario.empresaId
+      },
+      {
+        titulo: 'ANEXO A - REQUERIMENTO PARA AUTORIZAÇÃO DE AQUISIÇÃO DE ARMA DE FOGO DE USO RESTRITO',
+        texto: 'MODELO OFICIAL ESTRUTURADO — ANEXO A (Portaria Conjunta COLOG/C Ex e DPA/PF nº 01, de 29 de novembro de 2024). Este modelo gera o formulário oficial em tabela sem logotipo do escritório, preenchido automaticamente com os dados do cliente (Item 1 e Item 4) e os dados da(s) arma(s) informados manualmente no Item 2.',
+        empresa_id: usuario.empresaId
       }
     ];
 
