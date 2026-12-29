@@ -1358,13 +1358,13 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
     const payload = {
       cliente_id: dados.clienteId,
-      tipo: dados.tipo,
-      modelo: dados.modelo,
-      calibre: dados.calibre,
-      fabricante: dados.fabricante,
-      numero_serie: dados.numeroSerie,
-      numero_sigma: dados.numeroSigma,
-      acervo: dados.acervo,
+      tipo: dados.tipo || 'Pistola',
+      modelo: dados.modelo ?? '',
+      calibre: dados.calibre ?? '',
+      fabricante: dados.fabricante ?? '',
+      numero_serie: dados.numeroSerie ?? '',
+      numero_sigma: dados.numeroSigma ?? '',
+      acervo: dados.acervo || 'Tiro Desportivo',
       vencimento_craf: dados.vencimentoCraf || null,
       craf_url: crafUrl || null,
       craf_em_renovacao: dados.crafEmRenovacao !== undefined ? dados.crafEmRenovacao : false,
@@ -1469,9 +1469,9 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
     const payload = {
       arma_id: dados.armaId,
-      tipo: dados.tipo,
+      tipo: dados.tipo || 'Treino',
       vencimento: dados.vencimento,
-      destino: dados.destino,
+      destino: dados.destino ?? '',
       arquivo_url: arquivoUrl || null,
       gt_em_renovacao: dados.gtEmRenovacao !== undefined ? dados.gtEmRenovacao : false,
       empresa_id: empresaId
@@ -1642,10 +1642,10 @@ export function ClientesProvider({ children }: { children: React.ReactNode }) {
 
     const payload = {
       cliente_id: dados.clienteId,
-      numero_car: dados.numeroCar,
-      nome_fazenda: dados.nomeFazenda,
-      nome_proprietario: dados.nomeProprietario,
-      cidade: dados.cidade,
+      numero_car: dados.numeroCar ?? '',
+      nome_fazenda: dados.nomeFazenda ?? '',
+      nome_proprietario: dados.nomeProprietario ?? '',
+      cidade: dados.cidade ?? '',
       vencimento: dados.vencimento,
       status: dados.status || 'Ativo',
       arquivo_url: arquivoUrl || null,

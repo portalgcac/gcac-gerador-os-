@@ -576,6 +576,32 @@ export function ModalImportarLoteRadar({
       return;
     }
 
+    // Validação prévia de datas obrigatórias no banco (evita erro de NOT NULL no meio do lote)
+    const itemSemVencimento = selecionados.find((i) => {
+      if (i.tipo === 'MANEJO') {
+        const existente =
+          i.manejoAcao === 'atualizar' && i.manejoExistenteId
+            ? manejosExistentes.find((m) => m.id === i.manejoExistenteId)
+            : undefined;
+        return !(i.manejoVencimento || existente?.vencimento);
+      }
+      if (i.tipo === 'GT') {
+        const armaId = i.gtArmaTargetKey?.startsWith('existing:')
+          ? i.gtArmaTargetKey.replace('existing:', '')
+          : undefined;
+        const existente =
+          armaId && i.gtAcao === 'atualizar' && i.gtExistenteId
+            ? (gtsExistentesPorArma[armaId] || []).find((g) => g.id === i.gtExistenteId)
+            : undefined;
+        return !(i.gtVencimento || existente?.vencimento);
+      }
+      return false;
+    });
+    if (itemSemVencimento) {
+      setErro(`Informe a data de vencimento do arquivo "${itemSemVencimento.nomeArquivo}" antes de salvar.`);
+      return;
+    }
+
     setSalvando(true);
     setErro(null);
 
@@ -755,6 +781,7 @@ export function ModalImportarLoteRadar({
               numeroCar: item.numeroCar || '',
               nomeFazenda: item.nomeFazenda || 'PROPRIEDADE RURAL',
               nomeProprietario: item.nomeProprietario || '',
+              cidade: '',
               vencimento: item.manejoVencimento || undefined,
               status: 'Ativo',
               manejoEmRenovacao: false,
