@@ -110,12 +110,17 @@ export function AppShell() {
   React.useEffect(() => {
     if (online && estaAutenticado && itensFila > 0 && !jaSincronizou) {
       setJaSincronizou(true);
-      sincronizarPendentes().finally(() => {
+      sincronizarPendentes({ interativo: false }).then((res) => {
+        // Só agenda nova tentativa automática se o token não estiver expirado
+        if (!res.precisaReconectar) {
+          setTimeout(() => setJaSincronizou(false), 30000);
+        }
+      }).catch(() => {
         setTimeout(() => setJaSincronizou(false), 30000);
       });
     }
     if (!online) setJaSincronizou(false);
-  }, [online, estaAutenticado, itensFila]);
+  }, [online, estaAutenticado, itensFila, jaSincronizou, sincronizarPendentes]);
 
   // Busca vínculos pendentes do CAC Individual
   React.useEffect(() => {

@@ -386,13 +386,32 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
   const hojeStr = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
   const tarefasPendentesHoje = lembretes.filter(l => l.data === hojeStr && !l.concluido).length;
   const [sincronizando, setSincronizando] = useState(false);
+  const [msgSync, setMsgSync] = useState<{ tipo: 'sucesso' | 'aviso' | 'erro'; texto: string } | null>(null);
   const [dropdownAberto, setDropdownAberto] = useState(false);
 
   const handleSyncManual = async () => {
     if (!online || sincronizando || itensFila === 0) return;
     setSincronizando(true);
-    await sincronizarPendentes();
-    setSincronizando(false);
+    setMsgSync(null);
+    try {
+      const res = await sincronizarPendentes({ interativo: true });
+      if (res.ok > 0 && res.erro === 0) {
+        setMsgSync({ tipo: 'sucesso', texto: `${res.ok} OS sincronizada${res.ok > 1 ? 's' : ''} no Drive!` });
+      } else if (res.precisaReconectar) {
+        setMsgSync({
+          tipo: 'aviso',
+          texto: res.motivo || 'Autorize o Google Drive no popup ou refaça login com Google.',
+        });
+      } else if (res.erro > 0) {
+        setMsgSync({
+          tipo: 'erro',
+          texto: `${res.ok} OK, ${res.erro} com falha no Drive.`,
+        });
+      }
+      setTimeout(() => setMsgSync(null), 7000);
+    } finally {
+      setSincronizando(false);
+    }
   };
 
   const linksFiltrados = filtrarLinks(usuario, temAcessoRecurso);
@@ -642,6 +661,19 @@ export function Sidebar({ onClose, isMobile }: SidebarProps = {}) {
                 : 'Tudo sincronizado'}
             </span>
           </div>
+          {msgSync && (
+            <p
+              className={`mt-1.5 px-1 text-[10px] leading-snug ${
+                msgSync.tipo === 'sucesso'
+                  ? 'text-brand-green'
+                  : msgSync.tipo === 'aviso'
+                  ? 'text-yellow-400'
+                  : 'text-red-400'
+              }`}
+            >
+              {msgSync.texto}
+            </p>
+          )}
         </div>
       )}
 

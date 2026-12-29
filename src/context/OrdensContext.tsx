@@ -1,7 +1,12 @@
 import React, { createContext, useContext, useCallback, useState, useEffect } from 'react';
 import { OrdemDeServico, StatusOS, FormaPagamento, CanalAtendimento, EventoHistorico } from '../types';
 import { supabase } from '../db/supabase';
-import { sincronizarOrdem as apiSincronizarOrdem, sincronizarPendentes as apiSincronizarPendentes } from '../services/driveSync';
+import {
+  sincronizarOrdem as apiSincronizarOrdem,
+  sincronizarPendentes as apiSincronizarPendentes,
+  OpcoesSyncDrive,
+  ResultadoSyncPendentes,
+} from '../services/driveSync';
 import { useAuth } from './AuthContext';
 import { useStatusConexao } from '../hooks/useStatusConexao';
 import { formatarData, isServicoProgramadoLiberado } from '../utils/formatters';
@@ -55,8 +60,8 @@ interface OrdensContextType {
   registrarPagamento: (ordemId: string, valor: number, metodo: FormaPagamento, dataPagamento?: string) => Promise<void>;
   removerPagamento: (ordemId: string, pagamentoId: string) => Promise<void>;
   sincronizarComPerfil: (ordemId: string) => Promise<boolean>;
-  sincronizarOrdem: (ordem: OrdemDeServico) => Promise<boolean>;
-  sincronizarPendentes: () => Promise<{ ok: number; erro: number }>;
+  sincronizarOrdem: (ordem: OrdemDeServico, opcoes?: OpcoesSyncDrive) => Promise<boolean>;
+  sincronizarPendentes: (opcoes?: OpcoesSyncDrive) => Promise<ResultadoSyncPendentes>;
   itensFila: number;
 }
 
@@ -254,21 +259,24 @@ export function OrdensProvider({ children }: { children: React.ReactNode }) {
 
   const totalPendentes = ordens.filter(o => o.status === 'Aguardando Pagamento').length;
 
-  const sincronizarOrdem = useCallback(async (ordem: OrdemDeServico): Promise<boolean> => {
-    const sucesso = await apiSincronizarOrdem(ordem);
+  const sincronizarOrdem = useCallback(async (ordem: OrdemDeServico, opcoes?: OpcoesSyncDrive): Promise<boolean> => {
+    const sucesso = await apiSincronizarOrdem(ordem, opcoes);
     if (sucesso) {
       await carregarOrdens();
     }
     return sucesso;
   }, [carregarOrdens]);
 
-  const sincronizarPendentes = useCallback(async (): Promise<{ ok: number; erro: number }> => {
-    const res = await apiSincronizarPendentes();
+  const sincronizarPendentes = useCallback(async (opcoes?: OpcoesSyncDrive): Promise<ResultadoSyncPendentes> => {
+    const res = await apiSincronizarPendentes({
+      empresaId: usuario?.empresaId,
+      ...opcoes,
+    });
     if (res.ok > 0) {
       await carregarOrdens();
     }
     return res;
-  }, [carregarOrdens]);
+  }, [carregarOrdens, usuario?.empresaId]);
 
   const criarOrdem = useCallback(async (
     dados: Omit<OrdemDeServico, 'id' | 'numero' | 'criadoEm' | 'atualizadoEm' | 'driveArquivoJsonId' | 'drivePdfId' | 'ultimaSincronizacao' | 'pendenteSincronizacao'>

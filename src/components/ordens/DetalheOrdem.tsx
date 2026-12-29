@@ -332,11 +332,11 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
     }
     setSincronizando(true);
     try {
-      const ok = await sincronizarOrdem(ordem);
+      const ok = await sincronizarOrdem(ordem, { interativo: true });
       if (ok) {
         mostrar('sucesso', 'OS sincronizada com o Google Drive com sucesso!');
       } else {
-        mostrar('erro', 'Falha na sincronização. Verifique sua conexão ou o login Google.');
+        mostrar('erro', 'Falha na sincronização. Libere o popup de autorização do Google Drive ou entre novamente com Google.');
       }
     } finally {
       setSincronizando(false);
@@ -911,7 +911,7 @@ export function DetalheOrdem({ ordem }: DetalheOrdemProps) {
       {/* ── Status de Sync ── */}
       <div className="card flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          {ordem.ultimaSincronizacao ? (
+          {ordem.ultimaSincronizacao && !ordem.pendenteSincronizacao ? (
             <>
               <CheckCircle size={18} className="text-brand-green" />
               <div>

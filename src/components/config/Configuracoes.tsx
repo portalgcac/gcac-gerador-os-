@@ -731,9 +731,13 @@ function ConfiguracoesPadrao() {
     }
     setSincronizando(true);
     try {
-      const { ok, erro } = await sincronizarPendentes();
-      if (erro === 0) {
-        mostrar('sucesso', `${ok} OS enviadas pro Google Drive com sucesso!`);
+      const { ok, erro, precisaReconectar, motivo } = await sincronizarPendentes({ interativo: true });
+      if (precisaReconectar) {
+        mostrar('aviso', motivo || 'Sessão do Google Drive expirada. Autorize o popup do Google ou entre novamente com Google.');
+      } else if (erro === 0 && ok > 0) {
+        mostrar('sucesso', `${ok} OS enviada${ok > 1 ? 's' : ''} pro Google Drive com sucesso!`);
+      } else if (erro === 0 && ok === 0) {
+        mostrar('info', 'Nenhuma OS pendente para sincronizar.');
       } else {
         mostrar('aviso', `${ok} sincronizadas, ${erro} com falha.`);
       }

@@ -979,3 +979,32 @@ export function useAuth(): AuthContextType {
 export function getAccessToken(): string | null {
   return sessionStorage.getItem('gcac_token');
 }
+
+export function setAccessToken(token: string): void {
+  if (!token) return;
+  try {
+    sessionStorage.setItem('gcac_token', token);
+    const raw = localStorage.getItem('gcac_usuario');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      parsed.accessToken = token;
+      localStorage.setItem('gcac_usuario', JSON.stringify(parsed));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAccessToken(): void {
+  try {
+    sessionStorage.removeItem('gcac_token');
+    const raw = localStorage.getItem('gcac_usuario');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      parsed.accessToken = '';
+      localStorage.setItem('gcac_usuario', JSON.stringify(parsed));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
