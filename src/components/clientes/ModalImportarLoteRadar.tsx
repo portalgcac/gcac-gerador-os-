@@ -223,34 +223,76 @@ function extrairDadosCr(text: string): { numeroCr?: string; vencimentoCr?: strin
 }
 
 function extrairDadosCrIbama(text: string): { numeroCrIbama?: string; vencimentoCrIbama?: string } {
+  const norm = text.replace(/\s+/g, ' ').trim();
   let numeroCrIbama: string | undefined;
   let vencimentoCrIbama: string | undefined;
 
-  const padroesNumero = [
-    /(?:NUMERO|N[º°O\.]?)\s*(?:DE\s*)?REGISTRO(?:\s*NO\s*(?:IBAMA|CTF(?:\/APP)?))?[\s:]+(\d{4,12})/,
-    /REGISTRO\s*(?:NO\s*)?(?:IBAMA|CTF(?:\/APP)?)[\s:]+(\d{4,12})/,
-    /CTF(?:\/APP)?[\s:]+(\d{4,12})/,
-    /CADASTRO\s+TECNICO\s+FEDERAL[\s\S]{0,60}?(\d{5,10})/,
-    /CERTIFICADO\s+DE\s+REGULARIDADE[\s\S]{0,80}?N[º°O\.]?[\s:]+(\d{4,12})/,
-    /\bREGISTRO[\s:]+(\d{5,10})\b/,
-  ];
+  // 1. Layout oficial IBAMA (CTF/AIDA) em tabela horizontal:
+  // "REGISTRO N.º | DATA DA CONSULTA: | CR EMITIDO EM: | CR VALIDO ATE:"
+  // "8053814      | 29/12/2026        | 29/12/2026     | 29/03/2027"
+  const tabelaOficialMatch = norm.match(
+    /REGISTRO\s*(?:N(?:\s*\.?\s*[º°Oª]|UM(?:ERO)?\.?|\.)?)?[\s:]*DATA\s+DA\s+CONSULTA[\s\S]{0,90}?(?:^|[\s:(])(\d{4,12})\s+(\d{2}\/\d{2}\/\d{4})\s+(\d{2}\/\d{2}\/\d{4})\s+(\d{2}\/\d{2}\/\d{4})/
+  );
+  if (tabelaOficialMatch) {
+    numeroCrIbama = tabelaOficialMatch[1].trim();
+    const [d, m, y] = tabelaOficialMatch[4].split('/');
+    vencimentoCrIbama = `${y}-${m}-${d}`;
+  }
 
-  for (const regex of padroesNumero) {
-    const m = text.match(regex);
-    if (m?.[1]) {
-      numeroCrIbama = m[1].trim();
-      break;
+  // 2. Padrões específicos para o número do Registro no IBAMA / CTF
+  if (!numeroCrIbama) {
+    const padroesNumero = [
+      // Cabeçalho da tabela seguido diretamente pelo número e pela primeira data (ex.: "CR VALIDO ATE: 8053814 29/12/2026")
+      /CR\s+VALIDO\s+ATE[\s:]+(\d{4,12})\s+\d{2}\/\d{2}\/\d{4}/,
+      // "REGISTRO N.º 8053814" / "REGISTRO Nº: 8053814" / "REGISTRO NUMERO: 8053814"
+      /REGISTRO\s*(?:N\s*\.?\s*[º°Oª]|NUM(?:ERO)?\.?|N\.)[\s:]+(\d{4,12})(?=$|[\s),;])/,
+      // "Nº REGISTRO: 8053814" / "NUMERO DE REGISTRO NO IBAMA: 8053814"
+      /(?:NUMERO|N\s*\.?\s*[º°Oª]?)\s*(?:DE\s*)?REGISTRO(?:\s*(?:NO|DO)\s*(?:IBAMA|CTF(?:\/APP)?))?[\s:]+(\d{4,12})(?=$|[\s),;])/,
+      // "REGISTRO NO IBAMA: 8053814" / "REGISTRO CTF/APP: 8053814"
+      /REGISTRO\s*(?:(?:NO|DO)\s*)?(?:IBAMA|CTF(?:\/APP)?)[\s:]+(\d{4,12})(?=$|[\s),;])/,
+      // "CTF/APP: 8053814"
+      /CTF(?:\/APP)?[\s:]+(\d{4,12})(?=$|[\s),;])/,
+    ];
+
+    for (const regex of padroesNumero) {
+      const m = norm.match(regex);
+      if (m?.[1]) {
+        numeroCrIbama = m[1].trim();
+        break;
+      }
     }
   }
 
-  const valMatch = text.match(
-    /(?:VALIDO\s*ATE(?:\s*O\s*DIA)?|DATA\s*(?:DE\s*)?VALIDADE|VALIDADE\s*(?:DO\s*CERTIFICADO)?|VENCIMENTO)[\s:]+(\d{2}\/\d{2}\/\d{4})/
-  );
-  if (valMatch?.[1]) {
-    const [d, m, y] = valMatch[1].split('/');
-    vencimentoCrIbama = `${y}-${m}-${d}`;
-  } else {
-    vencimentoCrIbama = escolherMaiorDataBr(text);
+  // 3. Fallback seguro no cabeçalho do certificado (antes de DADOS BASICOS / CPF / CNPJ / ENDERECO / CEP)
+  if (!numeroCrIbama) {
+    const blocoCabecalho = norm.match(
+      /(?:CERTIFICADO\s+DE\s+REGULARIDADE|CADASTROS?\s+TECNICOS?\s+FEDERA(?:IS|L)|REGISTRO\s*N)([\s\S]{0,240}?)(?:DADOS\s+BASICOS|CPF|CNPJ|ENDERECO|CEP|$)/
+    );
+    if (blocoCabecalho?.[1]) {
+      const numBloco = blocoCabecalho[1].match(/(?:^|[\s:(])(\d{5,10})(?=$|[\s),;])/);
+      if (numBloco?.[1]) {
+        numeroCrIbama = numBloco[1].trim();
+      }
+    }
+  }
+
+  // 4. Fallback genérico final
+  if (!numeroCrIbama) {
+    const m = norm.match(/\bREGISTRO[\s:]+(\d{5,10})(?=$|[\s),;])/);
+    if (m?.[1]) numeroCrIbama = m[1].trim();
+  }
+
+  // 5. Vencimento (se não veio da tabela oficial)
+  if (!vencimentoCrIbama) {
+    // Se após "VALIDO ATE:" vierem várias datas seguidas (tabela horizontal), pega a maior data da sequência
+    const seqDatasValidade = norm.match(
+      /(?:VALIDO\s*ATE(?:\s*O\s*DIA)?|DATA\s*(?:DE\s*)?VALIDADE|VALIDADE\s*(?:DO\s*CERTIFICADO)?|VENCIMENTO)[\s:]+((?:\d{2}\/\d{2}\/\d{4}\s*){1,4})/
+    );
+    if (seqDatasValidade?.[1]) {
+      vencimentoCrIbama = escolherMaiorDataBr(seqDatasValidade[1]);
+    } else {
+      vencimentoCrIbama = escolherMaiorDataBr(norm);
+    }
   }
 
   return { numeroCrIbama, vencimentoCrIbama };
