@@ -15,6 +15,7 @@ export interface DefinicaoPlanoComercial {
   precoAnualTotal: number;
   precoAnualEquiv: number;
   valorSetup: number;
+  descricaoSetup: string;
   limiteUsuariosStaff: number;
   descricaoCurta: string;
   destaques: string[];
@@ -32,9 +33,10 @@ export const PLANOS_COMERCIAIS: Record<CodigoPlano, DefinicaoPlanoComercial> = {
     precoMensal: 59.9,
     precoSemestralTotal: 323.4,
     precoSemestralEquiv: 53.9,
-    precoAnualTotal: 610.9,
-    precoAnualEquiv: 50.91,
-    valorSetup: 99,
+    precoAnualTotal: 632.54,
+    precoAnualEquiv: 52.71,
+    valorSetup: 300,
+    descricaoSetup: 'Taxa de instalação, configuração e 01 aula de instruções de uso',
     limiteUsuariosStaff: 3,
     descricaoCurta: 'Gestão completa de laudos psicológicos PF com leitor de CNH/RG por IA e até 2 recepções.',
     destaques: [
@@ -57,9 +59,10 @@ export const PLANOS_COMERCIAIS: Record<CodigoPlano, DefinicaoPlanoComercial> = {
     precoMensal: 69.9,
     precoSemestralTotal: 377.4,
     precoSemestralEquiv: 62.9,
-    precoAnualTotal: 712.9,
-    precoAnualEquiv: 59.41,
-    valorSetup: 99,
+    precoAnualTotal: 738.14,
+    precoAnualEquiv: 61.51,
+    valorSetup: 300,
+    descricaoSetup: 'Taxa de instalação, configuração e 01 aula de instruções de uso',
     limiteUsuariosStaff: 3,
     descricaoCurta: 'Agenda de laudos de tiro, clubes/taxas de pista e módulo completo de Cursos & Turmas.',
     destaques: [
@@ -82,9 +85,10 @@ export const PLANOS_COMERCIAIS: Record<CodigoPlano, DefinicaoPlanoComercial> = {
     precoMensal: 79.9,
     precoSemestralTotal: 431.4,
     precoSemestralEquiv: 71.9,
-    precoAnualTotal: 814.9,
-    precoAnualEquiv: 67.91,
-    valorSetup: 150,
+    precoAnualTotal: 843.74,
+    precoAnualEquiv: 70.31,
+    valorSetup: 1000,
+    descricaoSetup: 'Taxa de instalação, configuração e aulas de instruções de uso',
     limiteUsuariosStaff: 4,
     descricaoCurta: 'CRM completo, O.S., Orçamentos, Recibos, Radar de Vencimentos e Financeiro PJ.',
     destaques: [
@@ -107,9 +111,10 @@ export const PLANOS_COMERCIAIS: Record<CodigoPlano, DefinicaoPlanoComercial> = {
     precoMensal: 129.9,
     precoSemestralTotal: 701.4,
     precoSemestralEquiv: 116.9,
-    precoAnualTotal: 1324.9,
-    precoAnualEquiv: 110.41,
-    valorSetup: 250,
+    precoAnualTotal: 1371.74,
+    precoAnualEquiv: 114.31,
+    valorSetup: 1000,
+    descricaoSetup: 'Taxa de instalação, configuração e aulas de instruções de uso',
     limiteUsuariosStaff: 9999,
     descricaoCurta: 'Tudo liberado, acessos ilimitados para equipe, módulo WhatsApp IA e suporte prioritário.',
     destaques: [
@@ -130,9 +135,10 @@ export const PLANOS_COMERCIAIS: Record<CodigoPlano, DefinicaoPlanoComercial> = {
     precoMensal: 29.9,
     precoSemestralTotal: 161.4,
     precoSemestralEquiv: 26.9,
-    precoAnualTotal: 304.9,
-    precoAnualEquiv: 25.41,
+    precoAnualTotal: 315.74,
+    precoAnualEquiv: 26.31,
     valorSetup: 0,
+    descricaoSetup: 'Sem taxa de instalação',
     limiteUsuariosStaff: 1,
     descricaoCurta: 'Controle pessoal do seu acervo, GTs, CR, CRAF e alertas de vencimento direto no celular.',
     destaques: [
@@ -163,6 +169,11 @@ export const obterValorMensalEquivalente = (codigo: string, frequencia: Frequenc
   if (frequencia === 'semestral') return plano.precoSemestralEquiv;
   if (frequencia === 'anual') return plano.precoAnualEquiv;
   return plano.precoMensal;
+};
+
+export const obterValorSetupPlano = (codigo: string): number => {
+  const plano = PLANOS_COMERCIAIS[codigo as CodigoPlano];
+  return plano ? plano.valorSetup : 0;
 };
 
 export const obterRotuloPerfil = (tipo?: string | null): string => {

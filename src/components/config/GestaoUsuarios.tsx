@@ -10,6 +10,14 @@ import { formatarData } from '../../utils/formatters';
 import { ModalEmitirVale } from '../financeiro/ModalEmitirVale';
 import { ModalGerarManualUsuario } from './ModalGerarManualUsuario';
 import { DestinatarioManual, TipoContaManual } from '../../services/manualUsuarioIAService';
+import {
+  PLANOS_COMERCIAIS,
+  CodigoPlano,
+  FrequenciaPlano,
+  obterValorMensalEquivalente,
+  obterValorTotalPlano,
+  obterValorSetupPlano,
+} from '../../constants/planosComerciais';
 
 interface UsuarioAutorizado {
   id: string;
@@ -634,7 +642,7 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   const [editValorAssinaturaPersonalizado, setEditValorAssinaturaPersonalizado] = useState('');
   const [editFrequenciaPagamento, setEditFrequenciaPagamento] = useState('mensal');
   const [editDataVencimento, setEditDataVencimento] = useState('');
-  const [editValorImplementacao, setEditValorImplementacao] = useState('150.00');
+  const [editValorImplementacao, setEditValorImplementacao] = useState('1000.00');
   const [editTaxaSetupPaga, setEditTaxaSetupPaga] = useState(false);
 
   // Sub-aba para a seção de Pré-Cadastro (Leads)
@@ -646,8 +654,8 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   const [ativacaoPlano, setAtivacaoPlano] = useState('.22LR');
   const [ativacaoFrequencia, setAtivacaoFrequencia] = useState('mensal');
   const [ativacaoIsento, setAtivacaoIsento] = useState(false);
-  const [ativacaoValorAssinatura, setAtivacaoValorAssinatura] = useState('30.00');
-  const [ativacaoValorSetup, setAtivacaoValorSetup] = useState('150.00');
+  const [ativacaoValorAssinatura, setAtivacaoValorAssinatura] = useState('29.90');
+  const [ativacaoValorSetup, setAtivacaoValorSetup] = useState('1000.00');
   const [ativacaoSetupPaga, setAtivacaoSetupPaga] = useState(false);
   const [ativacaoRegistrarPagamento, setAtivacaoRegistrarPagamento] = useState(true);
   const [ativacaoValorPagamento, setAtivacaoValorPagamento] = useState('30.00');
@@ -1088,17 +1096,13 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
   };
 
   const obterPrecosPlanoAtivacao = (planoCodigo: string, freq: string) => {
-    const tabela: Record<string, { mensal: number; semestral: number; anual: number; setup: number }> = {
-      '.22LR': { mensal: 29.9, semestral: 161.4, anual: 304.9, setup: 0 },
-      'Psicólogo PF': { mensal: 59.9, semestral: 323.4, anual: 610.9, setup: 99 },
-      'Instrutor IAT': { mensal: 69.9, semestral: 377.4, anual: 712.9, setup: 99 },
-      '.357mag': { mensal: 79.9, semestral: 431.4, anual: 814.9, setup: 150 },
-      '.308win': { mensal: 129.9, semestral: 701.4, anual: 1324.9, setup: 250 },
-    };
-    const item = tabela[planoCodigo] || tabela['.22LR'];
-    const total = freq === 'semestral' ? item.semestral : freq === 'anual' ? item.anual : item.mensal;
-    const setup = freq === 'anual' ? 0 : item.setup;
-    return { mensal: item.mensal, total, setup };
+    const def = PLANOS_COMERCIAIS[planoCodigo as CodigoPlano] || PLANOS_COMERCIAIS['.22LR'];
+    const freqNormalizada: FrequenciaPlano =
+      freq === 'semestral' || freq === 'anual' ? freq : 'mensal';
+    const mensal = obterValorMensalEquivalente(def.codigo, freqNormalizada);
+    const total = obterValorTotalPlano(def.codigo, freqNormalizada);
+    const setup = obterValorSetupPlano(def.codigo);
+    return { mensal, total, setup };
   };
 
   const abrirModalAtivacao = (lead: any) => {
@@ -5368,6 +5372,10 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                             : [...(empresaEditando.recursos_liberados || [])];
                           
                           if (!isCac) {
+                            const defPlano = PLANOS_COMERCIAIS[val as CodigoPlano];
+                            if (defPlano) {
+                              staff = defPlano.limiteUsuariosStaff;
+                            }
                             if (val === '.22LR') {
                               staff = 1;
                               cac = 15;
@@ -5392,7 +5400,10 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                             limite_usuarios_staff: staff,
                             limite_cac_vinculados: cac,
                             recursos_liberados: recs,
-                            valor_assinatura_personalizado: null
+                            valor_assinatura_personalizado: null,
+                            valor_implementacao: empresaEditando.taxa_implementacao_paga
+                              ? empresaEditando.valor_implementacao
+                              : obterValorSetupPlano(val)
                           });
                         }}
                         className="input w-full"
@@ -5460,10 +5471,10 @@ Você pode adicionar comentários, observações ou explicações adicionais ant
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-bold text-gray-500 uppercase">Taxa de Setup (R$)</label>
+                      <label className="text-xs font-bold text-gray-500 uppercase">Taxa de Instalação / Setup (R$)</label>
                       <input
                         type="number"
-                        value={empresaEditando.valor_implementacao ?? 150.00}
+                        value={empresaEditando.valor_implementacao ?? obterValorSetupPlano(empresaEditando.plano || '.357mag')}
                         onChange={e => setEmpresaEditando({ ...empresaEditando, valor_implementacao: parseFloat(e.target.value) || 0 })}
                         className="input w-full font-bold"
                       />

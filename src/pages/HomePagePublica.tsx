@@ -981,7 +981,7 @@ export function HomePagePublica() {
               </h2>
               <p className="text-gray-400 text-sm sm:text-base mt-2">
                 Economize <strong className="text-white">10% no Semestral</strong> ou{' '}
-                <strong className="text-brand-green">15% + Setup 100% Grátis no Anual</strong>.
+                <strong className="text-brand-green">12% no Anual</strong>.
               </p>
 
               {/* Toggle Mensal / Semestral / Anual */}
@@ -999,7 +999,7 @@ export function HomePagePublica() {
                   >
                     {freq === 'mensal' && 'Mensal'}
                     {freq === 'semestral' && 'Semestral (-10%)'}
-                    {freq === 'anual' && 'Anual (-15% • Setup Grátis)'}
+                    {freq === 'anual' && 'Anual (-12%)'}
                   </button>
                 ))}
               </div>
@@ -1052,15 +1052,11 @@ export function HomePagePublica() {
                           {p.badge || p.codigo}
                         </span>
                         {p.valorSetup > 0 ? (
-                          <span className="text-[10px] font-bold text-gray-400">
-                            {frequencia === 'anual' ? (
-                              <span className="text-brand-green font-black">Setup Grátis</span>
-                            ) : (
-                              `Setup ${formatarMoedaBR(p.valorSetup)}`
-                            )}
+                          <span className="text-[10px] font-bold text-gray-300">
+                            Instalação {formatarMoedaBR(p.valorSetup)}
                           </span>
                         ) : (
-                          <span className="text-[10px] font-bold text-brand-green">Sem Setup</span>
+                          <span className="text-[10px] font-bold text-brand-green">Sem Instalação</span>
                         )}
                       </div>
 
@@ -1078,6 +1074,11 @@ export function HomePagePublica() {
                           </p>
                         ) : (
                           <p className="text-[11px] text-gray-500 font-semibold mt-1">Cobrança mensal sem fidelidade</p>
+                        )}
+                        {p.valorSetup > 0 && (
+                          <p className="text-[10px] text-gray-400 mt-1.5 leading-snug">
+                            + <strong className="text-gray-200">{formatarMoedaBR(p.valorSetup)}</strong> ({p.descricaoSetup.toLowerCase()})
+                          </p>
                         )}
                       </div>
 

@@ -38,6 +38,12 @@ import { Notificacao, useNotificacao } from '../common/Notificacao';
 import { formatarMoeda, formatarData, formatarCPF, formatarCNPJ } from '../../utils/formatters';
 import { baixarRelatorioExecutivoPdf, RelatorioExecutivoDados } from '../../services/geradorPdfRelatorioExecutivo';
 import { baixarDocumentoOficialPortalGcac } from '../../services/geradorPdfOficialPortalGcac';
+import {
+  PLANOS_COMERCIAIS,
+  CodigoPlano,
+  FrequenciaPlano,
+  obterValorMensalEquivalente,
+} from '../../constants/planosComerciais';
 
 export function PainelRelatoriosPortal() {
   const { usuario, ehGestorPrincipal } = useAuth();
@@ -215,24 +221,41 @@ export function PainelRelatoriosPortal() {
       const dataVenc = emp.data_vencimento;
       const isGratis = Boolean(emp.is_gratis);
 
-      // Cálculo preciso do valor da mensalidade seguindo os planos e personalizações da plataforma
-      let valorMensalidade = 30.00;
+      // Cálculo preciso do MRR alinhado à tabela oficial (planosComerciais.ts) e personalizações
+      const freq: FrequenciaPlano =
+        emp.frequencia_pagamento === 'semestral' || emp.frequencia_pagamento === 'anual'
+          ? emp.frequencia_pagamento
+          : 'mensal';
+
+      const planoPadraoPorTipo: CodigoPlano =
+        emp.tipo_conta === 'psicologa'
+          ? 'Psicólogo PF'
+          : emp.tipo_conta === 'instrutor'
+            ? 'Instrutor IAT'
+            : emp.tipo_conta === 'cac_individual'
+              ? '.22LR'
+              : '.357mag';
+
+      const codigoPlano: CodigoPlano =
+        emp.plano && emp.plano in PLANOS_COMERCIAIS
+          ? (emp.plano as CodigoPlano)
+          : planoPadraoPorTipo;
+
+      let valorMensalidade = obterValorMensalEquivalente(codigoPlano, freq);
       if (isGratis) {
         valorMensalidade = 0;
       } else if (emp.valor_assinatura_personalizado != null && !isNaN(parseFloat(emp.valor_assinatura_personalizado))) {
-        valorMensalidade = parseFloat(emp.valor_assinatura_personalizado);
+        const valorCustom = parseFloat(emp.valor_assinatura_personalizado);
+        const mensalBase = PLANOS_COMERCIAIS[codigoPlano].precoMensal;
+        if (freq === 'anual' && valorCustom >= mensalBase * 6) {
+          valorMensalidade = valorCustom / 12;
+        } else if (freq === 'semestral' && valorCustom >= mensalBase * 3) {
+          valorMensalidade = valorCustom / 6;
+        } else {
+          valorMensalidade = valorCustom;
+        }
       } else if (emp.valor_mensalidade != null && !isNaN(Number(emp.valor_mensalidade)) && Number(emp.valor_mensalidade) > 0) {
         valorMensalidade = Number(emp.valor_mensalidade);
-      } else if (emp.plano === '.357mag') {
-        valorMensalidade = 50.00;
-      } else if (emp.plano === '.308win') {
-        valorMensalidade = 100.00;
-      }
-
-      if (emp.frequencia_pagamento === 'semestral') {
-        valorMensalidade = valorMensalidade / 6;
-      } else if (emp.frequencia_pagamento === 'anual') {
-        valorMensalidade = valorMensalidade / 12;
       }
       valorMensalidade = isNaN(valorMensalidade) ? 0 : valorMensalidade;
 
@@ -1005,7 +1028,7 @@ export function PainelRelatoriosPortal() {
               </div>
 
               <div className="mt-4 p-3 bg-purple-500/5 border border-purple-500/20 rounded-xl text-xs text-gray-300 leading-relaxed">
-                💡 <strong>Dica Estratégica:</strong> Empresas no plano Bronze com alto volume de clientes podem ser migradas para os planos Prata ou Ouro aumentando o MRR da plataforma.
+                💡 <strong>Dica Estratégica:</strong> Escritórios no plano Essencial (.357mag) com equipe crescente ou alto volume de atendimentos podem migrar para o plano Pro (.308win) com WhatsApp IA, elevando o MRR da plataforma.
               </div>
             </div>
 

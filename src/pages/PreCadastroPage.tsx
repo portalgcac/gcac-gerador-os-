@@ -349,7 +349,7 @@ export function PreCadastroPage() {
   };
 
   const rotuloPerfil = obterRotuloPerfil(tipoUsuario);
-  const setupIsento = frequenciaPagamento === 'anual' || planoAtualDef.valorSetup === 0;
+  const setupIsento = planoAtualDef.valorSetup === 0;
 
   return (
     <div className="min-h-screen bg-brand-dark flex flex-col items-center justify-center p-4 sm:p-6 relative overflow-hidden">
@@ -675,8 +675,9 @@ export function PreCadastroPage() {
                   {tipoUsuario === 'despachante' && 'Escolha o calibre ideal para seu escritório'}
                 </h2>
                 <p className="text-gray-400 text-sm mt-1">
-                  Escolha a frequência de pagamento. No plano Anual você garante{' '}
-                  <strong className="text-brand-green">15% de desconto + Setup Grátis</strong>.
+                  Escolha a frequência de pagamento: economize{' '}
+                  <strong className="text-white">10% no Semestral</strong> ou{' '}
+                  <strong className="text-brand-green">12% no Anual</strong>.
                 </p>
               </div>
 
@@ -696,7 +697,7 @@ export function PreCadastroPage() {
                     >
                       {freq === 'mensal' && 'Mensal'}
                       {freq === 'semestral' && 'Semestral (-10%)'}
-                      {freq === 'anual' && 'Anual (-15% • Setup Grátis)'}
+                      {freq === 'anual' && 'Anual (-12%)'}
                     </button>
                   ))}
                 </div>
@@ -838,22 +839,16 @@ export function PreCadastroPage() {
               <div className="bg-brand-dark-4/60 border border-brand-dark-5/60 rounded-xl p-4 flex gap-3 items-start">
                 <HelpCircle className="text-brand-blue flex-shrink-0 mt-0.5" size={18} />
                 <p className="text-xs text-gray-300 leading-relaxed">
-                  {planoAtualDef.valorSetup === 0 ? (
+                  {setupIsento ? (
                     <>
-                      <strong>Sem taxa de setup!</strong> Para o CAC Individual não há taxa de adesão; caso deseje,
+                      <strong>Sem taxa de instalação!</strong> Para o CAC Individual não há taxa de adesão; caso deseje,
                       oferecemos cadastro inicial opcional do seu acervo sob consulta.
-                    </>
-                  ) : setupIsento ? (
-                    <>
-                      <strong className="text-brand-green">Setup 100% GRÁTIS no plano Anual!</strong> Você economiza{' '}
-                      <strong>{formatarMoedaBR(planoAtualDef.valorSetup)}</strong> de implantação, configuração inicial e
-                      Manual em PDF personalizado com IA para sua equipe.
                     </>
                   ) : (
                     <>
-                      Este plano conta com taxa única de implantação e treinamento (Setup + Manual PDF com IA) de{' '}
-                      <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong> — ou{' '}
-                      <strong className="text-brand-green">100% ISENTO escolhendo o plano Anual</strong>.
+                      <strong className="text-white">{planoAtualDef.descricaoSetup}:</strong> taxa única de{' '}
+                      <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong> na adesão
+                      (válida para planos Mensal, Semestral e Anual), incluindo Manual em PDF personalizado com IA para sua equipe.
                     </>
                   )}
                 </p>
@@ -906,10 +901,7 @@ export function PreCadastroPage() {
                       {planoAtualDef.nomeExibicao}
                       <span className="text-xs text-gray-400 capitalize block font-bold">
                         Frequência: {frequenciaPagamento}
-                        {planoAtualDef.valorSetup > 0 &&
-                          (setupIsento
-                            ? ' • Setup Grátis'
-                            : ` • Setup único ${formatarMoedaBR(planoAtualDef.valorSetup)}`)}
+                        {!setupIsento && ` • Instalação/Setup único ${formatarMoedaBR(planoAtualDef.valorSetup)}`}
                       </span>
                     </span>
                   </div>
@@ -1027,10 +1019,10 @@ export function PreCadastroPage() {
                     <p className="text-[11px] text-gray-400 mt-3.5 leading-relaxed">
                       Valor do plano: <strong className="text-white">{obterValorTotalFormatado()}</strong> ({planoAtualDef.nomeExibicao} •{' '}
                       {frequenciaPagamento}).
-                      {!setupIsento && planoAtualDef.valorSetup > 0 && (
+                      {!setupIsento && (
                         <>
                           {' '}
-                          Setup único: <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong>.
+                          {planoAtualDef.descricaoSetup}: <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong>.
                         </>
                       )}{' '}
                       Envie o comprovante no WhatsApp abaixo para ativação imediata.
@@ -1054,6 +1046,12 @@ export function PreCadastroPage() {
                     <p className="text-[11px] text-gray-400 mt-3.5 leading-relaxed">
                       Valor do plano: <strong className="text-white">{obterValorTotalFormatado()}</strong> ({planoAtualDef.nomeExibicao} •{' '}
                       {frequenciaPagamento}).
+                      {!setupIsento && (
+                        <>
+                          {' '}
+                          {planoAtualDef.descricaoSetup}: <strong className="text-white">{formatarMoedaBR(planoAtualDef.valorSetup)}</strong>.
+                        </>
+                      )}
                     </p>
                   </div>
                 )}
