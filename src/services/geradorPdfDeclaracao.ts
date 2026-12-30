@@ -925,3 +925,574 @@ export async function gerarPdfAnexoAUsoRestritoBlob(dados: DadosAnexoAUsoRestrit
 
   return doc.output('blob');
 }
+
+export interface DadosAnexoMTransferenciaSigma {
+  adquirente: {
+    nome: string;
+    identidade: string;
+    cpfCnpj: string;
+    cr: string;
+    telefone: string;
+    email: string;
+  };
+  alienante: {
+    nome: string;
+    identidade: string;
+    cpfCnpj: string;
+    cr: string;
+    telefone: string;
+    email: string;
+  };
+  arma: {
+    tipo: string;
+    marca: string;
+    modelo: string;
+    calibre: string;
+    numeroSerie: string;
+    registroSigma: string;
+    outrasEspecificacoes: string;
+    acessorios: string;
+  };
+  acervoDestino: string;
+  anexos: {
+    taxaAquisicao: boolean;
+    identificacaoAdquirente: boolean;
+    identificacaoAlienante: boolean;
+    crafArma: boolean;
+  };
+  localData: string;
+}
+
+function formatarCpfOuCnpj(valor?: string): string {
+  const raw = (valor || '').trim();
+  if (!raw) return '';
+  const numeros = raw.replace(/\D/g, '');
+  if (numeros.length === 11) return formatarCPF(numeros);
+  if (numeros.length === 14) {
+    return numeros.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+  }
+  return raw;
+}
+
+export function montarHtmlAnexoMTransferenciaSigma(dados: DadosAnexoMTransferenciaSigma): string {
+  const adqNome = escaparHtml(dados.adquirente.nome || '');
+  const adqId = escaparHtml(dados.adquirente.identidade || '');
+  const adqCpf = escaparHtml(formatarCpfOuCnpj(dados.adquirente.cpfCnpj));
+  const adqCr = escaparHtml(dados.adquirente.cr || '');
+  const adqTel = escaparHtml(dados.adquirente.telefone || '');
+  const adqEmail = escaparHtml(dados.adquirente.email || '');
+
+  const aliNome = escaparHtml(dados.alienante.nome || '');
+  const aliId = escaparHtml(dados.alienante.identidade || '');
+  const aliCpf = escaparHtml(formatarCpfOuCnpj(dados.alienante.cpfCnpj));
+  const aliCr = escaparHtml(dados.alienante.cr || '');
+  const aliTel = escaparHtml(dados.alienante.telefone || '');
+  const aliEmail = escaparHtml(dados.alienante.email || '');
+
+  const armaTipo = escaparHtml(dados.arma.tipo || '');
+  const armaMarca = escaparHtml(dados.arma.marca || '');
+  const armaModelo = escaparHtml(dados.arma.modelo || '');
+  const armaCalibre = escaparHtml(dados.arma.calibre || '');
+  const armaSerie = escaparHtml(dados.arma.numeroSerie || '');
+  const armaSigma = escaparHtml(dados.arma.registroSigma || '');
+  const armaOutras = escaparHtml(dados.arma.outrasEspecificacoes || '');
+  const armaAcessorios = escaparHtml(dados.arma.acessorios || '(quando for o caso)');
+
+  const acervoDestino = escaparHtml(dados.acervoDestino || '');
+  const localData = escaparHtml(dados.localData || '');
+
+  const chk = (marcado: boolean) => (marcado ? '( x )' : '( &nbsp; )');
+
+  const barraPreta = `<tr><td style="background-color: #000000; height: 4px; padding: 0; border: 1px solid #000000;"></td></tr>`;
+
+  return `
+    <div style="width: 100%; font-family: 'Times New Roman', Times, serif; color: #000000; font-size: 13px; line-height: 1.45; box-sizing: border-box;">
+      <!-- PÁGINA 1 -->
+      <div style="background-color: #FFFFFF; padding: 28px 36px 42px 36px; box-shadow: 0 4px 18px rgba(0,0,0,0.18); margin-bottom: 24px;">
+        <!-- Cabeçalho Oficial -->
+        <div style="text-align: center; margin-bottom: 16px; line-height: 1.4;">
+          <div style="font-size: 14px;">Anexo M</div>
+          <div style="font-size: 14px;">REQUERIMENTO PARA TRANSFERÊNCIA–</div>
+          <div style="font-size: 14px;">SIGMA PARA SIGMA</div>
+          <div style="font-size: 13.5px;">(colecionador, atirador desportivo, caçador e entidade de tiro)</div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; border: 1px solid #000000; table-layout: fixed;">
+          <!-- IDENTIFICAÇÃO DO ADQUIRENTE -->
+          ${barraPreta}
+          <tr>
+            <td style="background-color: #DFDFDF; border: 1px solid #000000; text-align: center; padding: 5px 8px; font-size: 13px;">
+              IDENTIFICAÇÃO DO ADQUIRENTE
+            </td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid #000000; padding: 8px 6px 14px 6px;">
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="width: 60%; vertical-align: top; padding-right: 8px; word-break: break-word;">
+                    <div>Nome/Razão: ${adqNome}</div>
+                    <div>CPF/CNPJ: ${adqCpf}</div>
+                    <div style="margin-top: 12px;">Telefone: ${adqTel}</div>
+                  </td>
+                  <td style="width: 40%; vertical-align: top; word-break: break-word;">
+                    <div>Identidade (se CAC): ${adqId}</div>
+                    <div>CR (quando for o caso): ${adqCr}</div>
+                    <div style="margin-top: 12px;">E-mail: ${adqEmail}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- IDENTIFICAÇÃO DO ALIENANTE -->
+          ${barraPreta}
+          <tr>
+            <td style="background-color: #DFDFDF; border: 1px solid #000000; text-align: center; padding: 5px 8px; font-size: 13px;">
+              IDENTIFICAÇÃO DO ALIENANTE
+            </td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid #000000; padding: 8px 6px 14px 6px;">
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="width: 60%; vertical-align: top; padding-right: 8px; word-break: break-word;">
+                    <div>Nome/Razão: ${aliNome}</div>
+                    <div>CPF/CNPJ: ${aliCpf}</div>
+                    <div style="margin-top: 12px;">Telefone: ${aliTel}</div>
+                  </td>
+                  <td style="width: 40%; vertical-align: top; word-break: break-word;">
+                    <div>Identidade (se CAC): ${aliId}</div>
+                    <div>CR (quando for o caso): ${aliCr}</div>
+                    <div style="margin-top: 12px;">E-mail: ${aliEmail}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- IDENTIFICAÇÃO DA ARMA -->
+          ${barraPreta}
+          <tr>
+            <td style="background-color: #DFDFDF; border: 1px solid #000000; text-align: center; padding: 5px 8px; font-size: 13px;">
+              IDENTIFICAÇÃO DA ARMA
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 0; border: 1px solid #000000;">
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="width: 34%; border-right: 1px solid #000000; padding: 8px 6px 14px 6px; vertical-align: top; line-height: 1.7; word-break: break-word;">
+                    <div>Tipo: ${armaTipo}</div>
+                    <div>Marca: ${armaMarca}</div>
+                    <div>Modelo: ${armaModelo}</div>
+                    <div>Calibre: ${armaCalibre}</div>
+                  </td>
+                  <td style="width: 66%; padding: 8px 6px 14px 6px; vertical-align: top; line-height: 1.7; word-break: break-word;">
+                    <div>Número de série: ${armaSerie}</div>
+                    <div>Nº de registro SIGMA: ${armaSigma}</div>
+                    <div>Outras especificações: ${armaOutras}</div>
+                    <div>Acessórios e/ou sobressalentes: ${armaAcessorios}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="border: 1px solid #000000; padding: 14px 6px 6px 6px; font-size: 13px;">
+              ACERVO DE DESTINO DA ARMA DE FOGO: ${acervoDestino}
+            </td>
+          </tr>
+
+          <!-- ANEXOS -->
+          ${barraPreta}
+          <tr>
+            <td style="background-color: #DFDFDF; border: 1px solid #000000; text-align: center; padding: 5px 8px; font-size: 13px;">
+              ANEXOS
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 0; border: 1px solid #000000;">
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="width: 50%; border-right: 1px solid #000000; padding: 10px 6px 10px 6px; vertical-align: top; line-height: 1.6;">
+                    <div>${chk(dados.anexos.taxaAquisicao)} comprovante de taxa de aquisição</div>
+                    <div>${chk(dados.anexos.identificacaoAdquirente)} cópia de identificação do adquirente</div>
+                  </td>
+                  <td style="width: 50%; padding: 10px 6px 10px 6px; vertical-align: top; line-height: 1.6;">
+                    <div>${chk(dados.anexos.identificacaoAlienante)} cópia de identificação do alienante</div>
+                    <div>${chk(dados.anexos.crafArma)} cópia do CRAF da arma objeto de transferência</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- DECLARAÇÃO E ASSINATURAS -->
+          <tr>
+            <td style="border: 1px solid #000000; padding: 8px 6px 14px 6px;">
+              <div style="margin-bottom: 4px;">
+                Declaro estar de acordo com a transferência de propriedade da arma objeto da presente transação.
+              </div>
+              <div style="text-align: center; margin-bottom: 72px;">
+                ${localData}
+              </div>
+              <table style="width: 100%; border-collapse: collapse; table-layout: fixed;">
+                <tr>
+                  <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 12px;">
+                    <div style="width: 175px; border-top: 1px solid #000000; margin: 0 auto 4px auto;"></div>
+                    <div>adquirente</div>
+                    <div style="word-break: break-word;">${adqNome}</div>
+                  </td>
+                  <td style="width: 50%; text-align: center; vertical-align: top; padding: 0 12px;">
+                    <div style="width: 175px; border-top: 1px solid #000000; margin: 0 auto 4px auto;"></div>
+                    <div>alienante</div>
+                    <div style="word-break: break-word;">${aliNome}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- DESPACHO DA OM DO SISFPC (RODAPÉ PÁG 1) -->
+          ${barraPreta}
+          <tr>
+            <td style="background-color: #DFDFDF; border: 1px solid #000000; text-align: center; padding: 6px 8px 8px 8px; line-height: 1.4;">
+              <div style="font-size: 13px; color: #000000;">DESPACHO DA OM DO SISFPC</div>
+              <div style="font-size: 12.5px; color: #CC0000;">(A partir daqui, o preenchimento e a assinatura são do SFPC)</div>
+            </td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- PÁGINA 2 -->
+      <div style="background-color: #FFFFFF; padding: 28px 36px 42px 36px; box-shadow: 0 4px 18px rgba(0,0,0,0.18);">
+        <div style="font-size: 10px; font-family: Arial, sans-serif; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; text-align: right;">
+          Página 2 — Despacho do SFPC
+        </div>
+        <div style="border: 1px solid #000000; padding: 34px 10px 20px 10px; min-height: 295px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box;">
+          <div>
+            <div>( &nbsp;&nbsp;&nbsp; ) DEFERIDO</div>
+            <div>Autorizo a transferência da arma de fogo em questão. Publique-se.</div>
+            <div style="margin-top: 10px;">( &nbsp;&nbsp;&nbsp; ) INDEFERIDO</div>
+          </div>
+
+          <div style="text-align: center; margin-top: 75px; margin-bottom: 48px;">
+            Local e data
+          </div>
+
+          <div style="text-align: center;">
+            <div style="width: 260px; border-top: 1px solid #000000; margin: 0 auto 4px auto;"></div>
+            <div>Nome completo e cargo</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+export async function gerarPdfAnexoMTransferenciaSigmaBlob(dados: DadosAnexoMTransferenciaSigma): Promise<Blob> {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = 210;
+  const marginX = 16;
+  const tableW = pageWidth - marginX * 2; // 178mm
+
+  const adqNome = (dados.adquirente.nome || '').trim();
+  const adqId = (dados.adquirente.identidade || '').trim();
+  const adqCpf = formatarCpfOuCnpj(dados.adquirente.cpfCnpj);
+  const adqCr = (dados.adquirente.cr || '').trim();
+  const adqTel = (dados.adquirente.telefone || '').trim();
+  const adqEmail = (dados.adquirente.email || '').trim();
+
+  const aliNome = (dados.alienante.nome || '').trim();
+  const aliId = (dados.alienante.identidade || '').trim();
+  const aliCpf = formatarCpfOuCnpj(dados.alienante.cpfCnpj);
+  const aliCr = (dados.alienante.cr || '').trim();
+  const aliTel = (dados.alienante.telefone || '').trim();
+  const aliEmail = (dados.alienante.email || '').trim();
+
+  const armaTipo = (dados.arma.tipo || '').trim();
+  const armaMarca = (dados.arma.marca || '').trim();
+  const armaModelo = (dados.arma.modelo || '').trim();
+  const armaCalibre = (dados.arma.calibre || '').trim();
+  const armaSerie = (dados.arma.numeroSerie || '').trim();
+  const armaSigma = (dados.arma.registroSigma || '').trim();
+  const armaOutras = (dados.arma.outrasEspecificacoes || '').trim();
+  const armaAcessorios = (dados.arma.acessorios || '(quando for o caso)').trim();
+
+  const acervoDestino = (dados.acervoDestino || '').trim();
+  const localData = (dados.localData || '').trim();
+
+  const chk = (marcado: boolean) => (marcado ? '( x )' : '(   )');
+
+  doc.setDrawColor(0, 0, 0);
+  doc.setTextColor(0, 0, 0);
+  doc.setLineWidth(0.25);
+
+  // Cabeçalho Página 1 (SEM LOGO DO ESCRITÓRIO)
+  doc.setFont('times', 'normal');
+  doc.setFontSize(11);
+  doc.text('Anexo M', pageWidth / 2, 16, { align: 'center' });
+  doc.text('REQUERIMENTO PARA TRANSFERÊNCIA–', pageWidth / 2, 21.2, { align: 'center' });
+  doc.text('SIGMA PARA SIGMA', pageWidth / 2, 26.4, { align: 'center' });
+  doc.setFontSize(10.5);
+  doc.text('(colecionador, atirador desportivo, caçador e entidade de tiro)', pageWidth / 2, 31.4, { align: 'center' });
+
+  let y = 37;
+
+  const drawBlackDivider = () => {
+    doc.setFillColor(0, 0, 0);
+    doc.setDrawColor(0, 0, 0);
+    doc.rect(marginX, y, tableW, 1.4, 'FD');
+    y += 1.4;
+  };
+
+  const drawSectionBar = (titulo: string, altura = 7.4) => {
+    drawBlackDivider();
+    doc.setFillColor(223, 223, 223);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, tableW, altura, 'FD');
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text(titulo, pageWidth / 2, y + altura / 2 + 0.3, { align: 'center', baseline: 'middle' });
+    y += altura;
+  };
+
+  const drawPessoaBox = (p: {
+    nome: string;
+    cpf: string;
+    telefone: string;
+    identidade: string;
+    cr: string;
+    email: string;
+  }) => {
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9.8);
+    doc.setTextColor(0, 0, 0);
+
+    const leftX = marginX + 1.5;
+    const rightColOffset = 104;
+    const rightX = marginX + rightColOffset;
+    const leftMaxW = rightColOffset - 4;
+    const rightMaxW = tableW - rightColOffset - 2;
+    const lineH = 4.3;
+
+    const lNome = doc.splitTextToSize(`Nome/Razão: ${p.nome}`, leftMaxW) as string[];
+    const lCpf = doc.splitTextToSize(`CPF/CNPJ: ${p.cpf}`, leftMaxW) as string[];
+    const lTel = doc.splitTextToSize(`Telefone: ${p.telefone}`, leftMaxW) as string[];
+
+    const rId = doc.splitTextToSize(`Identidade (se CAC): ${p.identidade}`, rightMaxW) as string[];
+    const rCr = doc.splitTextToSize(`CR (quando for o caso): ${p.cr}`, rightMaxW) as string[];
+    const rEmail = doc.splitTextToSize(`E-mail: ${p.email}`, rightMaxW) as string[];
+
+    const row1Lines = Math.max(lNome.length, rId.length);
+    const row2Lines = Math.max(lCpf.length, rCr.length);
+    const row3Lines = Math.max(lTel.length, rEmail.length);
+
+    const topPad = 5.0;
+    const gapBeforeContact = 4.2;
+    const bottomPad = 4.5;
+    const altura = Math.max(
+      24.5,
+      topPad + (row1Lines + row2Lines) * lineH + gapBeforeContact + row3Lines * lineH + bottomPad
+    );
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, tableW, altura, 'S');
+
+    let curY = y + topPad;
+    lNome.forEach((linha, i) => doc.text(linha, leftX, curY + i * lineH));
+    rId.forEach((linha, i) => doc.text(linha, rightX, curY + i * lineH));
+
+    curY += row1Lines * lineH;
+    lCpf.forEach((linha, i) => doc.text(linha, leftX, curY + i * lineH));
+    rCr.forEach((linha, i) => doc.text(linha, rightX, curY + i * lineH));
+
+    curY += row2Lines * lineH + gapBeforeContact;
+    lTel.forEach((linha, i) => doc.text(linha, leftX, curY + i * lineH));
+    rEmail.forEach((linha, i) => doc.text(linha, rightX, curY + i * lineH));
+
+    y += altura;
+  };
+
+  // 1. IDENTIFICAÇÃO DO ADQUIRENTE
+  drawSectionBar('IDENTIFICAÇÃO DO ADQUIRENTE');
+  drawPessoaBox({
+    nome: adqNome,
+    cpf: adqCpf,
+    telefone: adqTel,
+    identidade: adqId,
+    cr: adqCr,
+    email: adqEmail,
+  });
+
+  // 2. IDENTIFICAÇÃO DO ALIENANTE
+  drawSectionBar('IDENTIFICAÇÃO DO ALIENANTE');
+  drawPessoaBox({
+    nome: aliNome,
+    cpf: aliCpf,
+    telefone: aliTel,
+    identidade: aliId,
+    cr: aliCr,
+    email: aliEmail,
+  });
+
+  // 3. IDENTIFICAÇÃO DA ARMA
+  drawSectionBar('IDENTIFICAÇÃO DA ARMA');
+  {
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9.8);
+    const leftW = 60;
+    const rightW = tableW - leftW;
+    const lineH = 5.4;
+
+    const leftLines: string[] = [
+      ...(doc.splitTextToSize(`Tipo: ${armaTipo}`, leftW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Marca: ${armaMarca}`, leftW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Modelo: ${armaModelo}`, leftW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Calibre: ${armaCalibre}`, leftW - 3.5) as string[]),
+    ];
+
+    const rightLines: string[] = [
+      ...(doc.splitTextToSize(`Número de série: ${armaSerie}`, rightW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Nº de registro SIGMA: ${armaSigma}`, rightW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Outras especificações: ${armaOutras}`, rightW - 3.5) as string[]),
+      ...(doc.splitTextToSize(`Acessórios e/ou sobressalentes: ${armaAcessorios}`, rightW - 3.5) as string[]),
+    ];
+
+    const maxLines = Math.max(leftLines.length, rightLines.length);
+    const alturaArma = Math.max(30, 5.5 + maxLines * lineH + 3.5);
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, leftW, alturaArma, 'S');
+    doc.rect(marginX + leftW, y, rightW, alturaArma, 'S');
+
+    leftLines.forEach((linha, i) => {
+      doc.text(linha, marginX + 1.5, y + 5.8 + i * lineH);
+    });
+    rightLines.forEach((linha, i) => {
+      doc.text(linha, marginX + leftW + 1.5, y + 5.8 + i * lineH);
+    });
+
+    y += alturaArma;
+
+    // Linha ACERVO DE DESTINO DA ARMA DE FOGO
+    const alturaAcervo = 11;
+    doc.rect(marginX, y, tableW, alturaAcervo, 'S');
+    doc.setFontSize(10);
+    doc.text(`ACERVO DE DESTINO DA ARMA DE FOGO: ${acervoDestino}`, marginX + 1.5, y + alturaAcervo - 3.2);
+    y += alturaAcervo;
+  }
+
+  // 4. ANEXOS
+  drawSectionBar('ANEXOS');
+  {
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9.8);
+    const halfW = tableW / 2;
+    const alturaAnexos = 16;
+
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, halfW, alturaAnexos, 'S');
+    doc.rect(marginX + halfW, y, halfW, alturaAnexos, 'S');
+
+    doc.text(`${chk(dados.anexos.taxaAquisicao)} comprovante de taxa de aquisição`, marginX + 1.5, y + 6.5);
+    doc.text(`${chk(dados.anexos.identificacaoAdquirente)} cópia de identificação do adquirente`, marginX + 1.5, y + 12.2);
+
+    doc.text(`${chk(dados.anexos.identificacaoAlienante)} cópia de identificação do alienante`, marginX + halfW + 1.5, y + 6.5);
+    doc.text(`${chk(dados.anexos.crafArma)} cópia do CRAF da arma objeto de transferência`, marginX + halfW + 1.5, y + 12.2);
+
+    y += alturaAnexos;
+  }
+
+  // 5. DECLARAÇÃO + LOCAL/DATA + ASSINATURAS
+  {
+    const alturaAssinaturas = 52;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, tableW, alturaAssinaturas, 'S');
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(9.8);
+    doc.text(
+      'Declaro estar de acordo com a transferência de propriedade da arma objeto da presente transação.',
+      marginX + 1.5,
+      y + 5.2
+    );
+    doc.text(localData, pageWidth / 2, y + 10.2, { align: 'center' });
+
+    const lineY = y + 36.5;
+    const leftCenter = marginX + tableW * 0.25;
+    const rightCenter = marginX + tableW * 0.75;
+    const sigLineW = 48;
+
+    doc.line(leftCenter - sigLineW / 2, lineY, leftCenter + sigLineW / 2, lineY);
+    doc.line(rightCenter - sigLineW / 2, lineY, rightCenter + sigLineW / 2, lineY);
+
+    doc.text('adquirente', leftCenter, lineY + 4.3, { align: 'center' });
+    doc.text('alienante', rightCenter, lineY + 4.3, { align: 'center' });
+
+    const adqNomeLinhas = doc.splitTextToSize(adqNome, tableW * 0.45) as string[];
+    adqNomeLinhas.slice(0, 2).forEach((l, i) => {
+      doc.text(l, leftCenter, lineY + 8.8 + i * 4.0, { align: 'center' });
+    });
+
+    const aliNomeLinhas = doc.splitTextToSize(aliNome, tableW * 0.45) as string[];
+    aliNomeLinhas.slice(0, 2).forEach((l, i) => {
+      doc.text(l, rightCenter, lineY + 8.8 + i * 4.0, { align: 'center' });
+    });
+
+    y += alturaAssinaturas;
+  }
+
+  // 6. DESPACHO DA OM DO SISFPC (rodapé Página 1)
+  {
+    drawBlackDivider();
+    const alturaDespachoBar = 12;
+    doc.setFillColor(223, 223, 223);
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, y, tableW, alturaDespachoBar, 'FD');
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+    doc.text('DESPACHO DA OM DO SISFPC', pageWidth / 2, y + 4.8, { align: 'center' });
+
+    doc.setFontSize(9.5);
+    doc.setTextColor(204, 0, 0);
+    doc.text('(A partir daqui, o preenchimento e a assinatura são do SFPC)', pageWidth / 2, y + 9.4, { align: 'center' });
+    doc.setTextColor(0, 0, 0);
+  }
+
+  // PÁGINA 2 — DESPACHO DO SFPC
+  doc.addPage();
+  {
+    const boxY = 14;
+    const boxH = 95;
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.25);
+    doc.rect(marginX, boxY, tableW, boxH, 'S');
+
+    doc.setFont('times', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(0, 0, 0);
+
+    doc.text('(     ) DEFERIDO', marginX + 1.5, boxY + 14.5);
+    doc.text('Autorizo a transferência da arma de fogo em questão. Publique-se.', marginX + 1.5, boxY + 19.3);
+    doc.text('(     ) INDEFERIDO', marginX + 1.5, boxY + 26.0);
+
+    doc.text('Local e data', pageWidth / 2, boxY + 62, { align: 'center' });
+
+    const lineY = boxY + 84.5;
+    const lineW = 72;
+    doc.line(pageWidth / 2 - lineW / 2, lineY, pageWidth / 2 + lineW / 2, lineY);
+    doc.text('Nome completo e cargo', pageWidth / 2, lineY + 4.6, { align: 'center' });
+  }
+
+  return doc.output('blob');
+}

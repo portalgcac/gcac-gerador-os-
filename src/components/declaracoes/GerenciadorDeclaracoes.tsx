@@ -13,6 +13,9 @@ import {
   gerarPdfAnexoAUsoRestritoBlob,
   montarHtmlAnexoAUsoRestrito,
   ArmaAnexoAUsoRestrito,
+  gerarPdfAnexoMTransferenciaSigmaBlob,
+  montarHtmlAnexoMTransferenciaSigma,
+  DadosAnexoMTransferenciaSigma,
 } from '../../services/geradorPdfDeclaracao';
 import { ModalUploadCelular } from '../common/ModalUploadCelular';
 
@@ -22,6 +25,24 @@ function formatarDataBr(dataStr?: string): string {
   if (parts.length !== 3) return dataStr;
   const [ano, mes, dia] = parts;
   return `${dia}/${mes}/${ano}`;
+}
+
+function formatarDataPorExtensoAnexoM(dataStr?: string): string {
+  const meses = [
+    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+  ];
+  if (!dataStr) {
+    const hoje = new Date();
+    return `${hoje.getDate()} de ${meses[hoje.getMonth()]} de ${hoje.getFullYear()}`;
+  }
+  const parts = dataStr.split('-');
+  if (parts.length !== 3) return dataStr;
+  const ano = Number(parts[0]);
+  const mes = Number(parts[1]) - 1;
+  const dia = Number(parts[2]);
+  if (!ano || mes < 0 || mes > 11 || !dia) return dataStr;
+  return `${dia} de ${meses[mes]} de ${ano}`;
 }
 
 function inserirHtmlNoCursor(html: string) {
@@ -718,6 +739,70 @@ export function GerenciadorDeclaracoes() {
   const [armasUsoRestrito, setArmasUsoRestrito] = useState<ArmaAnexoAUsoRestrito[]>([
     { produto: '', marca: '', modelo: '', calibre: '', quantidade: '01' }
   ]);
+
+  // Estados exclusivos do ANEXO M (Transferência SIGMA para SIGMA — CAC x CAC)
+  const contatoPadraoAnexoM = useMemo(() => {
+    const ehEscritorioCasa = usuario?.empresaId === '00000000-0000-0000-0000-000000000001';
+    const emp = (usuario as any)?.dadosEmpresa || {};
+    const localPadrao = emp.cidade && emp.estado ? `${emp.cidade} - ${emp.estado}` : 'Jataí - GO';
+    if (ehEscritorioCasa) {
+      return {
+        telefone: '(64) 9.9968-1003',
+        email: 'gui.gomesassis@gmail.com',
+        local: localPadrao,
+      };
+    }
+    return {
+      telefone: emp.telefone || usuario?.contato || '',
+      email: emp.email || usuario?.email || '',
+      local: localPadrao,
+    };
+  }, [usuario]);
+
+  const [anexoMAdquirenteContato, setAnexoMAdquirenteContato] = useState(() => ({
+    telefone: contatoPadraoAnexoM.telefone,
+    email: contatoPadraoAnexoM.email,
+  }));
+  const [anexoMAlienante, setAnexoMAlienante] = useState(() => ({
+    nome: '',
+    identidade: '',
+    cpfCnpj: '',
+    cr: '',
+    telefone: contatoPadraoAnexoM.telefone,
+    email: contatoPadraoAnexoM.email,
+  }));
+  const [anexoMArma, setAnexoMArma] = useState({
+    tipo: '',
+    marca: '',
+    modelo: '',
+    calibre: '',
+    numeroSerie: '',
+    registroSigma: '',
+    outrasEspecificacoes: '',
+    acessorios: '(quando for o caso)',
+  });
+  const [anexoMAcervoDestino, setAnexoMAcervoDestino] = useState('');
+  const [anexoMAnexos, setAnexoMAnexos] = useState({
+    taxaAquisicao: true,
+    identificacaoAdquirente: true,
+    identificacaoAlienante: true,
+    crafArma: true,
+  });
+  const [anexoMLocal, setAnexoMLocal] = useState(() => contatoPadraoAnexoM.local);
+  const [anexoMData, setAnexoMData] = useState(() => new Date().toISOString().split('T')[0]);
+
+  useEffect(() => {
+    setAnexoMAdquirenteContato(prev => ({
+      telefone: prev.telefone || contatoPadraoAnexoM.telefone,
+      email: prev.email || contatoPadraoAnexoM.email,
+    }));
+    setAnexoMAlienante(prev => ({
+      ...prev,
+      telefone: prev.telefone || contatoPadraoAnexoM.telefone,
+      email: prev.email || contatoPadraoAnexoM.email,
+    }));
+    setAnexoMLocal(prev => prev || contatoPadraoAnexoM.local);
+  }, [contatoPadraoAnexoM]);
   
   const [dadosClube, setDadosClube] = useState({
     nome: '',
@@ -865,6 +950,17 @@ export function GerenciadorDeclaracoes() {
     );
   }, [modeloSelecionado]);
 
+  const isAnexoMTransferencia = useMemo(() => {
+    if (!modeloSelecionado) return false;
+    const t = (modeloSelecionado.titulo || '').toUpperCase();
+    return (
+      t.includes('ANEXO M') ||
+      (t.includes('TRANSFER') && t.includes('SIGMA'))
+    );
+  }, [modeloSelecionado]);
+
+  const isModeloEstruturado = isRequerimentoUsoRestrito || isAnexoMTransferencia;
+
   const isProcuracao = useMemo(() => {
     if (!modeloSelecionado) return false;
     const t = (modeloSelecionado.titulo || '').toUpperCase();
@@ -898,6 +994,43 @@ export function GerenciadorDeclaracoes() {
       armas: armasUsoRestrito,
     });
   }, [isRequerimentoUsoRestrito, cargoUsoRestrito, dadosCliente, dataUsoRestrito, armasUsoRestrito]);
+
+  const dadosAnexoM = useMemo<DadosAnexoMTransferenciaSigma>(() => {
+    const dataExt = formatarDataPorExtensoAnexoM(anexoMData);
+    const localLimpo = (anexoMLocal || '').trim();
+    return {
+      adquirente: {
+        nome: dadosCliente.nome || '',
+        identidade: dadosCliente.rg || '',
+        cpfCnpj: dadosCliente.cpf || '',
+        cr: dadosCliente.numeroCr || '',
+        telefone: anexoMAdquirenteContato.telefone,
+        email: anexoMAdquirenteContato.email,
+      },
+      alienante: { ...anexoMAlienante },
+      arma: { ...anexoMArma },
+      acervoDestino: anexoMAcervoDestino,
+      anexos: { ...anexoMAnexos },
+      localData: localLimpo ? `${localLimpo}, ${dataExt}` : dataExt,
+    };
+  }, [
+    dadosCliente.nome,
+    dadosCliente.rg,
+    dadosCliente.cpf,
+    dadosCliente.numeroCr,
+    anexoMAdquirenteContato,
+    anexoMAlienante,
+    anexoMArma,
+    anexoMAcervoDestino,
+    anexoMAnexos,
+    anexoMLocal,
+    anexoMData,
+  ]);
+
+  const htmlPreviewAnexoM = useMemo(() => {
+    if (!isAnexoMTransferencia) return '';
+    return montarHtmlAnexoMTransferenciaSigma(dadosAnexoM);
+  }, [isAnexoMTransferencia, dadosAnexoM]);
 
   const handleVoltar = () => {
     const cid = (clienteSelecionadoId && clienteSelecionadoId !== 'avulso')
@@ -1358,6 +1491,12 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
   const camposFaltantes = useMemo(() => {
     if (!clienteSelecionado) return [];
     const faltantes = [];
+    if (isAnexoMTransferencia) {
+      if (!dadosCliente.rg) faltantes.push('Identidade (RG)');
+      if (!dadosCliente.cpf) faltantes.push('CPF/CNPJ');
+      if (!dadosCliente.numeroCr) faltantes.push('Nº do CR');
+      return faltantes;
+    }
     if (isRequerimentoUsoRestrito) {
       if (!dadosCliente.rg) faltantes.push('Identificação (RG)');
       if (!dadosCliente.cpf) faltantes.push('CPF');
@@ -1373,7 +1512,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
     if (!clienteSelecionado.nomeMae) faltantes.push('Nome da Mãe');
     if (!clienteSelecionado.endereco) faltantes.push('Endereço');
     return faltantes;
-  }, [clienteSelecionado, isRequerimentoUsoRestrito, dadosCliente]);
+  }, [clienteSelecionado, isRequerimentoUsoRestrito, isAnexoMTransferencia, dadosCliente]);
 
   const handleCopiarTexto = () => {
     if (!textoEditado) return;
@@ -1384,9 +1523,20 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
 
   const handleGerarPdf = async () => {
     if (!clienteSelecionado) return;
-    if (!isRequerimentoUsoRestrito && (!textoEditado || !tituloManual)) return;
+    if (!isModeloEstruturado && (!textoEditado || !tituloManual)) return;
     setGerandoPdf(true);
     try {
+      if (isAnexoMTransferencia) {
+        const blob = await gerarPdfAnexoMTransferenciaSigmaBlob(dadosAnexoM);
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ANEXO_M_Transferencia_SIGMA_${(dadosCliente.nome || clienteSelecionado.nome).replace(/\s+/g, '_')}.pdf`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+        return;
+      }
+
       if (isRequerimentoUsoRestrito) {
         const blob = await gerarPdfAnexoAUsoRestritoBlob({
           cargo: cargoUsoRestrito || 'CAC',
@@ -1642,9 +1792,88 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               <div className="p-3.5 bg-brand-dark-4 border border-brand-dark-5 rounded-xl space-y-3">
                 <p className="text-[10px] font-black text-gray-500 uppercase tracking-widest flex items-center gap-1.5 border-b border-brand-dark-5 pb-2">
                   <User size={12} className="text-brand-blue" />
-                  {clienteSelecionadoId === 'avulso' ? 'Dados da Pessoa (Avulsa)' : 'Dados do Cliente (Editável)'}
+                  {isAnexoMTransferencia
+                    ? 'Identificação do Adquirente (Perfil do Cliente)'
+                    : clienteSelecionadoId === 'avulso'
+                      ? 'Dados da Pessoa (Avulsa)'
+                      : 'Dados do Cliente (Editável)'}
                 </p>
-                
+
+                {isAnexoMTransferencia ? (
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome/Razão</label>
+                      <input
+                        type="text"
+                        placeholder="Nome completo do adquirente"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={dadosCliente.nome}
+                        onChange={e => setDadosCliente(prev => ({ ...prev, nome: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">CPF/CNPJ</label>
+                        <input
+                          type="text"
+                          placeholder="000.000.000-00"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={dadosCliente.cpf}
+                          onChange={e => setDadosCliente(prev => ({ ...prev, cpf: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Identidade (se CAC)</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 5833602 SSP GO"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={dadosCliente.rg}
+                          onChange={e => setDadosCliente(prev => ({ ...prev, rg: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">CR (quando for o caso)</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: 300.546.568-34"
+                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        value={dadosCliente.numeroCr}
+                        onChange={e => setDadosCliente(prev => ({ ...prev, numeroCr: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-brand-dark-5/70">
+                      <div>
+                        <label className="text-[10px] font-bold text-brand-blue uppercase tracking-wider block">
+                          Telefone (Despachante)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="(64) 9.9968-1003"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={anexoMAdquirenteContato.telefone}
+                          onChange={e => setAnexoMAdquirenteContato(prev => ({ ...prev, telefone: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-brand-blue uppercase tracking-wider block">
+                          E-mail (Despachante)
+                        </label>
+                        <input
+                          type="email"
+                          placeholder="gui.gomesassis@gmail.com"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={anexoMAdquirenteContato.email}
+                          onChange={e => setAnexoMAdquirenteContato(prev => ({ ...prev, email: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                 <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
                   <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome Completo</label>
@@ -1828,6 +2057,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     </>
                   )}
                 </div>
+                )}
 
                 {clienteSelecionadoId && clienteSelecionadoId !== 'avulso' && (
                   <button
@@ -2274,8 +2504,276 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               </div>
             )}
 
+            {/* Formulários exclusivos do ANEXO M (Transferência SIGMA para SIGMA — CAC x CAC) */}
+            {clienteSelecionado && isAnexoMTransferencia && (
+              <>
+                {/* Identificação do Alienante */}
+                <div className="p-3.5 bg-brand-dark-4 border border-amber-500/40 rounded-xl space-y-3 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                    <p className="text-[10px] font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
+                      <Users size={13} className="text-amber-400" />
+                      Identificação do Alienante (Manual)
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Nome/Razão</label>
+                      <input
+                        type="text"
+                        placeholder="Nome completo do alienante"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={anexoMAlienante.nome}
+                        onChange={e => setAnexoMAlienante(prev => ({ ...prev, nome: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">CPF/CNPJ</label>
+                        <input
+                          type="text"
+                          placeholder="000.000.000-00"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={anexoMAlienante.cpfCnpj}
+                          onChange={e => setAnexoMAlienante(prev => ({ ...prev, cpfCnpj: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Identidade (se CAC)</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 5403755 SPTC GO"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMAlienante.identidade}
+                          onChange={e => setAnexoMAlienante(prev => ({ ...prev, identidade: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">CR (quando for o caso)</label>
+                      <input
+                        type="text"
+                        placeholder="Ex: 300.546.568-34 ou ------"
+                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        value={anexoMAlienante.cr}
+                        onChange={e => setAnexoMAlienante(prev => ({ ...prev, cr: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 border-t border-brand-dark-5/70">
+                      <div>
+                        <label className="text-[10px] font-bold text-brand-blue uppercase block">Telefone (Despachante)</label>
+                        <input
+                          type="text"
+                          placeholder="(64) 9.9968-1003"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={anexoMAlienante.telefone}
+                          onChange={e => setAnexoMAlienante(prev => ({ ...prev, telefone: e.target.value }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-brand-blue uppercase block">E-mail (Despachante)</label>
+                        <input
+                          type="email"
+                          placeholder="gui.gomesassis@gmail.com"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                          value={anexoMAlienante.email}
+                          onChange={e => setAnexoMAlienante(prev => ({ ...prev, email: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Identificação da Arma & Acervo de Destino */}
+                <div className="p-3.5 bg-brand-dark-4 border border-brand-blue/40 rounded-xl space-y-3 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-brand-dark-5 pb-2">
+                    <p className="text-[10px] font-black text-brand-blue uppercase tracking-widest flex items-center gap-1.5">
+                      <Sparkles size={13} className="text-brand-blue" />
+                      Identificação da Arma & Acervo (Manual)
+                    </p>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Tipo</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: PISTOLA"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.tipo}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, tipo: e.target.value.toUpperCase() }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Marca</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: TAURUS"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.marca}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, marca: e.target.value.toUpperCase() }))}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Modelo</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: TS9"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.modelo}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, modelo: e.target.value.toUpperCase() }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Calibre</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 9X19MM"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.calibre}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, calibre: e.target.value.toUpperCase() }))}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Número de Série</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: ADA841888"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.numeroSerie}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, numeroSerie: e.target.value.toUpperCase() }))}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-gray-400 uppercase block">Nº de Registro SIGMA</label>
+                        <input
+                          type="text"
+                          placeholder="Ex: 1800787"
+                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          value={anexoMArma.registroSigma}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, registroSigma: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Outras Especificações</label>
+                      <input
+                        type="text"
+                        placeholder="Opcional"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={anexoMArma.outrasEspecificacoes}
+                        onChange={e => setAnexoMArma(prev => ({ ...prev, outrasEspecificacoes: e.target.value }))}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Acessórios e/ou Sobressalentes</label>
+                      <input
+                        type="text"
+                        placeholder="(quando for o caso)"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={anexoMArma.acessorios}
+                        onChange={e => setAnexoMArma(prev => ({ ...prev, acessorios: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="pt-2 border-t border-brand-dark-5/70 space-y-1.5">
+                      <label className="text-[10px] font-bold text-emerald-400 uppercase block">
+                        Acervo de Destino da Arma de Fogo
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {['CAÇA', 'TIRO DESPORTIVO', 'COLEÇÃO'].map(op => (
+                          <button
+                            key={op}
+                            type="button"
+                            onClick={() => setAnexoMAcervoDestino(op)}
+                            className={`py-1.5 px-2 rounded-lg text-[10px] font-bold border transition-all ${
+                              anexoMAcervoDestino.toUpperCase() === op
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                : 'bg-brand-dark-3 border-brand-dark-5 text-gray-400 hover:text-white hover:border-gray-500'
+                            }`}
+                          >
+                            {op}
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="Ex: CAÇA, TIRO DESPORTIVO ou COLEÇÃO"
+                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase"
+                        value={anexoMAcervoDestino}
+                        onChange={e => setAnexoMAcervoDestino(e.target.value.toUpperCase())}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Anexos e Local/Data */}
+                <div className="p-3.5 bg-brand-dark-4 border border-brand-dark-5 rounded-xl space-y-3">
+                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5 border-b border-brand-dark-5 pb-2">
+                    <Calendar size={13} className="text-brand-blue" />
+                    Anexos, Local e Data
+                  </p>
+
+                  <div className="space-y-1.5">
+                    {[
+                      { key: 'taxaAquisicao', label: 'Comprovante de taxa de aquisição' },
+                      { key: 'identificacaoAdquirente', label: 'Cópia de identificação do adquirente' },
+                      { key: 'identificacaoAlienante', label: 'Cópia de identificação do alienante' },
+                      { key: 'crafArma', label: 'Cópia do CRAF da arma objeto de transferência' },
+                    ].map(item => (
+                      <label key={item.key} className="flex items-center gap-2 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={(anexoMAnexos as any)[item.key]}
+                          onChange={e =>
+                            setAnexoMAnexos(prev => ({ ...prev, [item.key]: e.target.checked }))
+                          }
+                          className="rounded border-brand-dark-5 text-brand-blue focus:ring-brand-blue"
+                        />
+                        <span className="text-xs text-gray-300">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-brand-dark-5/70">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Local (Cidade - UF)</label>
+                      <input
+                        type="text"
+                        placeholder="Jataí - GO"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={anexoMLocal}
+                        onChange={e => setAnexoMLocal(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase block">Data</label>
+                      <input
+                        type="date"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
+                        value={anexoMData}
+                        onChange={e => setAnexoMData(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+
             {/* Seção de Anexar ou Inserir Comprovante de Endereço */}
-            {clienteSelecionado && !isRequerimentoUsoRestrito && (
+            {clienteSelecionado && !isModeloEstruturado && (
               <div className={`p-3.5 rounded-xl border transition-all ${
                 isDeclaracaoEndereco 
                   ? 'bg-brand-blue/5 border-brand-blue/40 shadow-sm shadow-brand-blue/10' 
@@ -2478,7 +2976,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
             <div className="flex items-center justify-between border-b border-brand-dark-5 pb-3">
               <h3 className="text-sm font-black text-white uppercase tracking-wider">Editor do Documento</h3>
               <div className="flex items-center flex-wrap gap-2">
-                {!isRequerimentoUsoRestrito && modeloSelecionado && (
+                {!isModeloEstruturado && modeloSelecionado && (
                   <label className="flex items-center gap-1.5 text-[11px] text-gray-300 bg-brand-dark-4 border border-brand-dark-5 px-2.5 py-1.5 rounded-lg cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -2489,7 +2987,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <span>Logo no PDF</span>
                   </label>
                 )}
-                {!isRequerimentoUsoRestrito && (
+                {!isModeloEstruturado && (
                   <button
                     onClick={handleCopiarTexto}
                     disabled={!textoEditado}
@@ -2502,7 +3000,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                 )}
                 <button
                   onClick={handleGerarPdf}
-                  disabled={(!isRequerimentoUsoRestrito && !textoEditado) || !clienteSelecionado || gerandoPdf}
+                  disabled={(!isModeloEstruturado && !textoEditado) || !clienteSelecionado || gerandoPdf}
                   className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5"
                 >
                   <Download size={14} />
@@ -2511,7 +3009,23 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
               </div>
             </div>
 
-            {modeloSelecionado && isRequerimentoUsoRestrito ? (
+            {modeloSelecionado && isAnexoMTransferencia ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2 text-xs text-emerald-300">
+                  <span className="font-bold">
+                    ✓ Formato Oficial ANEXO M (Transferência SIGMA para SIGMA — CAC x CAC) — 2 Páginas sem logotipo
+                  </span>
+                  <span className="text-[11px] text-emerald-200/80">Pré-visualização em tempo real</span>
+                </div>
+                <div className="rounded-xl border border-brand-dark-5 bg-gray-200 p-3 sm:p-5 overflow-x-auto max-h-[760px] overflow-y-auto">
+                  <div
+                    className="mx-auto"
+                    style={{ width: '720px', minWidth: '680px' }}
+                    dangerouslySetInnerHTML={{ __html: htmlPreviewAnexoM }}
+                  />
+                </div>
+              </div>
+            ) : modeloSelecionado && isRequerimentoUsoRestrito ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2 text-xs text-emerald-300">
                   <span className="font-bold">
