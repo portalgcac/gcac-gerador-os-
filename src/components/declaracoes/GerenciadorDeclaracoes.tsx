@@ -1828,7 +1828,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: 5833602 SSP GO"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={dadosCliente.rg}
                           onChange={e => setDadosCliente(prev => ({ ...prev, rg: e.target.value }))}
                         />
@@ -1840,7 +1840,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <input
                         type="text"
                         placeholder="Ex: 300.546.568-34"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosCliente.numeroCr}
                         onChange={e => setDadosCliente(prev => ({ ...prev, numeroCr: e.target.value }))}
                       />
@@ -1879,8 +1879,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome Completo</label>
                     <input
                       type="text"
-                      placeholder="NOME COMPLETO"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Nome completo"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosCliente.nome}
                       onChange={e => setDadosCliente(prev => ({ ...prev, nome: e.target.value }))}
                     />
@@ -1902,7 +1902,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <input
                         type="text"
                         placeholder="RG / Órgão Expedidor"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosCliente.rg}
                         onChange={e => setDadosCliente(prev => ({ ...prev, rg: e.target.value }))}
                       />
@@ -1924,8 +1924,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nº do CR</label>
                       <input
                         type="text"
-                        placeholder="Nº DO CR"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        placeholder="Nº do CR"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosCliente.numeroCr}
                         onChange={e => setDadosCliente(prev => ({ ...prev, numeroCr: e.target.value }))}
                       />
@@ -1945,8 +1945,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Clube de Tiro Filiado</label>
                     <input
                       type="text"
-                      placeholder="NOME DO CLUBE"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Nome do clube"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosCliente.clubeFiliado}
                       onChange={e => setDadosCliente(prev => ({ ...prev, clubeFiliado: e.target.value }))}
                     />
@@ -1956,8 +1956,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome do Pai</label>
                     <input
                       type="text"
-                      placeholder="NOME DO PAI (OPCIONAL)"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Nome do pai (opcional)"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosCliente.nomePai}
                       onChange={e => setDadosCliente(prev => ({ ...prev, nomePai: e.target.value }))}
                     />
@@ -1967,8 +1967,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome da Mãe</label>
                     <input
                       type="text"
-                      placeholder="NOME DA MÃE"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Nome da mãe"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosCliente.nomeMae}
                       onChange={e => setDadosCliente(prev => ({ ...prev, nomeMae: e.target.value }))}
                     />
@@ -2038,7 +2038,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="CAC"
-                            className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                            className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                             value={cargoUsoRestrito}
                             onChange={e => setCargoUsoRestrito(e.target.value)}
                           />
@@ -2095,8 +2095,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nome do Clube de Tiro</label>
                     <input
                       type="text"
-                      placeholder="CLUBE DE TIRO"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Clube de Tiro"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosClube.nome}
                       onChange={e => setDadosClube(prev => ({ ...prev, nome: e.target.value }))}
                     />
@@ -2117,8 +2117,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">CR da Entidade</label>
                       <input
                         type="text"
-                        placeholder="CR ENTIDADE"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        placeholder="CR Entidade"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosClube.cr}
                         onChange={e => setDadosClube(prev => ({ ...prev, cr: e.target.value }))}
                       />
@@ -2140,7 +2140,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                   <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Endereço do Clube</label>
                     <textarea
-                      placeholder="ENDEREÇO DO CLUBE"
+                      placeholder="Endereço do clube"
                       className="input py-1.5 px-2.5 text-xs font-semibold mt-1 h-14 resize-none leading-normal"
                       value={dadosClube.endereco}
                       onChange={e => setDadosClube(prev => ({ ...prev, endereco: e.target.value }))}
@@ -2152,8 +2152,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Nº de Filiação</label>
                       <input
                         type="text"
-                        placeholder="FILIAÇÃO Nº"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        placeholder="Filiação nº"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosClube.filiacaoNum}
                         onChange={e => setDadosClube(prev => ({ ...prev, filiacaoNum: e.target.value }))}
                       />
@@ -2192,8 +2192,8 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                     </label>
                     <input
                       type="text"
-                      placeholder="Ex: EDSON SANTOS DE QUELUZ"
-                      className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                      placeholder="Ex: Edson Santos de Queluz"
+                      className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                       value={dadosTerceiro.nome}
                       onChange={e => setDadosTerceiro(prev => ({ ...prev, nome: e.target.value }))}
                     />
@@ -2219,7 +2219,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <input
                         type="text"
                         placeholder="Ex: Cônjuge, Locador"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={dadosTerceiro.parentescoOuVinculo}
                         onChange={e => setDadosTerceiro(prev => ({ ...prev, parentescoOuVinculo: e.target.value }))}
                       />
@@ -2329,10 +2329,10 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="Ex: REVOLVER"
-                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            className="input py-1.5 px-2 text-xs font-semibold mt-0.5"
                             value={arma.produto}
                             onChange={e => {
-                              const val = e.target.value.toUpperCase();
+                              const val = e.target.value;
                               setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, produto: val } : it)));
                             }}
                           />
@@ -2342,10 +2342,10 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="Ex: TAURUS"
-                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            className="input py-1.5 px-2 text-xs font-semibold mt-0.5"
                             value={arma.marca}
                             onChange={e => {
-                              const val = e.target.value.toUpperCase();
+                              const val = e.target.value;
                               setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, marca: val } : it)));
                             }}
                           />
@@ -2358,10 +2358,10 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="Ex: RM66"
-                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            className="input py-1.5 px-2 text-xs font-semibold mt-0.5"
                             value={arma.modelo}
                             onChange={e => {
-                              const val = e.target.value.toUpperCase();
+                              const val = e.target.value;
                               setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, modelo: val } : it)));
                             }}
                           />
@@ -2371,10 +2371,10 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="Ex: .357MAG"
-                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            className="input py-1.5 px-2 text-xs font-semibold mt-0.5"
                             value={arma.calibre}
                             onChange={e => {
-                              const val = e.target.value.toUpperCase();
+                              const val = e.target.value;
                               setArmasUsoRestrito(prev => prev.map((it, i) => (i === idx ? { ...it, calibre: val } : it)));
                             }}
                           />
@@ -2384,7 +2384,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                           <input
                             type="text"
                             placeholder="01"
-                            className="input py-1.5 px-2 text-xs font-semibold uppercase mt-0.5"
+                            className="input py-1.5 px-2 text-xs font-semibold mt-0.5"
                             value={arma.quantidade}
                             onChange={e => {
                               const val = e.target.value;
@@ -2544,7 +2544,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: 5403755 SPTC GO"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMAlienante.identidade}
                           onChange={e => setAnexoMAlienante(prev => ({ ...prev, identidade: e.target.value }))}
                         />
@@ -2556,7 +2556,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <input
                         type="text"
                         placeholder="Ex: 300.546.568-34 ou ------"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                        className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                         value={anexoMAlienante.cr}
                         onChange={e => setAnexoMAlienante(prev => ({ ...prev, cr: e.target.value }))}
                       />
@@ -2603,9 +2603,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: PISTOLA"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.tipo}
-                          onChange={e => setAnexoMArma(prev => ({ ...prev, tipo: e.target.value.toUpperCase() }))}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, tipo: e.target.value }))}
                         />
                       </div>
                       <div>
@@ -2613,9 +2613,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: TAURUS"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.marca}
-                          onChange={e => setAnexoMArma(prev => ({ ...prev, marca: e.target.value.toUpperCase() }))}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, marca: e.target.value }))}
                         />
                       </div>
                     </div>
@@ -2626,9 +2626,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: TS9"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.modelo}
-                          onChange={e => setAnexoMArma(prev => ({ ...prev, modelo: e.target.value.toUpperCase() }))}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, modelo: e.target.value }))}
                         />
                       </div>
                       <div>
@@ -2636,9 +2636,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: 9X19MM"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.calibre}
-                          onChange={e => setAnexoMArma(prev => ({ ...prev, calibre: e.target.value.toUpperCase() }))}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, calibre: e.target.value }))}
                         />
                       </div>
                     </div>
@@ -2649,9 +2649,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: ADA841888"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.numeroSerie}
-                          onChange={e => setAnexoMArma(prev => ({ ...prev, numeroSerie: e.target.value.toUpperCase() }))}
+                          onChange={e => setAnexoMArma(prev => ({ ...prev, numeroSerie: e.target.value }))}
                         />
                       </div>
                       <div>
@@ -2659,7 +2659,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         <input
                           type="text"
                           placeholder="Ex: 1800787"
-                          className="input py-1.5 px-2.5 text-xs font-semibold uppercase mt-1"
+                          className="input py-1.5 px-2.5 text-xs font-semibold mt-1"
                           value={anexoMArma.registroSigma}
                           onChange={e => setAnexoMArma(prev => ({ ...prev, registroSigma: e.target.value }))}
                         />
@@ -2711,9 +2711,9 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                       <input
                         type="text"
                         placeholder="Ex: CAÇA, TIRO DESPORTIVO ou COLEÇÃO"
-                        className="input py-1.5 px-2.5 text-xs font-semibold uppercase"
+                        className="input py-1.5 px-2.5 text-xs font-semibold"
                         value={anexoMAcervoDestino}
-                        onChange={e => setAnexoMAcervoDestino(e.target.value.toUpperCase())}
+                        onChange={e => setAnexoMAcervoDestino(e.target.value)}
                       />
                     </div>
                   </div>
@@ -3047,7 +3047,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                   <label className="label">Título da Declaração (Editável)</label>
                   <input
                     type="text"
-                    className="input uppercase font-bold"
+                    className="input font-bold"
                     value={tituloManual}
                     onChange={e => setTituloManual(e.target.value)}
                   />
@@ -3233,7 +3233,7 @@ Por ser expressão da verdade, firmo o presente compromisso.`;
                         type="text"
                         required
                         placeholder="Ex: DECLARAÇÃO DE IDONEIDADE"
-                        className="input uppercase font-bold"
+                        className="input font-bold"
                         value={modeloEditando.titulo || ''}
                         onChange={e => setModeloEditando({ ...modeloEditando, titulo: e.target.value })}
                       />
